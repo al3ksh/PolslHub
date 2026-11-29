@@ -19,6 +19,24 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Where the update flow currently is. Download and install are separate user actions. */
+sealed interface UpdatePhase {
+    /** Nothing in progress: either no update, or one is available and waiting for "Pobierz". */
+    data object Idle : UpdatePhase
+
+    /** [progress] is 0..1, or null when the total size is unknown. */
+    data class Downloading(val progress: Float?) : UpdatePhase
+
+    /** File downloaded and checksum-verified at [path]; waiting for the user to press "Zainstaluj". */
+    data class Downloaded(val path: String) : UpdatePhase
+
+    /** Handing the file over to the OS installer. */
+    data object Installing : UpdatePhase
+
+    /** Download or install failed; the user can retry. */
+    data class Error(val message: String) : UpdatePhase
+}
+
 /** UI-facing state of the updater. */
 data class UpdateUiState(
     /** False when the platform bridge has no updater (tests, unknown platform): the whole feature is hidden. */
@@ -27,17 +45,14 @@ data class UpdateUiState(
     val autoCheckEnabled: Boolean = true,
     val isChecking: Boolean = false,
     val available: ReleaseInfo? = null,
-    /** Banner closed for this session (the settings row still shows the update). */
-    val bannerDismissed: Boolean = false,
     val showDetails: Boolean = false,
-    /** 0..1 while downloading, null otherwise. */
-    val downloadProgress: Float? = null,
-    val isInstalling: Boolean = false,
+    val phase: UpdatePhase = UpdatePhase.Idle,
     /** Linux & co: the update is installed manually from the release page. */
     val opensReleasePage: Boolean = false,
 ) {
-    val showBanner: Boolean get() = supported && available != null && (!bannerDismissed || isBusy)
-    val isBusy: Boolean get() = downloadProgress != null || isInstalling
+    /** Drives the dot badge on the Settings entry point: update available, downloading or ready to install. */
+    val hasPendingUpdate: Boolean get() = supported && available != null
+    val isBusy: Boolean get() = phase is UpdatePhase.Downloading || phase is UpdatePhase.Installing
 }
 
 /** Simple string key-value storage for updater preferences. */
@@ -71,6 +86,7 @@ class UpdateController(
 
     private var checkJob: Job? = null
     private var installJob: Job? = null
+    private var downloadedSink: UpdateSink? = null
 
     fun setAutoCheckEnabled(enabled: Boolean) {
         settings.put(KEY_AUTO_CHECK, enabled.toString())
@@ -106,7 +122,10 @@ class UpdateController(
                         if (manual) onMessage("Masz najnowszą wersję (v$currentVersion)", false)
                     }
                     !manual && release.version == skipped -> Unit
-                    else -> _state.update { it.copy(available = release, bannerDismissed = false) }
+                    else -> {
+                        if (_state.value.available?.version != release.version && !_state.value.isBusy) discardDownload()
+                        _state.update { it.copy(available = release) }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -118,73 +137,105 @@ class UpdateController(
         }
     }
 
-    fun dismissBanner() = _state.update { it.copy(bannerDismissed = true) }
-
     fun skipVersion() {
         val version = _state.value.available?.version ?: return
         settings.put(KEY_SKIPPED_VERSION, version)
-        _state.update { it.copy(bannerDismissed = true, showDetails = false) }
+        _state.update { it.copy(available = null, showDetails = false, phase = UpdatePhase.Idle) }
     }
 
     fun showDetails(show: Boolean) = _state.update { it.copy(showDetails = show) }
 
-    /** Download + verify + install (Windows/Android) or open the release page (Linux). */
-    fun update() {
+    private fun discardDownload() {
+        val sink = downloadedSink
+        downloadedSink = null
+        if (sink != null) {
+            runCatching { sink.close() }
+            runCatching { sink.delete() }
+        }
+        _state.update { if (it.phase is UpdatePhase.Downloaded) it.copy(phase = UpdatePhase.Idle) else it }
+    }
+
+    /** Download + verify (Windows/Android) or open the release page (Linux). Does not install. Also the retry action. */
+    fun startDownload() {
         val release = _state.value.available ?: return
         val platform = installer ?: return
-        if (_state.value.isBusy) return
+        if (_state.value.isBusy || _state.value.phase is UpdatePhase.Downloaded) return
         if (platform.installExtension == null) {
             openUrl(release.htmlUrl)
             return
         }
         installJob = scope.launch {
             try {
-                downloadAndInstall(platform, release)
+                download(platform, release)
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                onMessage("Aktualizacja nie powiodła się: ${t.message ?: "nieznany błąd"}", true)
-            } finally {
-                _state.update { it.copy(downloadProgress = null, isInstalling = false) }
+                fail("Pobieranie nie powiodło się: ${t.message ?: "nieznany błąd"}")
             }
         }
     }
 
-    private suspend fun downloadAndInstall(platform: UpdateInstaller, release: ReleaseInfo) {
+    /** Separate user action: hands the already downloaded file to the OS installer. */
+    fun install() {
+        val platform = installer ?: return
+        val sink = downloadedSink ?: return
+        if (_state.value.phase !is UpdatePhase.Downloaded) return
+        _state.update { it.copy(phase = UpdatePhase.Installing) }
+        installJob = scope.launch {
+            try {
+                when (val outcome = withContext(Dispatchers.IO) { platform.install(sink.path) }) {
+                    // The OS installer owns the file now; stay in Downloaded so the user can retry if it was cancelled.
+                    InstallOutcome.Started -> _state.update { it.copy(phase = UpdatePhase.Downloaded(sink.path)) }
+                    is InstallOutcome.NeedsPermission -> {
+                        onMessage(outcome.message, false)
+                        _state.update { it.copy(phase = UpdatePhase.Downloaded(sink.path)) }
+                    }
+                    is InstallOutcome.Failed -> fail(outcome.message)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                fail("Instalacja nie powiodła się: ${t.message ?: "nieznany błąd"}")
+            }
+        }
+    }
+
+    private fun fail(message: String) {
+        discardDownload()
+        _state.update { it.copy(phase = UpdatePhase.Error(message)) }
+    }
+
+    private suspend fun download(platform: UpdateInstaller, release: ReleaseInfo) {
         val asset = UpdateChecker.selectAsset(release.assets, platform.installExtension)
         if (asset == null) {
             onMessage("Brak pliku instalacyjnego dla tej platformy. Otwieram stronę wydania.", true)
             openUrl(release.htmlUrl)
             return
         }
-        _state.update { it.copy(downloadProgress = 0f, bannerDismissed = false) }
+        _state.update { it.copy(phase = UpdatePhase.Downloading(0f)) }
         val checksums = checker.fetchChecksums(release)
         val sink = withContext(Dispatchers.IO) { platform.createSink(asset.name) }
-        var completed = false
+        var ok = false
         try {
-            withContext(Dispatchers.IO) { download(asset, sink) }
+            withContext(Dispatchers.IO) { downloadAsset(asset, sink) }
             sink.close()
             val expected = checksums?.get(asset.name)
             if (expected != null && !expected.equals(sink.sha256Hex(), ignoreCase = true)) {
-                onMessage("Suma kontrolna pobranego pliku się nie zgadza. Aktualizacja przerwana.", true)
+                fail("Suma kontrolna pobranego pliku się nie zgadza.")
                 return
             }
-            _state.update { it.copy(downloadProgress = null, isInstalling = true) }
-            when (val outcome = withContext(Dispatchers.IO) { platform.install(sink.path) }) {
-                InstallOutcome.Started -> completed = true
-                is InstallOutcome.NeedsPermission -> onMessage(outcome.message, false)
-                is InstallOutcome.Failed -> onMessage(outcome.message, true)
-            }
+            downloadedSink = sink
+            _state.update { it.copy(phase = UpdatePhase.Downloaded(sink.path)) }
+            ok = true
         } finally {
-            // Keep the file only when the OS installer may still be reading it.
-            if (!completed) {
+            if (!ok) {
                 runCatching { sink.close() }
                 runCatching { sink.delete() }
             }
         }
     }
 
-    private suspend fun download(asset: ReleaseAsset, sink: UpdateSink) {
+    private suspend fun downloadAsset(asset: ReleaseAsset, sink: UpdateSink) {
         httpClient.prepareGet(asset.downloadUrl) {
             header(HttpHeaders.UserAgent, "PolslHub-Updater")
             timeout { requestTimeoutMillis = 15 * 60_000L; socketTimeoutMillis = 60_000L }
@@ -206,7 +257,7 @@ class UpdateController(
                     val percent = ((received * 100) / total).toInt().coerceIn(0, 100)
                     if (percent != lastReported) {
                         lastReported = percent
-                        _state.update { it.copy(downloadProgress = percent / 100f) }
+                        _state.update { it.copy(phase = UpdatePhase.Downloading(percent / 100f)) }
                     }
                 }
             }

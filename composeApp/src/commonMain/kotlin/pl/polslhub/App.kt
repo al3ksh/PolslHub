@@ -84,7 +84,6 @@ import pl.polslhub.ui.PolslHubViewModel
 import pl.polslhub.ui.ScheduleViewMode
 import pl.polslhub.ui.UiBannerMessage
 import pl.polslhub.ui.components.CommandPaletteDialog
-import pl.polslhub.ui.components.UpdateBanner
 import pl.polslhub.ui.components.swipeUpToDismiss
 import pl.polslhub.ui.components.UpdateDetailsDialog
 import pl.polslhub.ui.components.PdfViewerDialog
@@ -410,13 +409,18 @@ fun App(
                                     }
                                 }
                             }
-                            GlassIconButton(
-                                icon = Icons.Outlined.Settings,
-                                contentDescription = "Ustawienia",
-                                onClick = { viewModel.selectDestination(AppDestination.SETTINGS) },
-                                size = 34.dp,
-                                hazeState = LocalChromeHazeState.current,
-                            )
+                            Box {
+                                GlassIconButton(
+                                    icon = Icons.Outlined.Settings,
+                                    contentDescription = "Ustawienia",
+                                    onClick = { viewModel.selectDestination(AppDestination.SETTINGS) },
+                                    size = 34.dp,
+                                    hazeState = LocalChromeHazeState.current,
+                                )
+                                if (state.update.hasPendingUpdate) {
+                                    UpdateDotBadge(modifier = Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp))
+                                }
+                            }
                         }
                     }
 
@@ -465,30 +469,13 @@ fun App(
                 }
             }
 
-            // In-app updater: banner below the status banner + release notes dialog.
+            // In-app updater: silent check on start; UI lives in Settings (card + dot badge on the Settings entry).
             LaunchedEffect(Unit) { viewModel.autoCheckForUpdates() }
-            AnimatedVisibility(
-                visible = state.update.showBanner && state.banner == null,
-                enter = fadeIn(tween(220)) + slideInVertically(tween(280)) { -it },
-                exit = fadeOut(tween(220)) + slideOutVertically(tween(260)) { -it },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            ) {
-                UpdateBanner(
-                    state = state.update,
-                    modifier = Modifier.swipeUpToDismiss(key = state.update.showBanner, onDismiss = viewModel::dismissUpdateBanner),
-                    hazeState = if (!isWide) chromeHazeState else null,
-                    onDetails = { viewModel.showUpdateDetails(true) },
-                    onUpdate = viewModel::startUpdate,
-                    onDismiss = viewModel::dismissUpdateBanner,
-                )
-            }
             UpdateDetailsDialog(
                 state = state.update,
                 onDismiss = { viewModel.showUpdateDetails(false) },
-                onUpdate = viewModel::startUpdate,
+                onDownload = viewModel::startUpdateDownload,
+                onInstall = viewModel::installUpdate,
                 onSkip = viewModel::skipUpdateVersion,
             )
 
@@ -801,6 +788,8 @@ private fun ScreenContent(
                     onBack = if (!isWide) onSettingsBack else null,
                     onCheckUpdates = viewModel::checkForUpdatesNow,
                     onShowUpdateDetails = { viewModel.showUpdateDetails(true) },
+                    onDownloadUpdate = viewModel::startUpdateDownload,
+                    onInstallUpdate = viewModel::installUpdate,
                     onSetAutoCheckUpdates = viewModel::setAutoCheckUpdates,
                     onStartUsosLogin = { viewModel.startUsosLogin() },
                     onLogoutUsos = viewModel::logoutUsos,
@@ -956,6 +945,18 @@ private fun FloatingGlassPillBottomBar(
             }
         }
     }
+}
+
+/** Small dot shown on the Settings entry point while an update is available or ready to install. */
+@Composable
+private fun UpdateDotBadge(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(10.dp)
+            .clip(CircleShape)
+            .background(LocalPolslColors.current.accent)
+            .border(1.dp, Color.White, CircleShape),
+    )
 }
 
 @Composable
@@ -1161,7 +1162,9 @@ private fun FloatingGlassNavigationRail(
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+                if (state.update.hasPendingUpdate) UpdateDotBadge()
             }
         }
     }

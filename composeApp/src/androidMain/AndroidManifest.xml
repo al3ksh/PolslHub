@@ -81,6 +81,9 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/next_lessons_widget_info" />
+            <meta-data
+                android:name="com.sec.android.appwidget.widgetinfo"
+                android:resource="@xml/next_lessons_widget_cells" />
         </receiver>
     </application>
 </manifest>

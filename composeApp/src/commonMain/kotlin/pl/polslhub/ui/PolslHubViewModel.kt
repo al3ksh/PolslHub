@@ -291,10 +291,10 @@ class PolslHubViewModel(
     fun autoCheckForUpdates() = updateController.autoCheck()
     fun checkForUpdatesNow() = updateController.checkNow()
     fun setAutoCheckUpdates(enabled: Boolean) = updateController.setAutoCheckEnabled(enabled)
-    fun dismissUpdateBanner() = updateController.dismissBanner()
     fun skipUpdateVersion() = updateController.skipVersion()
     fun showUpdateDetails(show: Boolean) = updateController.showDetails(show)
-    fun startUpdate() = updateController.update()
+    fun startUpdateDownload() = updateController.startDownload()
+    fun installUpdate() = updateController.install()
 
     private fun observeNotificationHistory() {
         scope.launch {

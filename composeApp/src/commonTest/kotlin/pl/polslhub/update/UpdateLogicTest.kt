@@ -97,16 +97,16 @@ class UpdateLogicTest {
     }
 
     @Test
-    fun showBannerStaysVisibleWhileDownloadingOrInstallingEvenAfterDismiss() {
+    fun pendingUpdateBadgeAndBusyFollowPhase() {
         val release = assertNotNull(UpdateChecker.parseRelease(payload("v1.1.1")))
-        val dismissedIdle = UpdateUiState(
-            supported = true,
-            currentVersion = "1.1.0",
-            available = release,
-            bannerDismissed = true,
-        )
-        assertFalse(dismissedIdle.showBanner)
-        assertTrue(dismissedIdle.copy(downloadProgress = 0.25f).showBanner)
-        assertTrue(dismissedIdle.copy(isInstalling = true).showBanner)
+        val idle = UpdateUiState(supported = true, currentVersion = "1.1.0", available = release)
+        assertTrue(idle.hasPendingUpdate)
+        assertFalse(idle.isBusy)
+        assertTrue(idle.copy(phase = UpdatePhase.Downloading(0.25f)).isBusy)
+        assertTrue(idle.copy(phase = UpdatePhase.Installing).isBusy)
+        assertFalse(idle.copy(phase = UpdatePhase.Downloaded("x.apk")).isBusy)
+        assertTrue(idle.copy(phase = UpdatePhase.Downloaded("x.apk")).hasPendingUpdate)
+        assertFalse(idle.copy(available = null).hasPendingUpdate)
+        assertFalse(idle.copy(supported = false).hasPendingUpdate)
     }
 }

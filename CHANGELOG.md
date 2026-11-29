@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.2 — 2026-11-29
+
+- **Aktualizacje bez górnego paska:** o nowej wersji informuje kropka na ikonie Ustawień, a w Ustawieniach jest karta „Aktualizacja”: dostępna wersja → pobieranie z postępem → „Pobrano — gotowe do instalacji” z przyciskiem „Zainstaluj” (instalacja to osobny krok). Przy błędzie można ponowić.
+- **Widget na Samsungu:** widget podaje launcherowi pełną listę rozmiarów (od 2×1 do 7×7), więc można go powiększać także w pionie.
+
 ## 1.3.1 — 2026-11-29
 
 - **Widget na Samsungu:** w wyborze widgetów jest teraz podgląd (przykładowe zajęcia) zamiast „Nie można dodać widgetu”, a widget da się powiększać w pionie i w poziomie (launcher Samsunga bez jawnego maksymalnego rozmiaru blokował powiększanie).

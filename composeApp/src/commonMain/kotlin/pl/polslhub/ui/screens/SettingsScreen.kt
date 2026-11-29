@@ -88,6 +88,8 @@ fun SettingsScreen(
     onBack: (() -> Unit)? = null,
     onCheckUpdates: () -> Unit = {},
     onShowUpdateDetails: () -> Unit = {},
+    onDownloadUpdate: () -> Unit = {},
+    onInstallUpdate: () -> Unit = {},
     onSetAutoCheckUpdates: (Boolean) -> Unit = {},
     onStartUsosLogin: () -> Unit,
     onLogoutUsos: () -> Unit,
@@ -164,6 +166,20 @@ fun SettingsScreen(
                         }
                     },
                 )
+            }
+
+            // 0. Aktualizacja (only when an update is available / in progress)
+            if (state.update.showsUpdateCard()) {
+                item {
+                    SettingsGroupBlock(title = "AKTUALIZACJA") {
+                        UpdateStatusCard(
+                            update = state.update,
+                            onDownload = onDownloadUpdate,
+                            onInstall = onInstallUpdate,
+                            onShowDetails = onShowUpdateDetails,
+                        )
+                    }
+                }
             }
 
             // 1. Konto USOS
@@ -719,7 +735,6 @@ fun SettingsScreen(
                         UpdateSettingsRows(
                             update = state.update,
                             onCheck = onCheckUpdates,
-                            onShowDetails = onShowUpdateDetails,
                             onAutoCheckChange = onSetAutoCheckUpdates,
                         )
                     }

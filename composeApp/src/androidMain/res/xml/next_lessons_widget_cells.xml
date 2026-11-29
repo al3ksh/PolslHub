@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Samsung launcher: free resizing over the sizes in @array/widget_support_cell_sizes. -->
+<metadata supportCellSizes="@array/widget_support_cell_sizes" />
