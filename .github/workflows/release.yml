@@ -28,6 +28,9 @@ jobs:
 
       - name: Package MSI
         shell: bash
+        env:
+          USOS_CONSUMER_KEY: ${{ secrets.USOS_CONSUMER_KEY }}
+          USOS_CONSUMER_SECRET: ${{ secrets.USOS_CONSUMER_SECRET }}
         run: ./gradlew :composeApp:packageMsi "-Ppolslhub.version=$APP_VERSION" --no-daemon
 
       - name: Collect MSI
@@ -61,6 +64,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Package DEB and distributable
+        env:
+          USOS_CONSUMER_KEY: ${{ secrets.USOS_CONSUMER_KEY }}
+          USOS_CONSUMER_SECRET: ${{ secrets.USOS_CONSUMER_SECRET }}
         run: |
           chmod +x gradlew
           ./gradlew :composeApp:packageDeb :composeApp:createDistributable "-Ppolslhub.version=$APP_VERSION" --no-daemon
@@ -117,6 +123,8 @@ jobs:
           POLSLHUB_KEYSTORE_PASSWORD: ${{ secrets.POLSLHUB_KEYSTORE_PASSWORD }}
           POLSLHUB_KEY_ALIAS: ${{ secrets.POLSLHUB_KEY_ALIAS }}
           POLSLHUB_KEY_PASSWORD: ${{ secrets.POLSLHUB_KEY_PASSWORD }}
+          USOS_CONSUMER_KEY: ${{ secrets.USOS_CONSUMER_KEY }}
+          USOS_CONSUMER_SECRET: ${{ secrets.USOS_CONSUMER_SECRET }}
         run: |
           chmod +x gradlew
           ./gradlew :composeApp:assembleRelease "-Ppolslhub.version=$APP_VERSION" --no-daemon

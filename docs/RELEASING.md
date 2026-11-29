@@ -25,6 +25,8 @@ W repozytorium GitHub: **Settings -> Secrets and variables -> Actions -> New rep
 | `POLSLHUB_KEYSTORE_PASSWORD` | hasło keystore |
 | `POLSLHUB_KEY_ALIAS` | `polslhub` (alias z komendy keytool) |
 | `POLSLHUB_KEY_PASSWORD` | hasło klucza (to samo co keystore, jeśli nie podano innego) |
+| `USOS_CONSUMER_KEY` | klucz aplikacji OAuth 1.0a z `usosapi.polsl.pl/developers/` (wbudowywany w paczki wydaniowe) |
+| `USOS_CONSUMER_SECRET` | sekret aplikacji OAuth 1.0a z `usosapi.polsl.pl/developers/` |
 
 > **UWAGA: zrób kopię zapasową `polslhub-release.jks` i haseł (np. w menedżerze haseł) i NIGDY nie commituj pliku.**
 > Android przyjmie aktualizację tylko wtedy, gdy jest podpisana tym samym kluczem. Utrata keystore oznacza, że

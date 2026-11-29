@@ -27,6 +27,14 @@ abstract class GenerateUsosConfigTask : DefaultTask() {
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val localPropertiesFile: RegularFileProperty
 
+    @get:Input
+    @get:Optional
+    abstract val envConsumerKey: Property<String>
+
+    @get:Input
+    @get:Optional
+    abstract val envConsumerSecret: Property<String>
+
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
@@ -39,7 +47,9 @@ abstract class GenerateUsosConfigTask : DefaultTask() {
         }
 
         val consumerKey = props.getProperty("USOS_CONSUMER_KEY", "").trim()
+            .ifEmpty { envConsumerKey.orNull.orEmpty().trim() }
         val consumerSecret = props.getProperty("USOS_CONSUMER_SECRET", "").trim()
+            .ifEmpty { envConsumerSecret.orNull.orEmpty().trim() }
 
         val targetFile = outputDir.file("pl/polslhub/config/UsosBuildConfig.kt").get().asFile
         targetFile.parentFile.mkdirs()
@@ -48,7 +58,7 @@ abstract class GenerateUsosConfigTask : DefaultTask() {
             |package pl.polslhub.config
             |
             |/**
-            | * Generated from local.properties at build time.
+            | * Generated from local.properties or CI environment variables at build time.
             | * Never log or commit secret values.
             | */
             |object UsosBuildConfig {
@@ -80,6 +90,8 @@ val generateUsosConfig = tasks.register<GenerateUsosConfigTask>("generateUsosCon
     if (localProps.asFile.exists()) {
         localPropertiesFile.set(localProps)
     }
+    envConsumerKey.set(providers.environmentVariable("USOS_CONSUMER_KEY"))
+    envConsumerSecret.set(providers.environmentVariable("USOS_CONSUMER_SECRET"))
     outputDir.set(layout.buildDirectory.dir("generated/usosConfig/kotlin"))
 }
 
@@ -266,12 +278,16 @@ compose.desktop {
                 iconFile.set(project.file("src/desktopMain/resources/polslhub.ico"))
                 // Fixed UUID: lets a newer MSI upgrade (replace) the installed version. Never change it.
                 upgradeUuid = "a7d6abb9-46dd-4f5a-a555-78d78f249c38"
+                menu = true
                 menuGroup = "PolslHub"
+                shortcut = true
+                dirChooser = true
             }
             linux {
                 packageName = "polslhub"
                 debMaintainer = "al3ksh@users.noreply.github.com"
                 appCategory = "Education"
+                shortcut = true
             }
         }
     }

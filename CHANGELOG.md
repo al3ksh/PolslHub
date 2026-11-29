@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1 — 2026-11-29
+
+- Paczki wydaniowe z GitHub Actions (Windows MSI, Linux DEB/tar.gz, Android APK) mają teraz wbudowane klucze aplikacji USOS API z sekretów CI — logowanie USOS działa od razu po instalacji bez ręcznego wpisywania kluczy.
+- Instalator Windows MSI dodaje teraz skrót na Pulpicie, wpis w Menu Start („PolslHub”) oraz wybór katalogu instalacji (a pakiet Linux `.deb` dodaje wpis w menu aplikacji).
+- Poprawka rozpoznawania ścieżek Windows w `DesktopAutostart` na CI Linuksa.
+
 ## 1.1.0 — 2026-11-29
 
 - **Wydania i auto-updater:** automatyczne paczki w GitHub Actions (Windows MSI, Linux `.deb` i `tar.gz`, podpisany Android APK + `SHA256SUMS.txt`) oraz wbudowany updater w aplikacji (baner „Dostępna wersja”, szczegóły wydania, weryfikacja SHA-256, sprawdzanie raz na dobę i ręcznie w Ustawieniach).
