@@ -185,6 +185,10 @@ android {
 compose.desktop {
     application {
         mainClass = "pl.polslhub.MainKt"
+        // Desktop frame-pacing: pre-size the heap so G1 does not resize/stop-the-world during the first transitions,
+        // and keep GC pauses well under a 60 Hz frame. Skiko render API is NOT forced (default Direct3D on Windows);
+        // override at runtime with -Dskiko.renderApi=OPENGL|SOFTWARE_FAST if a driver misbehaves.
+        jvmArgs += listOf("-Xms256m", "-XX:+UseG1GC", "-XX:MaxGCPauseMillis=15", "-XX:-UsePerfData")
         val jpackageJavaHome = providers.gradleProperty("polslhub.jpackage.javaHome")
             .orElse(providers.environmentVariable("JPACKAGE_JAVA_HOME"))
             .orNull

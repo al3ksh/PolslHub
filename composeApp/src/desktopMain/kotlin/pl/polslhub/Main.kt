@@ -51,7 +51,12 @@ import kotlin.math.sin
 
 private const val TEST_NOTIFICATION_ID = 1999
 
-fun main(args: Array<String>) = application {
+fun main(args: Array<String>) {
+    pl.polslhub.ui.theme.PerfFlags.noBlur = System.getenv("POLSLHUB_NO_BLUR") == "1"
+    runApp(args)
+}
+
+private fun runApp(args: Array<String>) = application {
     val platformBridge = remember { DesktopPlatformBridge() }
     val container = remember {
         AppContainer(
@@ -281,6 +286,10 @@ fun main(args: Array<String>) = application {
         }
         LaunchedEffect(window, themePreset) {
             WindowsTitleBarStyler.apply(window, themePreset)
+        }
+        if (DesktopPerf.fpsEnabled) {
+            LaunchedEffect(window) { DesktopPerf.logRenderInfo(window) }
+            FpsLogger()
         }
         App(container = container, viewModelOverride = viewModel)
     }
