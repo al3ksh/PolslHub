@@ -2,7 +2,6 @@ package pl.polslhub.platform
 
 import com.sun.jna.platform.win32.Advapi32Util
 import com.sun.jna.platform.win32.WinReg
-import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -116,7 +115,7 @@ actual object DesktopAutostart {
 
     internal fun resolveExecutablePath(command: String?): String? {
         val trimmed = command?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val fileName = File(trimmed).name
+        val fileName = trimmed.substringAfterLast('\\').substringAfterLast('/')
         if (!fileName.endsWith(".exe", ignoreCase = true)) return null
         if (fileName.equals("java.exe", ignoreCase = true) || fileName.equals("javaw.exe", ignoreCase = true)) {
             return null
