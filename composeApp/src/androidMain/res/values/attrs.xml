@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Samsung One UI widget attributes. Undocumented by Samsung; definitions follow
+  thatjoshguy67/blur-widget-demo (MIT). widgetStyle="colorful" plus a real widgetSize
+  and a semi-transparent @android:id/background make One UI Home draw its native
+  wallpaper blur behind the widget.
+-->
+<resources>
+    <attr name="widgetStyle" format="integer">
+        <flag name="colorful" value="0x1" />
+        <flag name="monotone" value="0x2" />
+    </attr>
+
+    <attr name="widgetSize" format="integer">
+        <flag name="tiny" value="0x1" />
+        <flag name="small" value="0x2" />
+        <flag name="wideSmall" value="0x4" />
+        <flag name="medium" value="0x8" />
+        <flag name="large" value="0x10" />
+        <flag name="extraLarge" value="0x20" />
+        <flag name="extraLargeLong" value="0x40" />
+    </attr>
+
+    <attr name="targetHost" format="integer">
+        <flag name="home" value="0x1" />
+        <flag name="lock_and_aod" value="0x2" />
+        <flag name="cover" value="0x4" />
+        <flag name="edge" value="0x8" />
+        <flag name="dex_home" value="0x10" />
+        <flag name="smart_page" value="0x20" />
+    </attr>
+</resources>

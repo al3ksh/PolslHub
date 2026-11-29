@@ -135,36 +135,34 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            if (!isWide && onBack != null) {
-                item {
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        GlassPill(
-                            onClick = onBack,
-                            tint = colors.surfaceElevated,
-                            strongBorder = true,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "Wróć",
-                                tint = colors.textPrimary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Wróć",
-                                style = MaterialTheme.typography.labelLarge.copy(color = colors.textPrimary),
-                            )
-                        }
-                    }
-                }
-            }
-
             item {
                 GlassHeader(
                     eyebrow = "",
                     title = "Ustawienia",
                     subtitle = "Konta, plany zajęć, wygląd i synchronizacja",
+                    trailing = {
+                        // Phone: back sits on the title row (right), like the actions on other screens.
+                        if (!isWide && onBack != null) {
+                            GlassPill(
+                                onClick = onBack,
+                                tint = colors.surfaceElevated,
+                                strongBorder = true,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                    contentDescription = null,
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Wróć",
+                                    style = MaterialTheme.typography.labelLarge.copy(color = colors.textPrimary),
+                                )
+                            }
+                        }
+                    },
                 )
             }
 

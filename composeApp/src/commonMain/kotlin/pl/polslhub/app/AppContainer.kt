@@ -437,6 +437,8 @@ class AppContainer(
     val oauthCallbackProvider: OAuthCallbackProvider,
     private val onAfterSync: suspend () -> Unit = {},
     customHttpClient: HttpClient? = null,
+    /** Called after the theme preset changes (Android: redraw the home-screen widget in the new colours). */
+    private val onThemeChanged: () -> Unit = {},
 ) : AutoCloseable {
 
     val database: PolslHubDatabase = createPolslHubDatabase(driverFactory)
@@ -521,6 +523,7 @@ class AppContainer(
 
     fun setThemePreset(preset: OneUiThemePreset) {
         database.settingQueries.upsertSetting(KEY_THEME_PRESET, preset.dbValue)
+        runCatching { onThemeChanged() }
     }
 
     fun getNotificationPreferences(): NotificationPreferences = NotificationPreferences.parse(

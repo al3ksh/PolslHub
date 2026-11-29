@@ -85,6 +85,7 @@ import pl.polslhub.ui.ScheduleViewMode
 import pl.polslhub.ui.UiBannerMessage
 import pl.polslhub.ui.components.CommandPaletteDialog
 import pl.polslhub.ui.components.UpdateBanner
+import pl.polslhub.ui.components.swipeUpToDismiss
 import pl.polslhub.ui.components.UpdateDetailsDialog
 import pl.polslhub.ui.components.PdfViewerDialog
 import pl.polslhub.ui.components.PullToRefreshWrapper
@@ -446,6 +447,7 @@ fun App(
                 lastBanner?.let { banner ->
                     FloatingStatusBanner(
                         banner = banner,
+                        modifier = Modifier.swipeUpToDismiss(key = banner.id, onDismiss = viewModel::dismissBanner),
                         // Live blur only where the chrome haze source is attached (compact layout);
                         // otherwise hazeEffect has nothing to sample and renders see-through.
                         hazeState = if (!isWide) chromeHazeState else null,
@@ -476,6 +478,7 @@ fun App(
             ) {
                 UpdateBanner(
                     state = state.update,
+                    modifier = Modifier.swipeUpToDismiss(key = state.update.showBanner, onDismiss = viewModel::dismissUpdateBanner),
                     hazeState = if (!isWide) chromeHazeState else null,
                     onDetails = { viewModel.showUpdateDetails(true) },
                     onUpdate = viewModel::startUpdate,
@@ -1170,13 +1173,14 @@ private fun FloatingStatusBanner(
     hazeState: HazeState?,
     onDismiss: () -> Unit,
     onAuthAction: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = LocalPolslColors.current
     val chromeHaze = hazeState
     val focusManager = LocalFocusManager.current
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .frostedGlass(
                 hazeState = chromeHaze,
                 shape = CircleShape,

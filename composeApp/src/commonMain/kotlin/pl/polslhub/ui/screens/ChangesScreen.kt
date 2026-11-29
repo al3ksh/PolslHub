@@ -1,5 +1,6 @@
 package pl.polslhub.ui.screens
 
+import pl.polslhub.ui.components.GlassIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -164,12 +165,11 @@ fun ChangesScreen(
                     }
                 }
                 if (isWide) {
-                    GlassActionButton(
-                        text = if (state.isSyncing) "Sprawdzam…" else "Odśwież",
+                    GlassIconButton(
                         icon = Icons.Outlined.Refresh,
+                        contentDescription = "Odśwież",
                         onClick = onRefresh,
                         isLoading = state.isSyncing,
-                        compact = true,
                     )
                 }
             }

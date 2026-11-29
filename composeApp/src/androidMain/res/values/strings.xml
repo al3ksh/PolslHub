@@ -2,4 +2,8 @@
 <resources>
     <string name="app_name">PolslHub</string>
     <string name="widget_next_lessons_description">Najbliższe zajęcia z aktywnego planu USOS</string>
+    <string name="widget_next_lessons_title">Najbliższe zajęcia</string>
+    <string name="widget_refresh">Odśwież</string>
+    <string name="widget_empty_title">Brak nadchodzących zajęć</string>
+    <string name="widget_empty_subtitle">Dotknij, aby otworzyć PolslHub</string>
 </resources>

@@ -1,5 +1,6 @@
 package pl.polslhub.ui.screens
 
+import androidx.compose.ui.unit.DpOffset
 import pl.polslhub.platform.PlatformBackHandler
 import pl.polslhub.ui.components.SkeletonCardList
 import androidx.compose.animation.AnimatedContent
@@ -787,64 +788,96 @@ private fun CourseQuickSwitcher(
                 modifier = Modifier.widthIn(max = 260.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
+            val chevron by animateFloatAsState(if (expanded) 180f else 0f, tween(180), label = "course_switch_chevron")
             Icon(
                 imageVector = Icons.Outlined.KeyboardArrowDown,
                 contentDescription = "Przełącz kurs",
                 tint = colors.textSecondary,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = chevron },
             )
         }
 
+        // Same look as the plan picker (rounded sheet, section label, highlighted rows) on phone and desktop.
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
-            modifier = Modifier
-                .widthIn(min = 240.dp, max = 380.dp)
-                .background(colors.dialogSurface),
+            containerColor = colors.dialogSurface,
+            shape = RoundedCornerShape(22.dp),
+            offset = DpOffset(0.dp, 6.dp),
         ) {
-            allCourses.forEach { itemCourse ->
-                val itemKey = PolslHubViewModel.courseKey(itemCourse.instanceId, itemCourse.courseId)
-                val isSelected = itemKey == currentKey
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(
-                                text = itemCourse.fullName,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    color = if (isSelected) colors.accent else colors.textPrimary,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "${itemCourse.shortName} · ${itemCourse.instanceId.uppercase()}",
-                                style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                    trailingIcon = if (isSelected) {
-                        {
-                            Icon(
-                                imageVector = Icons.Outlined.Check,
-                                contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        onExpandedChange(false)
-                        if (!isSelected) {
-                            onSelectCourse(itemCourse)
-                        }
-                    },
+            Column(
+                modifier = Modifier.width(330.dp).padding(horizontal = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "KURSY",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = colors.textTertiary,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    modifier = Modifier.padding(start = 10.dp, top = 2.dp, bottom = 4.dp),
                 )
+                allCourses.forEach { itemCourse ->
+                    val itemKey = PolslHubViewModel.courseKey(itemCourse.instanceId, itemCourse.courseId)
+                    val isSelected = itemKey == currentKey
+                    CourseSwitcherRow(course = itemCourse, selected = isSelected) {
+                        onExpandedChange(false)
+                        if (!isSelected) onSelectCourse(itemCourse)
+                    }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun CourseSwitcherRow(course: MoodleCourse, selected: Boolean, onClick: () -> Unit) {
+    val colors = LocalPolslColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) colors.accent.copy(alpha = if (colors.isLight) 0.10f else 0.16f) else Color.Transparent)
+            .interactiveClick(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(if (selected) colors.accent else colors.glassSubtleTint)
+                .border(0.75.dp, if (selected) Color.Transparent else colors.borderTop, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.School,
+                contentDescription = null,
+                tint = if (selected) colors.onAccent else colors.textSecondary,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = course.fullName,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = colors.textPrimary,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${course.shortName} · ${course.instanceId.uppercase()}",
+                style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (selected) {
+            Spacer(Modifier.width(6.dp))
+            Icon(Icons.Outlined.Check, null, tint = colors.accent, modifier = Modifier.size(18.dp))
         }
     }
 }

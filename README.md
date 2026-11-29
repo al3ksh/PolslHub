@@ -1,84 +1,105 @@
-# PolslHub
+<h1 align="center">PolslHub</h1>
 
-Prywatna, działająca offline aplikacja **USOS + Moodle** dla studentów Politechniki Śląskiej na **Androida** oraz **Windows (Desktop)**, zbudowana w **Kotlin Multiplatform + Compose Multiplatform** ze stylistyką **One UI 9.5 Frosted Glass**.
+<p align="center">
+  <b>USOS + Moodle + poczta Politechniki Śląskiej w jednej aplikacji</b><br>
+  Android · Windows · Linux — offline, bez własnego serwera, w stylu One UI Frosted Glass
+</p>
 
-> **Uwaga:** Jest to prywatny projekt typu open/personal-use — **nie jest to oficjalna aplikacja Politechniki Śląskiej** i nie jest w żaden sposób powiązana z uczelnią.
+<p align="center">
+  <a href="https://github.com/al3ksh/PolslHub/releases/latest"><img alt="Najnowsze wydanie" src="https://img.shields.io/github/v/release/al3ksh/PolslHub?label=wydanie"></a>
+  <img alt="Kotlin Multiplatform" src="https://img.shields.io/badge/Kotlin-Multiplatform-7F52FF?logo=kotlin&logoColor=white">
+  <img alt="Compose Multiplatform" src="https://img.shields.io/badge/Compose-Multiplatform-4285F4?logo=jetpackcompose&logoColor=white">
+</p>
 
-> **Historia zmian:** zobacz [`CHANGELOG.md`](CHANGELOG.md). Tak, repozytorium zaczyna się od wersji 1.0 — wcześniejsza historia gita zaginęła w akcji (*user issue*, zgłoszenie zamknięte jako `wontfix`).
+<p align="center">
+  <img src="docs/screenshots/desktop-plan.png" width="68%" alt="Plan tygodniowy na desktopie">
+  &nbsp;
+  <img src="docs/screenshots/phone-plan.png" width="24%" alt="Plan dnia na telefonie">
+</p>
+<p align="center">
+  <img src="docs/screenshots/widget.png" width="70%" alt="Widget Najbliższe zajęcia w motywie ciemnym i jasnym">
+</p>
+<p align="center"><sub>Zrzuty z przykładowymi danymi.</sub></p>
 
----
-
-## Możliwości
-
-- **Plan zajęć USOS offline (`usosapi.polsl.pl`)**:
-  - Bezpieczne logowanie **OAuth 1.0a** przez przeglądarkę i CAS PŚ (`usoscas.polsl.pl`) — aplikacja nigdy nie poznaje Twojego hasła USOS.
-  - Pobieranie całego semestru z `services/tt/user` (tydzień po tygodniu, sekwencyjnie) i zapis lokalny w bazie **SQLite (SQLDelight)**.
-  - Wykrywanie zmian w planie (nowe, odwołane, przeniesione zajęcia, zmiana sali) w zakładce **Zmiany** oraz powiadomienia.
-  - Dodatkowe plany (prowadzący, sale, grupy zajęciowe) i eksport do pliku kalendarza **`.ics`**.
-- **Moodle (`platforma.polsl.pl/<wydział>/`)**:
-  - Obsługa 26 aktywnych instancji wydziałowych PŚ.
-  - Kursy, sekcje, materiały i pobieranie plików, oceny oraz **terminy zadań** nakładane bezpośrednio na plan zajęć i zbierane w zakładce **Terminy**.
-- **Oceny**: zakładki **USOS** i **Moodle** z oznaczaniem nowych ocen.
-- **Android**: widget **Jetpack Glance** („Najbliższe zajęcia”), cykliczna synchronizacja w tle (**WorkManager**) oraz powiadomienia (zmiany w planie, nowe oceny, terminy za 24 h).
-- **Prywatność i bezpieczeństwo**: brak własnego backendu i telemetrii. Tokeny OAuth/Moodle i klucze zapisywane są w **Android Keystore + DataStore** (Android) lub **Windows Credential Manager** (Windows). Hasło Moodle nie jest nigdy zapisywane na dysku.
-
----
-
-## Szybka konfiguracja
-
-1. Zarejestruj prywatną aplikację OAuth 1.0a na stronie [`https://usosapi.polsl.pl/developers/`](https://usosapi.polsl.pl/developers/) (otrzymasz `Consumer Key` i `Consumer Secret`).
-2. Skopiuj plik [`local.properties.example`](local.properties.example) do `local.properties` w katalogu głównym projektu i uzupełnij dane:
-
-```properties
-sdk.dir=C:\\Users\\DELL\\AppData\\Local\\Android\\Sdk
-USOS_CONSUMER_KEY=twoj_consumer_key
-USOS_CONSUMER_SECRET=twoj_consumer_secret
-```
-
-> Plik `local.properties` znajduje się w `.gitignore` — nigdy nie dodawaj kluczy ani tokenów do repozytorium. Klucze API można też wprowadzić lub nadpisać bezpośrednio w ekranie **Ustawienia** w aplikacji.
-
-3. Upewnij się, że Gradle korzysta z **JDK 21** (np. JBR z Android Studio):
-
-```powershell
-$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
-```
+> **Nieoficjalna aplikacja.** Prywatny projekt studencki, niepowiązany z Politechniką Śląską.
 
 ---
 
-## Komendy Gradle
+## Pobierz
 
-### Uruchomienie aplikacji Desktop (Windows)
+Wszystkie paczki są w **[Releases → najnowsza wersja](https://github.com/al3ksh/PolslHub/releases/latest)**:
 
-```powershell
-.\gradlew.bat :composeApp:run
-```
+| System | Plik | Uwagi |
+|---|---|---|
+| Windows | `PolslHub-x.y.z.msi` | skrót na Pulpicie i w Menu Start, wybór folderu instalacji |
+| Android | `PolslHub-x.y.z.apk` | zezwól na instalację z tego źródła |
+| Linux | `.deb` / `.tar.gz` | wpis w menu aplikacji |
 
-### Paczka instalacyjna / wykonywalna Windows (`.exe`)
+Sumy kontrolne są w `SHA256SUMS.txt`. Aplikacja sama sprawdza nowe wersje i aktualizuje się z poziomu Ustawień.
+Przy pierwszym uruchomieniu logujesz się do USOS-a przez stronę uczelni (OAuth): **aplikacja nigdy nie poznaje Twojego hasła USOS**.
 
-```powershell
-.\gradlew.bat :composeApp:createDistributable
-```
+---
 
-Jeśli `JAVA_HOME` wskazuje na Android Studio JBR (który nie zawiera `jpackage.exe`), wskaż JDK posiadające `jpackage`:
+## Co potrafi
 
-```powershell
-.\gradlew.bat :composeApp:createDistributable "-Ppolslhub.jpackage.javaHome=C:\Program Files\Java\jdk-25"
-```
+**Plan zajęć (USOS)**
+- cały semestr pobrany i dostępny offline, widok dnia i tygodnia
+- zakładka **Zmiany**: nowe, odwołane i przeniesione zajęcia, zmiana sali, z powiadomieniami
+- dodatkowe plany: prowadzący, sale, grupy zajęciowe
+- notatki przypięte do zajęć, eksport do kalendarza (`.ics`)
 
-Wynikowy katalog z plikiem `PolslHub.exe` znajduje się w:
-`composeApp\build\compose\binaries\main\app\PolslHub\`
+**Moodle (Platforma Zdalnej Edukacji)**
+- 26 instancji wydziałowych PŚ
+- kursy, sekcje, materiały, wbudowana przeglądarka PDF
+- **Terminy** zadań, nakładane także na plan
 
-### Zbudowanie pakietu Android Debug APK
+**Oceny i poczta**
+- oceny z USOS i Moodle z oznaczaniem nowych
+- poczta uczelniana (Outlook) z licznikiem nieprzeczytanych
 
-```powershell
-.\gradlew.bat :composeApp:assembleDebug
-```
+**Na co dzień**
+- Android: widget „Najbliższe zajęcia” (szkło One UI, kolory z motywu aplikacji), synchronizacja w tle, przypomnienia przed zajęciami
+- Desktop: zasobnik systemowy, autostart, paleta poleceń, skróty klawiaturowe (`←` `→` `T` `D` `W`, `Alt+←`)
+- notatki z opcjonalną synchronizacją (REST lub WebDAV)
+- 10 motywów One UI Frosted Glass, jasny i ciemny
 
-Wynikowy plik APK znajduje się w:
-`composeApp\build\outputs\apk\debug\composeApp-debug.apk`
+## Prywatność
 
-### Uruchomienie wszystkich testów jednostkowych
+- Brak własnego backendu i telemetrii. Aplikacja łączy się tylko z serwerami uczelni (`usosapi.polsl.pl`, `platforma.polsl.pl`), Microsoftu (poczta) i GitHuba (sprawdzanie aktualizacji).
+- Tokeny są szyfrowane: **Android Keystore** na telefonie, **Windows Credential Manager** / Secret Service na komputerze.
+- Hasło do Moodle służy tylko do pobrania tokenu i nie jest zapisywane.
 
-```powershell
-.\gradlew.bat :shared-db:desktopTest :composeApp:desktopTest :composeApp:testDebugUnitTest
-```
+---
+
+## Dla deweloperów
+
+Stack: **Kotlin Multiplatform**, **Compose Multiplatform**, Ktor, SQLDelight, kotlinx.serialization, WorkManager.
+
+1. Zarejestruj własny klucz na [`usosapi.polsl.pl/developers`](https://usosapi.polsl.pl/developers/) (dostaniesz `Consumer Key` i `Consumer Secret`).
+2. Skopiuj [`local.properties.example`](local.properties.example) do `local.properties` i uzupełnij:
+
+   ```properties
+   sdk.dir=C:\\Users\\<ty>\\AppData\\Local\\Android\\Sdk
+   USOS_CONSUMER_KEY=...
+   USOS_CONSUMER_SECRET=...
+   ```
+
+   `local.properties` jest w `.gitignore`. Klucze można też wpisać w aplikacji (Ustawienia).
+3. Gradle potrzebuje **JDK 21** (np. JBR z Android Studio):
+
+   ```powershell
+   $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+   ```
+
+| Zadanie | Komenda |
+|---|---|
+| Uruchom desktop | `.\gradlew.bat :composeApp:run` |
+| Paczka Windows (folder z `PolslHub.exe`) | `.\gradlew.bat :composeApp:createDistributable` |
+| Android debug APK | `.\gradlew.bat :composeApp:assembleDebug` |
+| Testy | `.\gradlew.bat :shared-db:desktopTest :composeApp:desktopTest :composeApp:testDebugUnitTest` |
+
+JBR z Android Studio nie ma `jpackage`. Do paczek wskaż pełne JDK:
+`-Ppolslhub.jpackage.javaHome="C:\Program Files\Java\jdk-25"`.
+
+Wydania: [`docs/RELEASING.md`](docs/RELEASING.md) · historia zmian: [`CHANGELOG.md`](CHANGELOG.md).
+Repozytorium zaczyna się od wersji 1.0 — wcześniejsza historia gita zaginęła w akcji (*user issue*, zamknięte jako `wontfix`).

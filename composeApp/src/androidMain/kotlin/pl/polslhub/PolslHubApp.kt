@@ -6,6 +6,7 @@ import pl.polslhub.db.AndroidDatabaseDriverFactory
 import pl.polslhub.platform.AndroidOAuthCallbackProvider
 import pl.polslhub.platform.AndroidPlatformBridge
 import pl.polslhub.platform.AndroidSecretStore
+import pl.polslhub.widget.NextLessonsWidget
 import pl.polslhub.widget.refreshNextLessonsWidget
 
 class PolslHubApp : Application() {
@@ -19,6 +20,7 @@ class PolslHubApp : Application() {
             fileSaver = bridge,
             oauthCallbackProvider = AndroidOAuthCallbackProvider(this),
             onAfterSync = { refreshNextLessonsWidget(this@PolslHubApp) },
+            onThemeChanged = { NextLessonsWidget.requestUpdate(this@PolslHubApp) },
         )
     }
 

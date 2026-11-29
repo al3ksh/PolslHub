@@ -1,10 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  widgetStyle="colorful" + widgetSize + a semi-transparent @android:id/background
+  make One UI Home draw its frosted wallpaper blur behind the widget (see values/attrs.xml).
+-->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:description="@string/widget_next_lessons_description"
+    android:initialLayout="@layout/widget_next_lessons"
     android:minWidth="250dp"
     android:minHeight="110dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="90dp"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4"
     android:targetCellHeight="2"
-    android:updatePeriodMillis="3600000"
-    android:widgetCategory="home_screen" />
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen"
+    app:targetHost="home"
+    app:widgetSize="wideSmall|medium|large"
+    app:widgetStyle="colorful" />

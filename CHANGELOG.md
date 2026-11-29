@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0 — 2026-11-29
+
+- **Komunikaty w aplikacji:** baner u góry (i baner aktualizacji) można odrzucić gestem w górę — palcem albo przeciągnięciem myszą.
+- **Plan (desktop):** ikonka notatki w kafelku zajęć stoi przy plakietce typu („Lab”), a nie pośrodku wiersza.
+- **Kursy:** lista wyboru kursu wygląda jak wybór planu (zaokrąglony arkusz, nagłówek „KURSY”, podświetlony wybrany kurs) na telefonie i desktopie.
+- **Ustawienia (telefon):** „Wróć” przeniesione do wiersza tytułu, po prawej.
+- **Desktop:** odświeżanie na Powiadomieniach to ta sama okrągła ikona co na pozostałych kartach; „Nowa notatka” to pływający przycisk w prawym dolnym rogu, jak na telefonie.
+
+- **Widget „Najbliższe zajęcia” od nowa:** prawdziwe matowe szkło One UI (launcher Samsunga rozmywa tapetę pod widgetem), kolory i akcent z wybranego motywu aplikacji (odświeża się od razu po zmianie motywu), pasek w kolorze typu zajęć, plakietka „Teraz” dla trwających zajęć, liczba zajęć dopasowana do rozmiaru widgetu, samoczynne odświeżenie na początku/końcu zajęć i o północy.
+
 ## 1.1.2 — 2026-11-29
 
 - **Auto-updater — widoczny postęp pobierania:** po kliknięciu „Aktualizuj” w oknie szczegółów (nawet po wcześniejszym zamknięciu banera) pasek postępu i status instalacji są teraz widoczne od razu w oknie szczegółów, w wierszu Ustawień oraz w górnym banerze (z opcją „Pobieraj w tle”).

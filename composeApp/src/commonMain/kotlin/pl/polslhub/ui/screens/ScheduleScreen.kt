@@ -1659,31 +1659,36 @@ private fun TimetableLessonBlock(
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         Spacer(modifier = Modifier.width(2.dp))
-                        if (hasNote) {
-                            Icon(
-                                imageVector = Icons.Outlined.StickyNote2,
-                                contentDescription = "Zajęcia mają notatkę",
-                                tint = colors.accent,
-                                modifier = Modifier.size(11.dp),
-                            )
-                            Spacer(modifier = Modifier.width(2.dp))
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(style.color.copy(alpha = if (colors.isLight) 0.16f else 0.28f))
-                                .padding(horizontal = 4.dp, vertical = 1.dp),
+                        // Note marker sits right next to the type badge, not floating in the gap.
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            Text(
-                                text = style.shortBadge,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = if (colors.isLight) style.color else colors.textPrimary,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                maxLines = 1,
-                                softWrap = false,
-                            )
+                            if (hasNote) {
+                                Icon(
+                                    imageVector = Icons.Outlined.StickyNote2,
+                                    contentDescription = "Zajęcia mają notatkę",
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(11.dp),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(style.color.copy(alpha = if (colors.isLight) 0.16f else 0.28f))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                            ) {
+                                Text(
+                                    text = style.shortBadge,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = if (colors.isLight) style.color else colors.textPrimary,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
                         }
                     }
 

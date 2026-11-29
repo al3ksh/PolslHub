@@ -180,7 +180,8 @@ fun NotesScreen(
                 start = if (isWide) 24.dp else 16.dp,
                 end = if (isWide) 24.dp else 16.dp,
                 top = 12.dp,
-                bottom = contentBottomPadding.calculateBottomPadding() + 20.dp,
+                // Room for the floating "new note" button.
+                bottom = contentBottomPadding.calculateBottomPadding() + 88.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -227,29 +228,6 @@ fun NotesScreen(
                             onClick = onSyncNow,
                             isLoading = state.isNotesSyncing,
                         )
-                    }
-                    if (isWide) {
-                        GlassPill(
-                            onClick = { onSelectNote(PolslHubViewModel.NEW_NOTE_ID) },
-                            tint = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.36f),
-                            strongBorder = true,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = null,
-                                tint = if (colors.isLight) colors.onAccent else colors.textPrimary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Nowa notatka",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    color = if (colors.isLight) colors.onAccent else colors.textPrimary,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                            )
-                        }
                     }
                 }
             }
@@ -351,12 +329,16 @@ fun NotesScreen(
             }
         }
 
-        if (!isWide && state.selectedNoteId == null) {
-            val expanded = !listState.isScrollInProgress
+        // Floating "new note" button, bottom-right on phone and desktop.
+        if (state.selectedNoteId == null) {
+            val expanded = isWide || !listState.isScrollInProgress
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = contentBottomPadding.calculateBottomPadding() + 8.dp)
+                    .padding(
+                        end = if (isWide) 24.dp else 16.dp,
+                        bottom = contentBottomPadding.calculateBottomPadding() + if (isWide) 24.dp else 8.dp,
+                    )
                     .shadow(10.dp, CircleShape, clip = false),
             ) {
                 GlassPill(
@@ -379,7 +361,7 @@ fun NotesScreen(
                         Row {
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Nowa",
+                                text = if (isWide) "Nowa notatka" else "Nowa",
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     color = if (colors.isLight) colors.onAccent else colors.textPrimary,
                                     fontWeight = FontWeight.Bold,
