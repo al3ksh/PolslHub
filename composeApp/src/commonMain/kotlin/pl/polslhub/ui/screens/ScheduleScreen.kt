@@ -2,6 +2,23 @@ package pl.polslhub.ui.screens
 
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import pl.polslhub.ui.components.AnimatedPeriodText
 import pl.polslhub.ui.components.PlanPickerPopup
 import pl.polslhub.ui.components.PlanSwitcherPill
 import pl.polslhub.ui.components.ToolbarHeight
@@ -213,7 +230,30 @@ fun ScheduleScreen(
     }
     val nowMs by rememberMinuteTickerMs()
     val monday = DateTimeFormatters.weekMonday(state.selectedDate)
-    val weekDates = remember(monday) { (0..6).map { monday.plus(it, DateTimeUnit.DAY) } }
+
+    // Phone pager lives here so that everything above it (toolbar label, "Dziś" chip, week strip)
+    // can follow the pager directly instead of waiting for the ViewModel round trip.
+    val originDate = remember { state.selectedDate }
+    val originMonday = remember { DateTimeFormatters.weekMonday(originDate) }
+    val pagerIsWeek = state.scheduleMode == ScheduleViewMode.WEEK
+    val pagerState = key(state.scheduleMode) {
+        rememberPagerState(
+            initialPage = PAGER_HALF + if (pagerIsWeek) {
+                originMonday.daysUntil(monday) / 7
+            } else {
+                originDate.daysUntil(state.selectedDate)
+            },
+            pageCount = { PAGER_HALF * 2 },
+        )
+    }
+    // targetPage: follows the finger (flips once the drag passes the snap threshold) and the
+    // destination of programmatic animations; it is a derived state so it only changes per page.
+    val shownDate: LocalDate = if (!isWide) {
+        val page = pagerState.targetPage - PAGER_HALF
+        if (pagerIsWeek) originMonday.plus(page * 7, DateTimeUnit.DAY) else originDate.plus(page, DateTimeUnit.DAY)
+    } else state.selectedDate
+    val shownMonday = DateTimeFormatters.weekMonday(shownDate)
+    val weekDates = remember(shownMonday) { (0..6).map { shownMonday.plus(it, DateTimeUnit.DAY) } }
 
     val lessonsByDay = remember(displayedLessons) {
         displayedLessons.groupBy { DateTimeFormatters.toLocalDate(it.startEpochMs) }
@@ -232,23 +272,30 @@ fun ScheduleScreen(
             .minByOrNull { it.startEpochMs }
     }
 
-    val visibleWeekDates = remember(weekDates, lessonsByDay, assignmentsByDay, state.selectedDate) {
-        visibleDatesOfWeek(weekDates, lessonsByDay, assignmentsByDay, state.selectedDate)
+    val visibleWeekDates = remember(weekDates, lessonsByDay, assignmentsByDay, shownDate) {
+        visibleDatesOfWeek(weekDates, lessonsByDay, assignmentsByDay, shownDate)
     }
 
-    val periodLabel = remember(state.scheduleMode, state.selectedDate, monday, visibleWeekDates.size) {
+    val periodLabel = remember(state.scheduleMode, shownDate, shownMonday, visibleWeekDates.size) {
         if (state.scheduleMode == ScheduleViewMode.DAY) {
-            DateTimeFormatters.formatShortDayLabel(state.selectedDate)
+            DateTimeFormatters.formatShortDayLabel(shownDate)
         } else {
-            DateTimeFormatters.formatShortWeekRange(monday, visibleWeekDates.size)
+            DateTimeFormatters.formatShortWeekRange(shownMonday, visibleWeekDates.size)
         }
     }
+    val periodOrder = EPOCH_DATE.daysUntil(if (state.scheduleMode == ScheduleViewMode.DAY) shownDate else shownMonday).toLong()
 
     val isTodayVisibleInWeek = state.todayDate in visibleWeekDates
     val showTodayButton = if (state.scheduleMode == ScheduleViewMode.DAY) {
-        state.selectedDate != state.todayDate
+        shownDate != state.todayDate
     } else {
         !isTodayVisibleInWeek
+    }
+
+    fun shiftPeriod(dir: Int) = onShiftDays(dir * if (state.scheduleMode == ScheduleViewMode.WEEK) 7 else 1)
+    val rootFocus = remember { FocusRequester() }
+    LaunchedEffect(isWide) {
+        if (isWide) runCatching { rootFocus.requestFocus() }
     }
 
     Column(
@@ -267,6 +314,36 @@ fun ScheduleScreen(
                     false
                 }
             }
+            .then(
+                if (!isWide) Modifier else Modifier
+                    // Desktop shortcuts. Bubbling onKeyEvent: a focused descendant text field consumes
+                    // its own keys first, and text fields outside this screen never route here.
+                    .onKeyEvent { ev ->
+                        if (ev.type != KeyEventType.KeyDown || ev.isCtrlPressed || ev.isAltPressed || ev.isMetaPressed) {
+                            false
+                        } else when (ev.key) {
+                            Key.DirectionLeft -> { shiftPeriod(-1); true }
+                            Key.DirectionRight -> { shiftPeriod(1); true }
+                            Key.T -> { onJumpToday(); true }
+                            Key.D -> { onSelectMode(ScheduleViewMode.DAY); true }
+                            Key.W -> { onSelectMode(ScheduleViewMode.WEEK); true }
+                            else -> false
+                        }
+                    }
+                    .focusRequester(rootFocus)
+                    .focusable()
+                    .pointerInput(Unit) {
+                        // Click on empty space (not consumed by a child) moves focus back to the screen.
+                        awaitPointerEventScope {
+                            while (true) {
+                                val e = awaitPointerEvent(PointerEventPass.Final)
+                                if (e.type == PointerEventType.Press && e.changes.none { it.isConsumed }) {
+                                    runCatching { rootFocus.requestFocus() }
+                                }
+                            }
+                        }
+                    },
+            )
             .padding(
                 start = if (isWide) 18.dp else 12.dp,
                 end = if (isWide) 18.dp else 12.dp,
@@ -287,12 +364,13 @@ fun ScheduleScreen(
             onSelectPlan = onSelectPlan,
             onOpenAddPlan = onOpenAddPlan,
             onOpenManagePlans = onOpenManagePlans,
-            onPrevPeriod = { onShiftDays(if (state.scheduleMode == ScheduleViewMode.WEEK) -7 else -1) },
-            onNextPeriod = { onShiftDays(if (state.scheduleMode == ScheduleViewMode.WEEK) 7 else 1) },
+            onPrevPeriod = { shiftPeriod(-1) },
+            onNextPeriod = { shiftPeriod(1) },
             onJumpToday = onJumpToday,
             onSelectMode = onSelectMode,
             onRefresh = onRefresh,
-            selectedDate = state.selectedDate,
+            periodOrder = periodOrder,
+            selectedDate = shownDate,
             todayDate = state.todayDate,
             datesWithEvents = lessonsByDay.keys,
             onPickDate = onSelectDate,
@@ -328,29 +406,17 @@ fun ScheduleScreen(
                 )
             }
         } else {
-            val originDate = remember { state.selectedDate }
-            val originMonday = remember { DateTimeFormatters.weekMonday(originDate) }
-            val pagerIsWeek = state.scheduleMode == ScheduleViewMode.WEEK
-            val pagerState = key(state.scheduleMode) {
-                rememberPagerState(
-                    initialPage = PAGER_HALF + if (pagerIsWeek) {
-                        originMonday.daysUntil(monday) / 7
-                    } else {
-                        originDate.daysUntil(state.selectedDate)
-                    },
-                    pageCount = { PAGER_HALF * 2 },
-                )
-            }
-            // In phone DAY mode the strip highlight follows the page being dragged.
-            val stripSelected = if (!isWide && !pagerIsWeek) {
-                originDate.plus(pagerState.currentPage - PAGER_HALF, DateTimeUnit.DAY)
-            } else state.selectedDate
             // Keep the 7-day selector strip stationary above AnimatedContent in DAY mode so
-            // switching days only animates the lessons below without sliding the day bar.
+            // switching days only animates the lessons below. On phone the highlight pill and the
+            // week itself follow the pager (pillPos is read in a graphicsLayer lambda -> draw phase only).
             if (state.scheduleMode == ScheduleViewMode.DAY) {
                 DayWeekSelectorStrip(
-                    weekDates = weekDates,
-                    selectedDate = stripSelected,
+                    selectedDate = shownDate,
+                    periodOrder = periodOrder,
+                    pillPos = if (isWide) null else ({ mon: LocalDate ->
+                        (pagerState.currentPage + pagerState.currentPageOffsetFraction - PAGER_HALF) -
+                            originDate.daysUntil(mon)
+                    }),
                     todayDate = state.todayDate,
                     lessonsByDay = lessonsByDay,
                     assignmentsByDay = assignmentsByDay,
@@ -364,7 +430,13 @@ fun ScheduleScreen(
             }
 
             val showOverlayInspector = useDockedInspector && state.inspectedLesson != null
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            val latestShift by rememberUpdatedState<(Int) -> Unit> { shiftPeriod(it) }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .then(if (isWide) Modifier.horizontalSwipeScroll { dir -> latestShift(dir) } else Modifier),
+            ) {
                 val periodKey = SchedulePeriod(
                     mode = state.scheduleMode,
                     anchor = if (state.scheduleMode == ScheduleViewMode.WEEK) monday else state.selectedDate,
@@ -585,15 +657,56 @@ private fun visibleDatesOfWeek(
 }
 
 private const val PAGER_HALF = 20_000
+private val EPOCH_DATE = LocalDate(1970, 1, 1)
+
+/**
+ * Desktop touchpad / Shift+wheel horizontal scrolling -> one prev/next step per gesture.
+ * Accumulates horizontal delta, fires once past the threshold, then stays locked until no
+ * horizontal scroll events arrived for [GESTURE_END_MS] (so touchpad inertia doesn't repeat).
+ * Vertical scrolling (|dy| >= |dx|) is left untouched.
+ */
+private fun Modifier.horizontalSwipeScroll(onStep: (direction: Int) -> Unit): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        var accum = 0f
+        var locked = false
+        var lastMs = 0L
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.type != PointerEventType.Scroll) continue
+            val change = event.changes.firstOrNull() ?: continue
+            val d = change.scrollDelta
+            if (abs(d.x) <= abs(d.y)) continue
+            val now = change.uptimeMillis
+            if (now - lastMs > GESTURE_END_MS) {
+                accum = 0f
+                locked = false
+            }
+            lastMs = now
+            change.consume()
+            if (locked) continue
+            accum += d.x
+            if (abs(accum) >= SWIPE_THRESHOLD) {
+                onStep(if (accum > 0f) 1 else -1)
+                locked = true
+                accum = 0f
+            }
+        }
+    }
+}
+
+private const val GESTURE_END_MS = 180L
+private const val SWIPE_THRESHOLD = 1.0f
 
 /** Keeps a phone pager and the selected date in sync in both directions. */
 @Composable
 private fun PagerDateSync(pagerState: PagerState, targetPage: Int, onSettled: (Int) -> Unit) {
     val latestTarget by rememberUpdatedState(targetPage)
     val latestSettled by rememberUpdatedState(onSettled)
+    val dragged by pagerState.interactionSource.collectIsDraggedAsState()
     // Selected date changed from outside (strip, calendar, Today, arrows) -> animate the pager.
+    // Never fight a finger that is already dragging again (VM echo of the previous swipe).
     LaunchedEffect(targetPage) {
-        if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+        if (pagerState.currentPage != targetPage && !dragged) pagerState.animateScrollToPage(targetPage)
     }
     // User swiped and the pager settled on another page -> report to the selected date.
     LaunchedEffect(pagerState) {
@@ -710,6 +823,7 @@ private fun ScheduleCompactToolbar(
     onJumpToday: () -> Unit,
     onSelectMode: (ScheduleViewMode) -> Unit,
     onRefresh: () -> Unit,
+    periodOrder: Long,
     selectedDate: LocalDate,
     todayDate: LocalDate,
     datesWithEvents: Set<LocalDate>,
@@ -760,6 +874,7 @@ private fun ScheduleCompactToolbar(
                         minWidth = 150.dp,
                         modifier = if (fill) Modifier.weight(1f) else Modifier,
                         onClick = { calendarExpanded = true },
+                        order = periodOrder,
                     )
                     ToolbarGroupIcon(
                         icon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
@@ -778,16 +893,13 @@ private fun ScheduleCompactToolbar(
                 )
             }
 
-            AnimatedVisibility(
-                visible = showTodayButton,
-                enter = fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.9f),
-                exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.9f),
-            ) {
+            @Composable
+            fun TodayPill(modifier: Modifier = Modifier) {
                 GlassPill(
                     onClick = onJumpToday,
                     tint = colors.accent.copy(alpha = if (colors.isLight) 0.14f else 0.28f),
                     contentPadding = PaddingValues(horizontal = 14.dp),
-                    modifier = Modifier.height(ToolbarHeight),
+                    modifier = Modifier.height(ToolbarHeight).then(modifier),
                 ) {
                     Text(
                         text = "Dziś",
@@ -797,6 +909,26 @@ private fun ScheduleCompactToolbar(
                         ),
                     )
                 }
+            }
+            if (fill) {
+                // Space is always reserved (alpha only) so the label never jumps while swiping.
+                val alpha = animateFloatAsState(if (showTodayButton) 1f else 0f, tween(150), label = "todayAlpha")
+                Box(
+                    modifier = Modifier
+                        .graphicsLayer { this.alpha = alpha.value }
+                        .then(if (showTodayButton) Modifier else Modifier.pointerInput(Unit) {
+                            // swallow taps on the invisible pill
+                            awaitPointerEventScope {
+                                while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                            }
+                        }),
+                ) { TodayPill() }
+            } else {
+                AnimatedVisibility(
+                    visible = showTodayButton,
+                    enter = fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.9f) + expandHorizontally(tween(160)),
+                    exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.9f) + shrinkHorizontally(tween(120)),
+                ) { TodayPill() }
             }
         }
     }
@@ -2180,8 +2312,10 @@ private fun PhoneWeekLessonBlock(
 
 @Composable
 private fun DayWeekSelectorStrip(
-    weekDates: List<LocalDate>,
     selectedDate: LocalDate,
+    periodOrder: Long,
+    /** Phone: fractional day index (0..6) of the pager inside the week starting at the given Monday. */
+    pillPos: ((LocalDate) -> Float)?,
     todayDate: LocalDate,
     lessonsByDay: Map<LocalDate, List<Lesson>>,
     assignmentsByDay: Map<LocalDate, List<MoodleAssignment>>,
@@ -2215,14 +2349,13 @@ private fun DayWeekSelectorStrip(
                 ) {
                     Icon(Icons.Outlined.CalendarMonth, null, tint = colors.accent, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text(
+                    AnimatedPeriodText(
                         text = periodLabel,
+                        order = periodOrder,
                         style = MaterialTheme.typography.labelLarge.copy(
                             color = colors.textPrimary,
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.width(2.dp))
                     Icon(Icons.Outlined.ExpandMore, null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
@@ -2237,18 +2370,17 @@ private fun DayWeekSelectorStrip(
                     onDismiss = { calendarExpanded = false },
                 )
             }
-            AnimatedVisibility(
-                visible = showTodayButton,
-                enter = fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.9f),
-                exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.9f),
-            ) {
+            // Always laid out (fade only) so showing/hiding "Dziś" never shifts the label or arrows.
+            val todayAlpha = animateFloatAsState(if (showTodayButton) 1f else 0f, tween(150), label = "todayAlpha")
+            run {
                 Box(
                     modifier = Modifier
                         .padding(end = 4.dp)
+                        .graphicsLayer { alpha = todayAlpha.value }
                         .height(28.dp)
                         .clip(CircleShape)
                         .background(colors.accent.copy(alpha = if (colors.isLight) 0.14f else 0.28f))
-                        .interactiveClick(onClick = onJumpToday)
+                        .then(if (showTodayButton) Modifier.interactiveClick(onClick = onJumpToday) else Modifier)
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2272,10 +2404,38 @@ private fun DayWeekSelectorStrip(
                 onClick = { onShiftWeek(1) },
             )
         }
-        Row(
+        // The week slides horizontally (direction of travel) when the shown date crosses a week boundary.
+        val shownMonday = DateTimeFormatters.weekMonday(selectedDate)
+        AnimatedContent(
+            targetState = shownMonday,
+            transitionSpec = {
+                val dir = if (targetState > initialState) 1 else -1
+                (slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { dir * it } + fadeIn(tween(220)))
+                    .togetherWith(
+                        slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) { -dir * it } + fadeOut(tween(160)),
+                    )
+            },
+            label = "stripWeek",
+            modifier = Modifier.fillMaxWidth().clipToBounds(),
+        ) { mon ->
+        val weekDates = remember(mon) { (0..6).map { mon.plus(it, DateTimeUnit.DAY) } }
+        val pillColor = if (colors.isLight) colors.accent else colors.glassActivePillTint
+        Box(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+          if (pillPos != null) {
+            // Sliding highlight: position read in the graphics layer (draw phase) -> no recomposition per frame.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(1f / 7f)
+                    .fillMaxHeight()
+                    .graphicsLayer { translationX = pillPos(mon).coerceIn(0f, 6f) * size.width }
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(pillColor),
+            )
+          }
+          Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+          ) {
             weekDates.forEach { date ->
                 val isSelected = date == selectedDate
                 val isToday = date == todayDate
@@ -2288,7 +2448,8 @@ private fun DayWeekSelectorStrip(
                         .clip(RoundedCornerShape(12.dp))
                         .then(
                             when {
-                                isSelected -> Modifier.background(if (colors.isLight) colors.accent else colors.glassActivePillTint)
+                                isSelected && pillPos == null -> Modifier.background(pillColor)
+                                isSelected -> Modifier
                                 isToday -> Modifier.border(1.dp, colors.accent.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
                                 else -> Modifier
                             },
@@ -2297,7 +2458,17 @@ private fun DayWeekSelectorStrip(
                         .padding(vertical = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    val fg = if (isSelected && colors.isLight) colors.onAccent else if (isSelected) colors.textPrimary else colors.textSecondary
+                    val onPill = isSelected && colors.isLight
+                    val fg by animateColorAsState(
+                        if (onPill) colors.onAccent else if (isSelected) colors.textPrimary else colors.textSecondary,
+                        tween(140),
+                        label = "stripFg",
+                    )
+                    val dayFg by animateColorAsState(
+                        if (onPill) colors.onAccent else colors.textPrimary,
+                        tween(140),
+                        label = "stripDayFg",
+                    )
                     Text(
                         text = DateTimeFormatters.shortWeekdayTitle(date.dayOfWeek),
                         style = MaterialTheme.typography.labelSmall.copy(color = fg),
@@ -2306,7 +2477,7 @@ private fun DayWeekSelectorStrip(
                     Text(
                         text = date.dayOfMonth.toString(),
                         style = MaterialTheme.typography.titleMedium.copy(
-                            color = if (isSelected && colors.isLight) colors.onAccent else colors.textPrimary,
+                            color = dayFg,
                             fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
                         ),
                     )
@@ -2334,6 +2505,8 @@ private fun DayWeekSelectorStrip(
                     }
                 }
             }
+          }
+        }
         }
       }
     }
