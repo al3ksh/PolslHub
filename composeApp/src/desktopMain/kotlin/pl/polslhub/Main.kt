@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.map
 import pl.polslhub.app.AppContainer
 import pl.polslhub.app.OneUiThemePreset
 import pl.polslhub.db.DesktopDatabaseDriverFactory
+import pl.polslhub.platform.DesktopBackDispatcher
 import pl.polslhub.platform.DesktopOAuthCallbackProvider
 import pl.polslhub.platform.DesktopPlatformBridge
 import pl.polslhub.platform.DesktopSecretStore
@@ -173,6 +175,10 @@ fun main(args: Array<String>) = application {
                 val typingInField = ActiveTextFieldTracker.isFocused
 
                 when {
+                    keyEvent.isAltPressed && keyEvent.key == Key.DirectionLeft && !typingInField -> {
+                        DesktopBackDispatcher.dispatch()
+                        true
+                    }
                     keyEvent.isCtrlPressed && keyEvent.key == Key.K -> {
                         if (state.showCommandPalette) {
                             viewModel.closeCommandPalette()
@@ -265,6 +271,22 @@ fun main(args: Array<String>) = application {
                 if (nativeWindow === window) nativeWindow = null
             }
         }
+        // Mouse "Back" side button (XButton1 = AWT button 4) mirrors the Android back gesture.
+        DisposableEffect(window) {
+            val toolkit = java.awt.Toolkit.getDefaultToolkit()
+            val mouseListener = java.awt.event.AWTEventListener { event ->
+                if (event is java.awt.event.MouseEvent && event.id == java.awt.event.MouseEvent.MOUSE_PRESSED &&
+                    event.button == 4
+                ) {
+                    val src = event.source as? java.awt.Component
+                    if (src != null && javax.swing.SwingUtilities.getWindowAncestor(src) === window) {
+                        DesktopBackDispatcher.dispatch()
+                    }
+                }
+            }
+            toolkit.addAWTEventListener(mouseListener, java.awt.AWTEvent.MOUSE_EVENT_MASK)
+            onDispose { toolkit.removeAWTEventListener(mouseListener) }
+        }
         LaunchedEffect(bringToFrontRequest) {
             if (bringToFrontRequest > 0) {
                 if (window.isMinimized) window.isMinimized = false
@@ -279,8 +301,10 @@ fun main(args: Array<String>) = application {
             window.contentPane.background = awtBg
             onDispose { }
         }
-        LaunchedEffect(window, themePreset) {
-            WindowsTitleBarStyler.apply(window, themePreset)
+        LaunchedEffect(window, themePreset) {
+
+            WindowsTitleBarStyler.apply(window, themePreset)
+
         }
         App(container = container, viewModelOverride = viewModel)
     }

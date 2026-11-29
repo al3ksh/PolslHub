@@ -272,7 +272,10 @@ fun App(
             // Registered before ScreenContent so screen-level handlers (course detail, mail reader/WebView)
             // composed later take priority.
             PlatformBackHandler(
-                enabled = !isWide && !state.showOnboarding && !(atNavRoot && exitArmed),
+                // Wide layouts (desktop/tablet) only handle back while there is history; at the root the
+                // platform default applies (desktop: nothing, no double-back-to-exit).
+                enabled = !state.showOnboarding &&
+                    if (isWide) !atNavRoot else !(atNavRoot && exitArmed),
             ) {
                 if (atNavRoot) {
                     exitArmed = true
