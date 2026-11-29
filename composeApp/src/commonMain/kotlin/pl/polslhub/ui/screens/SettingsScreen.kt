@@ -113,6 +113,7 @@ fun SettingsScreen(
     onSaveNotesSyncConfig: (NotesSyncMode, String, String?) -> Unit = { _, _, _ -> },
     onClearNotesSyncToken: () -> Unit = {},
     onReopenOnboarding: () -> Unit = {},
+    onOpenUrl: (String) -> Unit = {},
 ) {
     val colors = LocalPolslColors.current
     var showApiKeysDialog by remember { mutableStateOf(false) }
@@ -329,12 +330,14 @@ fun SettingsScreen(
                                         .clip(CircleShape)
                                         .background(colors.accentEmerald),
                                 )
-                                GlassActionButton(
-                                    text = if (isWide) "Otwórz Outlook" else "Outlook",
-                                    icon = Icons.AutoMirrored.Outlined.OpenInNew,
-                                    onClick = onOpenOutlookWeb,
-                                    compact = true,
-                                )
+                                if (isWide) {
+                                    GlassActionButton(
+                                        text = "Otwórz Outlook",
+                                        icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                                        onClick = onOpenOutlookWeb,
+                                        compact = true,
+                                    )
+                                }
                                 GlassActionButton(
                                     text = "Wyloguj",
                                     icon = Icons.AutoMirrored.Outlined.Logout,
@@ -350,12 +353,6 @@ fun SettingsScreen(
                             leadingIcon = Icons.Outlined.Mail,
                             leadingIconTint = colors.textSecondary,
                             trailing = {
-                                GlassActionButton(
-                                    text = if (isWide) "Otwórz w przeglądarce" else "WWW",
-                                    icon = Icons.AutoMirrored.Outlined.OpenInNew,
-                                    onClick = onOpenOutlookWeb,
-                                    compact = true,
-                                )
                                 GlassActionButton(
                                     text = "Konfiguruj",
                                     onClick = onOpenMailSetup,
@@ -759,6 +756,7 @@ fun SettingsScreen(
 
     AboutAppDialog(
         visible = showAboutDialog,
+        onOpenUrl = onOpenUrl,
         onDismiss = { showAboutDialog = false },
     )
 }

@@ -1476,9 +1476,12 @@ fun ApiKeysDialog(
     }
 }
 
+private const val POLSLHUB_REPO_URL = "https://github.com/al3ksh/PolslHub"
+
 @Composable
 fun AboutAppDialog(
     visible: Boolean,
+    onOpenUrl: (String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     if (!visible) return
@@ -1487,7 +1490,7 @@ fun AboutAppDialog(
     GlassDialog(
         onDismissRequest = onDismiss,
         title = "O aplikacji PolslHub",
-        subtitle = "Wersja ${pl.polslhub.config.AppBuildConfig.VERSION} · Prywatny asystent USOS i Moodle",
+        subtitle = "Wersja ${pl.polslhub.config.AppBuildConfig.VERSION} · Made by al3ksh",
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1500,7 +1503,7 @@ fun AboutAppDialog(
                     style = MaterialTheme.typography.titleLarge.copy(color = colors.textPrimary),
                 )
                 Text(
-                    text = "Dane przechowywane wyłącznie lokalnie na urządzeniu.",
+                    text = "Prywatny asystent USOS i Moodle · dane wyłącznie lokalnie.",
                     style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
                 )
             }
@@ -1519,6 +1522,41 @@ fun AboutAppDialog(
             Text(
                 text = "Brak własnego serwera i telemetrii — połączenia sieciowe trafiają wyłącznie do oficjalnych serwerów PŚ (usosapi.polsl.pl, usoscas.polsl.pl oraz platforma.polsl.pl). Nie jest to oficjalna aplikacja Politechniki Śląskiej.",
                 style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.glassSubtleTint)
+                .border(0.75.dp, colors.borderTop, RoundedCornerShape(14.dp))
+                .interactiveClick { onOpenUrl(POLSLHUB_REPO_URL) }
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Kod źródłowy na GitHubie",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                )
+                Text(
+                    text = "github.com/al3ksh/PolslHub · Made by al3ksh",
+                    style = MaterialTheme.typography.labelMedium.copy(color = colors.accent),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                contentDescription = "Otwórz repozytorium GitHub",
+                tint = colors.accent,
+                modifier = Modifier.size(18.dp),
             )
         }
     }

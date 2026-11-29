@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 — 2026-11-29
 
-- Wydania budowane automatycznie przez GitHub Actions (MSI, DEB, tar.gz, podpisany APK, `SHA256SUMS.txt`).
-- Aktualizacje w aplikacji: baner "Dostępna wersja", szczegóły wydania, weryfikacja SHA-256, automatyczne sprawdzanie raz na dobę.
+- **Wydania i auto-updater:** automatyczne paczki w GitHub Actions (Windows MSI, Linux `.deb` i `tar.gz`, podpisany Android APK + `SHA256SUMS.txt`) oraz wbudowany updater w aplikacji (baner „Dostępna wersja”, szczegóły wydania, weryfikacja SHA-256, sprawdzanie raz na dobę i ręcznie w Ustawieniach).
+- **Wsparcie Linuksa (Omarchy / Hyprland):** natywne powiadomienia systemowe `notify-send`/D-Bus zamiast kafelkowanych okienek toastów, ukrywanie zasobnika na Waylandzie, autostart `~/.config/autostart/polslhub.desktop`, `xdg-open` dla linków i plików oraz szyfrowany fallback AES-256-GCM (`0600`) w `DesktopSecretStore`, gdy brak Secret Service.
+- **Desktop — wydajność i nawigacja:** cache'owanie tła i optymalizacje GC, opcjonalna diagnostyka FPS (`POLSLHUB_FPS=1`), nawigacja Wstecz (boczny przycisk myszy oraz `Alt+←`), gesty poziome na touchpadzie i skróty klawiaturowe planu (`←`/`→`/`T`/`D`/`W`).
+- **Android — płynność i UI:** płynny pager na planie z podświetleniem dnia jadącym za palcem, wysuwany arkusz szczegółów zajęć, stały pasek nawigacji, poprawki widoku Kursy/Terminy/Oceny, Ustawień (Poczta Outlook, „O aplikacji”) i kroku Powiadomienia we wprowadzeniu.
 
 ## 1.0.0 — 2026-11-29
 

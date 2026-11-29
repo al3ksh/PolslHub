@@ -823,6 +823,7 @@ private fun ScreenContent(
                     onSaveNotesSyncConfig = viewModel::saveNotesSyncConfig,
                     onClearNotesSyncToken = viewModel::clearNotesSyncToken,
                     onReopenOnboarding = viewModel::reopenOnboarding,
+                    onOpenUrl = container.platformBridge::openBrowser,
                 )
             }
         }

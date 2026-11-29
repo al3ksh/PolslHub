@@ -157,8 +157,12 @@ internal fun NotificationSettingsContent(
     if (showAutostartOption) {
         HairlineDivider(startIndent = 52.dp)
         SwitchRow(
-            title = "Uruchamiaj z Windowsem (w zasobniku)",
-            subtitle = "Startuje zminimalizowany w zasobniku dla przypomnień i synchronizacji",
+            title = "Uruchamiaj przy starcie systemu",
+            subtitle = if (showTrayOption) {
+                "Startuje zminimalizowany w zasobniku dla przypomnień i synchronizacji"
+            } else {
+                "Uruchamia PolslHub automatycznie po zalogowaniu"
+            },
             icon = Icons.Outlined.PowerSettingsNew,
             checked = autostartEnabled,
             onCheckedChange = onAutostartChange,

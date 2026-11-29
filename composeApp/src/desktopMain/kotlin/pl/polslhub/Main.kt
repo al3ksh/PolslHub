@@ -138,21 +138,30 @@ private fun runApp(args: Array<String>) = application {
 
     // OS-level toast only when the user is not looking at the app (the in-app banner covers that case).
     // The settings "test" button always shows it, so you can see what it looks like.
-    LaunchedEffect(platformBridge) {
+    // On Linux (e.g. Hyprland/Omarchy), dispatch native notify-send / D-Bus notifications instead
+    // of a floating utility ComposeWindow that tiling compositors would tile.
+    val useLinuxNativeNotifications = remember { pl.polslhub.platform.DesktopOs.isLinux }
+    LaunchedEffect(platformBridge, useLinuxNativeNotifications) {
         platformBridge.toasts.collect { toast ->
             if (toast.id == TEST_NOTIFICATION_ID || !windowVisible || !mainWindowFocused) {
-                toastQueue.removeAll { it.id == toast.id && it !== toastQueue.firstOrNull() }
-                if (toastQueue.size < 5) toastQueue.add(toast)
+                if (useLinuxNativeNotifications) {
+                    platformBridge.sendLinuxSystemNotification(toast)
+                } else {
+                    toastQueue.removeAll { it.id == toast.id && it !== toastQueue.firstOrNull() }
+                    if (toastQueue.size < 5) toastQueue.add(toast)
+                }
             }
         }
     }
 
-    DesktopToastHost(queue = toastQueue, preset = themePreset, onOpen = openMainWindow)
+    if (!useLinuxNativeNotifications) {
+        DesktopToastHost(queue = toastQueue, preset = themePreset, onOpen = openMainWindow)
+    }
 
     Window(
         visible = windowVisible,
         onCloseRequest = {
-            if (viewModel.uiState.value.closeToTray && platformBridge.isTraySupported) {
+            if (viewModel.uiState.value.closeToTray && platformBridge.canMinimizeToTray) {
                 windowVisible = false
                 if (!trayHintShown) {
                     trayHintShown = true
