@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget settings screen (ported from GlassPlayer). -->
+<resources>
+    <color name="wcfg_page_bg">#FFF3F3F3</color>
+    <color name="wcfg_card_bg">#FFFFFFFF</color>
+    <color name="wcfg_pill_bg">#FFFFFFFF</color>
+    <color name="wcfg_divider">#1F000000</color>
+    <color name="wcfg_accent">#FF3E7BF6</color>
+    <color name="wcfg_control_off">#FFD3D3D6</color>
+    <color name="wcfg_seek_tick">#FFB8B8BC</color>
+    <color name="wcfg_preview_rim">#33000000</color>
+</resources>

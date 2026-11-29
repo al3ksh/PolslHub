@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 — 2026-11-29
+
+- **Widget – ustawienia:** przytrzymaj widget → ołówek/„Ustawienia”: tło włącz/wyłącz, przezroczystość (4 stopnie, ostatni = pełne tło), kolory (jak w aplikacji / jak w telefonie / jasny / ciemny), plan (aktywny albo konkretny), nagłówek włącz/wyłącz. Podgląd na żywo z rozmytą tapetą, w prawdziwym rozmiarze widgetu.
+- **Widget – każdy rozmiar ma własny układ:** 2×1 mini karta (dzień, godziny, przedmiot), 2×2 duża karta „następne zajęcia”, 2×3 i wyżej karta plus kolejne zajęcia, 4×1 jeden wiersz, 4×2 i większe lista (do 7 wierszy, bez nagłówka do 8). Widget można zmniejszyć do 2×1.
+- **Licencja:** PolyForm Noncommercial 1.0.0 — kod można używać i zmieniać, ale nie komercyjnie.
+- Porządki w kodzie: nowe nazwy klas motywu (`ThemePreset`, `PolslTheme.kt`).
+
 ## 1.2.0 — 2026-11-29
 
 - **Komunikaty w aplikacji:** baner u góry (i baner aktualizacji) można odrzucić gestem w górę — palcem albo przeciągnięciem myszą.
@@ -8,7 +15,7 @@
 - **Ustawienia (telefon):** „Wróć” przeniesione do wiersza tytułu, po prawej.
 - **Desktop:** odświeżanie na Powiadomieniach to ta sama okrągła ikona co na pozostałych kartach; „Nowa notatka” to pływający przycisk w prawym dolnym rogu, jak na telefonie.
 
-- **Widget „Najbliższe zajęcia” od nowa:** prawdziwe matowe szkło One UI (launcher Samsunga rozmywa tapetę pod widgetem), kolory i akcent z wybranego motywu aplikacji (odświeża się od razu po zmianie motywu), pasek w kolorze typu zajęć, plakietka „Teraz” dla trwających zajęć, liczba zajęć dopasowana do rozmiaru widgetu, samoczynne odświeżenie na początku/końcu zajęć i o północy.
+- **Widget „Najbliższe zajęcia” od nowa:** prawdziwe matowe szkło (launcher Samsunga rozmywa tapetę pod widgetem), kolory i akcent z wybranego motywu aplikacji (odświeża się od razu po zmianie motywu), pasek w kolorze typu zajęć, plakietka „Teraz” dla trwających zajęć, liczba zajęć dopasowana do rozmiaru widgetu, samoczynne odświeżenie na początku/końcu zajęć i o północy.
 
 ## 1.1.2 — 2026-11-29
 
@@ -37,7 +44,7 @@ Pierwsze wydanie z historią w repozytorium.
 - Moodle: kursy, materiały, przeglądarka PDF, terminy.
 - Oceny USOS + Moodle, notatki, poczta (Outlook Web).
 - Desktop: tray, własne powiadomienia, autostart. Android: widget, synchronizacja w tle.
-- Wprowadzenie przy pierwszym uruchomieniu, 10 motywów One UI Frosted Glass.
+- Wprowadzenie przy pierwszym uruchomieniu, 10 motywów z matowym szkłem.
 
 ### Znane problemy
 

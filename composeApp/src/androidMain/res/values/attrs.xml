@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Samsung One UI widget attributes. Undocumented by Samsung; definitions follow
+  Samsung launcher widget attributes. Undocumented by Samsung; definitions follow
   thatjoshguy67/blur-widget-demo (MIT). widgetStyle="colorful" plus a real widgetSize
-  and a semi-transparent @android:id/background make One UI Home draw its native
+  and a semi-transparent @android:id/background make the Samsung launcher draw its native
   wallpaper blur behind the widget.
 -->
 <resources>

@@ -21,7 +21,7 @@ import kotlinx.datetime.toInstant
 import pl.polslhub.App
 import pl.polslhub.AppDestination
 import pl.polslhub.app.AppContainer
-import pl.polslhub.app.OneUiThemePreset
+import pl.polslhub.app.ThemePreset
 import pl.polslhub.db.InMemoryDatabaseDriverFactory
 import pl.polslhub.model.PlanKind
 import pl.polslhub.platform.FileSaver
@@ -95,7 +95,7 @@ class PerfBenchmarkTest {
             externalScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
         )
         withTimeout(5_000L) { vm.uiState.first { it.activePlanLessons.size >= 20 } }
-        vm.setThemePreset(OneUiThemePreset.OBSIDIAN)
+        vm.setThemePreset(ThemePreset.OBSIDIAN)
 
         fun median(l: List<Double>) = l.sorted()[l.size / 2]
 
@@ -145,8 +145,8 @@ class PerfBenchmarkTest {
                     println("[bench] BISECT %-40s frames(ms)=%s".format(label, ts.joinToString { "%.0f".format(it) }))
                 } finally { sc.close() }
             }
-            timeScene("backdrop only OBSIDIAN") { pl.polslhub.ui.theme.PolslFrostedBackdrop(OneUiThemePreset.OBSIDIAN) }
-            timeScene("backdrop only LIGHT") { pl.polslhub.ui.theme.PolslFrostedBackdrop(OneUiThemePreset.LIGHT) }
+            timeScene("backdrop only OBSIDIAN") { pl.polslhub.ui.theme.PolslFrostedBackdrop(ThemePreset.OBSIDIAN) }
+            timeScene("backdrop only LIGHT") { pl.polslhub.ui.theme.PolslFrostedBackdrop(ThemePreset.LIGHT) }
             for (dest in listOf(AppDestination.SETTINGS, AppDestination.GRADES, AppDestination.NOTES, AppDestination.TIMETABLE)) {
                 vm.selectDestination(dest)
                 timeScene("App $dest") { App(container = container, viewModelOverride = vm) }

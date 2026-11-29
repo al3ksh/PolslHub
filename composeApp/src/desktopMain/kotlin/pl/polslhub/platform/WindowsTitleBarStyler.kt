@@ -9,13 +9,13 @@ import com.sun.jna.platform.win32.Kernel32
 import com.sun.jna.platform.win32.WinDef.HMODULE
 import com.sun.jna.platform.win32.WinDef.HWND
 import com.sun.jna.ptr.IntByReference
-import pl.polslhub.app.OneUiThemePreset
+import pl.polslhub.app.ThemePreset
 import java.awt.Window
 
 /**
  * Styles the native Windows 10/11 window title bar (dark mode, caption background color,
  * and caption text color) via `dwmapi.dll` and native Win32 popup menus via `uxtheme.dll`
- * so they match the active [OneUiThemePreset].
+ * so they match the active [ThemePreset].
  *
  * Gracefully no-ops on non-Windows platforms and older Windows builds where newer DWM
  * attributes (35/36) or uxtheme dark mode ordinals are unsupported.
@@ -82,7 +82,7 @@ object WindowsTitleBarStyler {
         }.getOrNull()
     }
 
-    fun apply(window: Window, preset: OneUiThemePreset) {
+    fun apply(window: Window, preset: ThemePreset) {
         // Match the AWT/Swing backing frame to the active theme so startup and shutdown never flash white.
         runCatching {
             val bg = awtBackgroundColorFor(preset)
@@ -105,17 +105,17 @@ object WindowsTitleBarStyler {
         }
     }
 
-    internal fun awtBackgroundColorFor(preset: OneUiThemePreset): java.awt.Color = when (preset) {
-        OneUiThemePreset.LIGHT -> java.awt.Color(0xEE, 0xF3, 0xFA)
-        OneUiThemePreset.LIGHT_PEACH -> java.awt.Color(0xFF, 0xF7, 0xF2)
-        OneUiThemePreset.LIGHT_MINT -> java.awt.Color(0xEC, 0xF8, 0xF4)
-        OneUiThemePreset.LIGHT_LAVENDER -> java.awt.Color(0xF4, 0xEF, 0xFD)
-        OneUiThemePreset.LIGHT_PAPER -> java.awt.Color(0xF7, 0xF4, 0xED)
-        OneUiThemePreset.OBSIDIAN -> java.awt.Color(0x04, 0x05, 0x07)
-        OneUiThemePreset.GRAPHITE -> java.awt.Color(0x10, 0x10, 0x10)
-        OneUiThemePreset.MIDNIGHT -> java.awt.Color(0x07, 0x0D, 0x1C)
-        OneUiThemePreset.EMERALD -> java.awt.Color(0x05, 0x12, 0x10)
-        OneUiThemePreset.AMETHYST -> java.awt.Color(0x0B, 0x07, 0x14)
+    internal fun awtBackgroundColorFor(preset: ThemePreset): java.awt.Color = when (preset) {
+        ThemePreset.LIGHT -> java.awt.Color(0xEE, 0xF3, 0xFA)
+        ThemePreset.LIGHT_PEACH -> java.awt.Color(0xFF, 0xF7, 0xF2)
+        ThemePreset.LIGHT_MINT -> java.awt.Color(0xEC, 0xF8, 0xF4)
+        ThemePreset.LIGHT_LAVENDER -> java.awt.Color(0xF4, 0xEF, 0xFD)
+        ThemePreset.LIGHT_PAPER -> java.awt.Color(0xF7, 0xF4, 0xED)
+        ThemePreset.OBSIDIAN -> java.awt.Color(0x04, 0x05, 0x07)
+        ThemePreset.GRAPHITE -> java.awt.Color(0x10, 0x10, 0x10)
+        ThemePreset.MIDNIGHT -> java.awt.Color(0x07, 0x0D, 0x1C)
+        ThemePreset.EMERALD -> java.awt.Color(0x05, 0x12, 0x10)
+        ThemePreset.AMETHYST -> java.awt.Color(0x0B, 0x07, 0x14)
     }
 
     /**
@@ -150,22 +150,22 @@ object WindowsTitleBarStyler {
         }
     }
 
-    private fun captionColorRefFor(preset: OneUiThemePreset): Int = when (preset) {
-        OneUiThemePreset.LIGHT -> rgbToColorRef(0xEE, 0xF3, 0xFA)
-        OneUiThemePreset.LIGHT_PEACH -> rgbToColorRef(0xEA, 0xF2, 0xFF)
-        OneUiThemePreset.LIGHT_MINT -> rgbToColorRef(0xEC, 0xF8, 0xF4)
-        OneUiThemePreset.LIGHT_LAVENDER -> rgbToColorRef(0xF4, 0xEF, 0xFD)
-        OneUiThemePreset.LIGHT_PAPER -> rgbToColorRef(0xF7, 0xF4, 0xED)
-        OneUiThemePreset.OBSIDIAN -> rgbToColorRef(0x04, 0x05, 0x07)
-        OneUiThemePreset.GRAPHITE -> rgbToColorRef(0x10, 0x10, 0x10)
-        OneUiThemePreset.MIDNIGHT -> rgbToColorRef(0x07, 0x0D, 0x1C)
-        OneUiThemePreset.EMERALD -> rgbToColorRef(0x05, 0x12, 0x10)
-        OneUiThemePreset.AMETHYST -> rgbToColorRef(0x0B, 0x07, 0x14)
+    private fun captionColorRefFor(preset: ThemePreset): Int = when (preset) {
+        ThemePreset.LIGHT -> rgbToColorRef(0xEE, 0xF3, 0xFA)
+        ThemePreset.LIGHT_PEACH -> rgbToColorRef(0xEA, 0xF2, 0xFF)
+        ThemePreset.LIGHT_MINT -> rgbToColorRef(0xEC, 0xF8, 0xF4)
+        ThemePreset.LIGHT_LAVENDER -> rgbToColorRef(0xF4, 0xEF, 0xFD)
+        ThemePreset.LIGHT_PAPER -> rgbToColorRef(0xF7, 0xF4, 0xED)
+        ThemePreset.OBSIDIAN -> rgbToColorRef(0x04, 0x05, 0x07)
+        ThemePreset.GRAPHITE -> rgbToColorRef(0x10, 0x10, 0x10)
+        ThemePreset.MIDNIGHT -> rgbToColorRef(0x07, 0x0D, 0x1C)
+        ThemePreset.EMERALD -> rgbToColorRef(0x05, 0x12, 0x10)
+        ThemePreset.AMETHYST -> rgbToColorRef(0x0B, 0x07, 0x14)
     }
 
-    private fun textColorRefFor(preset: OneUiThemePreset): Int = when {
-        preset == OneUiThemePreset.LIGHT_PAPER || preset == OneUiThemePreset.LIGHT_PEACH -> rgbToColorRef(0x1C, 0x19, 0x17)
-        preset == OneUiThemePreset.GRAPHITE -> rgbToColorRef(0xF4, 0xF4, 0xF5)
+    private fun textColorRefFor(preset: ThemePreset): Int = when {
+        preset == ThemePreset.LIGHT_PAPER || preset == ThemePreset.LIGHT_PEACH -> rgbToColorRef(0x1C, 0x19, 0x17)
+        preset == ThemePreset.GRAPHITE -> rgbToColorRef(0xF4, 0xF4, 0xF5)
         preset.isLight -> rgbToColorRef(0x0F, 0x17, 0x2A)
         else -> rgbToColorRef(0xF1, 0xF5, 0xF9)
     }

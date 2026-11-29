@@ -61,7 +61,7 @@ import androidx.compose.ui.window.Window
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
-import pl.polslhub.app.OneUiThemePreset
+import pl.polslhub.app.ThemePreset
 import pl.polslhub.platform.InAppNotification
 import pl.polslhub.platform.NotificationChannelKind
 import pl.polslhub.ui.theme.LocalPolslColors
@@ -107,7 +107,7 @@ private fun PolslColors.overlaySurface(background: Color): Color = dialogSurface
 @Composable
 fun DesktopToastHost(
     queue: SnapshotStateList<InAppNotification>,
-    preset: OneUiThemePreset,
+    preset: ThemePreset,
     onOpen: () -> Unit,
 ) {
     var shown by remember { mutableStateOf<InAppNotification?>(null) }
@@ -170,7 +170,7 @@ fun DesktopToastHost(
 @Composable
 private fun ToastCard(
     toast: InAppNotification,
-    preset: OneUiThemePreset,
+    preset: ThemePreset,
     onHoverChange: (Boolean) -> Unit,
     onClick: () -> Unit,
     onClose: () -> Unit,

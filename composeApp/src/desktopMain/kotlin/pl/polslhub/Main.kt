@@ -27,7 +27,7 @@ import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import pl.polslhub.app.AppContainer
-import pl.polslhub.app.OneUiThemePreset
+import pl.polslhub.app.ThemePreset
 import pl.polslhub.db.DesktopDatabaseDriverFactory
 import pl.polslhub.platform.DesktopBackDispatcher
 import pl.polslhub.platform.DesktopOAuthCallbackProvider
@@ -336,33 +336,33 @@ private data class WindowIconColors(
     val border: Color? = null,
 )
 
-private fun windowIconColorsFor(preset: OneUiThemePreset): WindowIconColors = when (preset) {
-    OneUiThemePreset.LIGHT -> WindowIconColors(Color(0x1D, 0x4E, 0xD8), Color.WHITE, Color(0xF5, 0x9E, 0x0B))
-    OneUiThemePreset.LIGHT_PEACH -> WindowIconColors(Color(0xEA, 0x58, 0x0C), Color(0xFF, 0xFB, 0xF7), Color(0xFD, 0xE0, 0x47))
-    OneUiThemePreset.LIGHT_MINT -> WindowIconColors(Color(0x05, 0x96, 0x69), Color(0xF7, 0xFC, 0xFA), Color(0xFC, 0xD3, 0x4D))
-    OneUiThemePreset.LIGHT_LAVENDER -> WindowIconColors(Color(0x7C, 0x3A, 0xED), Color(0xFA, 0xF8, 0xFF), Color(0xFD, 0xE0, 0x47))
-    OneUiThemePreset.LIGHT_PAPER -> WindowIconColors(Color(0xB4, 0x53, 0x09), Color(0xFF, 0xFD, 0xF8), Color(0xFD, 0xE6, 0x8A))
-    OneUiThemePreset.OBSIDIAN -> WindowIconColors(
+private fun windowIconColorsFor(preset: ThemePreset): WindowIconColors = when (preset) {
+    ThemePreset.LIGHT -> WindowIconColors(Color(0x1D, 0x4E, 0xD8), Color.WHITE, Color(0xF5, 0x9E, 0x0B))
+    ThemePreset.LIGHT_PEACH -> WindowIconColors(Color(0xEA, 0x58, 0x0C), Color(0xFF, 0xFB, 0xF7), Color(0xFD, 0xE0, 0x47))
+    ThemePreset.LIGHT_MINT -> WindowIconColors(Color(0x05, 0x96, 0x69), Color(0xF7, 0xFC, 0xFA), Color(0xFC, 0xD3, 0x4D))
+    ThemePreset.LIGHT_LAVENDER -> WindowIconColors(Color(0x7C, 0x3A, 0xED), Color(0xFA, 0xF8, 0xFF), Color(0xFD, 0xE0, 0x47))
+    ThemePreset.LIGHT_PAPER -> WindowIconColors(Color(0xB4, 0x53, 0x09), Color(0xFF, 0xFD, 0xF8), Color(0xFD, 0xE6, 0x8A))
+    ThemePreset.OBSIDIAN -> WindowIconColors(
         Color(0x12, 0x16, 0x20),
         Color(0xE2, 0xE8, 0xF0),
         Color(0x60, 0xA5, 0xFA),
         border = Color(0x2A, 0x33, 0x46),
     )
-    OneUiThemePreset.GRAPHITE -> WindowIconColors(Color(0x20, 0x20, 0x20), Color(0xF4, 0xF4, 0xF5), Color(0xD4, 0xD4, 0xD8))
-    OneUiThemePreset.MIDNIGHT -> WindowIconColors(Color(0x0F, 0x21, 0x44), Color(0xF1, 0xF5, 0xF9), Color(0x60, 0xA5, 0xFA))
-    OneUiThemePreset.EMERALD -> WindowIconColors(Color(0x0C, 0x29, 0x23), Color(0xEC, 0xFD, 0xF5), Color(0x34, 0xD3, 0x99))
-    OneUiThemePreset.AMETHYST -> WindowIconColors(Color(0x1D, 0x11, 0x38), Color(0xF5, 0xF3, 0xFF), Color(0xA7, 0x8B, 0xFA))
+    ThemePreset.GRAPHITE -> WindowIconColors(Color(0x20, 0x20, 0x20), Color(0xF4, 0xF4, 0xF5), Color(0xD4, 0xD4, 0xD8))
+    ThemePreset.MIDNIGHT -> WindowIconColors(Color(0x0F, 0x21, 0x44), Color(0xF1, 0xF5, 0xF9), Color(0x60, 0xA5, 0xFA))
+    ThemePreset.EMERALD -> WindowIconColors(Color(0x0C, 0x29, 0x23), Color(0xEC, 0xFD, 0xF5), Color(0x34, 0xD3, 0x99))
+    ThemePreset.AMETHYST -> WindowIconColors(Color(0x1D, 0x11, 0x38), Color(0xF5, 0xF3, 0xFF), Color(0xA7, 0x8B, 0xFA))
 }
 
 private fun createPolslHubWindowIcon(
-    preset: OneUiThemePreset,
+    preset: ThemePreset,
     size: Int = 256,
 ): BitmapPainter {
     val image = renderPolslHubIconImage(preset, size)
     return BitmapPainter(image.toComposeImageBitmap())
 }
 
-internal fun renderPolslHubIconImage(preset: OneUiThemePreset, size: Int): BufferedImage {
+internal fun renderPolslHubIconImage(preset: ThemePreset, size: Int): BufferedImage {
     val palette = windowIconColorsFor(preset)
     val image = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
     val g = image.createGraphics()

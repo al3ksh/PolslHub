@@ -60,6 +60,17 @@
             android:name=".platform.LessonReminderReceiver"
             android:exported="false" />
 
+        <activity
+            android:name=".widget.NextLessonsWidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/wcfg_title"
+            android:theme="@style/Theme.PolslHub.WidgetConfig">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".widget.NextLessonsWidgetReceiver"
             android:exported="true"

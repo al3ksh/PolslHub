@@ -61,7 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.polslhub.app.AppContainer
-import pl.polslhub.app.OneUiThemePreset
+import pl.polslhub.app.ThemePreset
 import pl.polslhub.model.PlanKind
 import pl.polslhub.notes.NotesSyncMode
 import pl.polslhub.ui.PolslHubUiState
@@ -102,7 +102,7 @@ fun SettingsScreen(
     onOpenMailSetup: () -> Unit,
     onLogoutOutlook: () -> Unit,
     onOpenOutlookWeb: () -> Unit,
-    onSelectTheme: (OneUiThemePreset) -> Unit,
+    onSelectTheme: (ThemePreset) -> Unit,
     onSelectSyncIntervalDays: (Int) -> Unit,
     onSyncAllNow: () -> Unit,
     onExportIcs: () -> Unit,
@@ -432,8 +432,8 @@ fun SettingsScreen(
 
             // 5. Wygląd (5 Jasnych + 5 Ciemnych)
             item {
-                val lightPresets = remember { OneUiThemePreset.entries.filter { it.isLight } }
-                val darkPresets = remember { OneUiThemePreset.entries.filter { !it.isLight } }
+                val lightPresets = remember { ThemePreset.entries.filter { it.isLight } }
+                val darkPresets = remember { ThemePreset.entries.filter { !it.isLight } }
                 SettingsGroupBlock(title = "WYGLĄD") {
                     ThemePresetGroup(
                         title = "JASNE",
@@ -794,9 +794,9 @@ private fun SettingsGroupBlock(
 @Composable
 private fun ThemePresetGroup(
     title: String,
-    presets: List<OneUiThemePreset>,
-    selectedPreset: OneUiThemePreset,
-    onSelectTheme: (OneUiThemePreset) -> Unit,
+    presets: List<ThemePreset>,
+    selectedPreset: ThemePreset,
+    onSelectTheme: (ThemePreset) -> Unit,
 ) {
     val colors = LocalPolslColors.current
     Column(
@@ -843,23 +843,23 @@ private fun ThemePresetGroup(
 
 @Composable
 private fun ThemeSwatchTile(
-    preset: OneUiThemePreset,
+    preset: ThemePreset,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPolslColors.current
     val swatchColors = when (preset) {
-        OneUiThemePreset.LIGHT -> listOf(Color(0xFFEEF3FA), Color(0xFFBFDBFE), Color(0xFF2563EB))
-        OneUiThemePreset.LIGHT_PEACH -> listOf(Color(0xFFEAF2FF), Color(0xFFFCE6D8), Color(0xFFEA580C))
-        OneUiThemePreset.LIGHT_MINT -> listOf(Color(0xFFECF8F4), Color(0xFFA7F3D0), Color(0xFF059669))
-        OneUiThemePreset.LIGHT_LAVENDER -> listOf(Color(0xFFF4EFFD), Color(0xFFDDD6FE), Color(0xFF7C3AED))
-        OneUiThemePreset.LIGHT_PAPER -> listOf(Color(0xFFF7F4ED), Color(0xFFEADBC4), Color(0xFFB45309))
-        OneUiThemePreset.OBSIDIAN -> listOf(Color(0xFF040507), Color(0xFF11141B), Color(0xFF60A5FA))
-        OneUiThemePreset.GRAPHITE -> listOf(Color(0xFF101010), Color(0xFF1E1E1E), Color(0xFF2C2C2C))
-        OneUiThemePreset.MIDNIGHT -> listOf(Color(0xFF070D1C), Color(0xFF0E2046), Color(0xFF60A5FA))
-        OneUiThemePreset.EMERALD -> listOf(Color(0xFF051210), Color(0xFF0B221D), Color(0xFF34D399))
-        OneUiThemePreset.AMETHYST -> listOf(Color(0xFF0B0714), Color(0xFF180F2D), Color(0xFFA78BFA))
+        ThemePreset.LIGHT -> listOf(Color(0xFFEEF3FA), Color(0xFFBFDBFE), Color(0xFF2563EB))
+        ThemePreset.LIGHT_PEACH -> listOf(Color(0xFFEAF2FF), Color(0xFFFCE6D8), Color(0xFFEA580C))
+        ThemePreset.LIGHT_MINT -> listOf(Color(0xFFECF8F4), Color(0xFFA7F3D0), Color(0xFF059669))
+        ThemePreset.LIGHT_LAVENDER -> listOf(Color(0xFFF4EFFD), Color(0xFFDDD6FE), Color(0xFF7C3AED))
+        ThemePreset.LIGHT_PAPER -> listOf(Color(0xFFF7F4ED), Color(0xFFEADBC4), Color(0xFFB45309))
+        ThemePreset.OBSIDIAN -> listOf(Color(0xFF040507), Color(0xFF11141B), Color(0xFF60A5FA))
+        ThemePreset.GRAPHITE -> listOf(Color(0xFF101010), Color(0xFF1E1E1E), Color(0xFF2C2C2C))
+        ThemePreset.MIDNIGHT -> listOf(Color(0xFF070D1C), Color(0xFF0E2046), Color(0xFF60A5FA))
+        ThemePreset.EMERALD -> listOf(Color(0xFF051210), Color(0xFF0B221D), Color(0xFF34D399))
+        ThemePreset.AMETHYST -> listOf(Color(0xFF0B0714), Color(0xFF180F2D), Color(0xFFA78BFA))
     }
 
     Column(

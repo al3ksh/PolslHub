@@ -34,6 +34,10 @@ class NextLessonsWidgetReceiver : AppWidgetProvider() {
         async { NextLessonsWidget.update(context.applicationContext, appWidgetManager, intArrayOf(appWidgetId)) }
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        appWidgetIds.forEach { NextLessonsWidgetSettings.delete(context, it) }
+    }
+
     override fun onDisabled(context: Context) {
         NextLessonsWidget.cancelTick(context)
     }

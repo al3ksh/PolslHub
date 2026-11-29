@@ -72,7 +72,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import pl.polslhub.app.OneUiThemePreset
+import pl.polslhub.app.ThemePreset
 import pl.polslhub.platform.NotificationPreferences
 import pl.polslhub.platform.PlatformInfo
 import pl.polslhub.platform.supportsEmbeddedOutlookWebView
@@ -95,7 +95,7 @@ private enum class OnboardingStep { WELCOME, THEME, USOS, MOODLE, MAIL, NOTIFICA
 fun OnboardingScreen(
     state: PolslHubUiState,
     isWide: Boolean,
-    onSelectTheme: (OneUiThemePreset) -> Unit,
+    onSelectTheme: (ThemePreset) -> Unit,
     onStartUsosLogin: () -> Unit,
     onOpenMoodleLogin: () -> Unit,
     onOpenOutlookWeb: () -> Unit,
@@ -301,7 +301,7 @@ private fun WelcomeStep() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ThemeStep(selected: OneUiThemePreset, onSelect: (OneUiThemePreset) -> Unit) {
+private fun ThemeStep(selected: ThemePreset, onSelect: (ThemePreset) -> Unit) {
     val colors = LocalPolslColors.current
     StepHeader(
         icon = Icons.Outlined.Palette,
@@ -312,7 +312,7 @@ private fun ThemeStep(selected: OneUiThemePreset, onSelect: (OneUiThemePreset) -
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        OneUiThemePreset.entries.forEach { preset ->
+        ThemePreset.entries.forEach { preset ->
             val palette = polslPalette(preset)
             val isSelected = preset == selected
             Row(

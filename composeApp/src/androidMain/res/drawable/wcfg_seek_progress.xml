@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background" android:gravity="center_vertical|fill_horizontal">
+        <shape>
+            <solid android:color="@color/wcfg_control_off" />
+            <corners android:radius="4dp" />
+            <size android:height="8dp" />
+        </shape>
+    </item>
+    <item android:id="@android:id/progress" android:gravity="center_vertical|fill_horizontal">
+        <scale android:scaleWidth="100%">
+            <shape>
+                <solid android:color="@color/wcfg_accent" />
+                <corners android:radius="4dp" />
+                <size android:height="8dp" />
+            </shape>
+        </scale>
+    </item>
+</layer-list>

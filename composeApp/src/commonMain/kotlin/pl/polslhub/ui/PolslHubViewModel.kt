@@ -29,7 +29,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 import pl.polslhub.AppDestination
 import pl.polslhub.app.AppContainer
-import pl.polslhub.app.OneUiThemePreset
+import pl.polslhub.app.ThemePreset
 import pl.polslhub.mail.OUTLOOK_WEB_URL
 import pl.polslhub.mail.OutlookAdminConsentRequiredException
 import pl.polslhub.mail.OutlookRepository
@@ -124,7 +124,7 @@ data class PolslHubUiState(
     val scheduleModeUserSelected: Boolean = false,
     val selectedDate: LocalDate = DateTimeFormatters.today(),
     val todayDate: LocalDate = DateTimeFormatters.today(),
-    val themePreset: OneUiThemePreset = OneUiThemePreset.OBSIDIAN,
+    val themePreset: ThemePreset = ThemePreset.OBSIDIAN,
     val syncIntervalDays: Int = AppContainer.DEFAULT_SYNC_INTERVAL_DAYS,
     val notificationPreferences: NotificationPreferences = NotificationPreferences(),
     val closeToTray: Boolean = true,
@@ -603,7 +603,7 @@ class PolslHubViewModel(
         _uiState.update { it.copy(selectedDate = today, todayDate = today) }
     }
 
-    fun setThemePreset(preset: OneUiThemePreset) {
+    fun setThemePreset(preset: ThemePreset) {
         container.setThemePreset(preset)
         _uiState.update { it.copy(themePreset = preset) }
     }

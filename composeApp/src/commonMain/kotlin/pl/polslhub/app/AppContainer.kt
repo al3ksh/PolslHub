@@ -42,7 +42,7 @@ import pl.polslhub.usos.UsosOAuthClient
 import pl.polslhub.usos.UsosRepository
 import pl.polslhub.usos.UsosTestsSyncResult
 
-enum class OneUiThemePreset(
+enum class ThemePreset(
     val dbValue: String,
     val displayName: String,
     val subtitle: String,
@@ -113,7 +113,7 @@ enum class OneUiThemePreset(
     );
 
     companion object {
-        fun fromDb(value: String?): OneUiThemePreset = when (value) {
+        fun fromDb(value: String?): ThemePreset = when (value) {
             "sunset" -> LIGHT_PEACH
             "aurora" -> MIDNIGHT
             else -> entries.firstOrNull { it.dbValue == value } ?: OBSIDIAN
@@ -514,14 +514,14 @@ class AppContainer(
         BackgroundSyncRegistry.onBackgroundSync = backgroundSyncHandler
     }
 
-    fun getThemePreset(): OneUiThemePreset {
+    fun getThemePreset(): ThemePreset {
         val raw = runCatching {
             database.settingQueries.selectSetting(KEY_THEME_PRESET).executeAsOneOrNull()
         }.getOrNull()
-        return OneUiThemePreset.fromDb(raw)
+        return ThemePreset.fromDb(raw)
     }
 
-    fun setThemePreset(preset: OneUiThemePreset) {
+    fun setThemePreset(preset: ThemePreset) {
         database.settingQueries.upsertSetting(KEY_THEME_PRESET, preset.dbValue)
         runCatching { onThemeChanged() }
     }

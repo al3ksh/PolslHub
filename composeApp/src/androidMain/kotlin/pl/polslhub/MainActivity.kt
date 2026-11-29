@@ -37,7 +37,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import pl.polslhub.app.OneUiThemePreset
+import pl.polslhub.app.ThemePreset
 import pl.polslhub.platform.AndroidOAuthCallbackBus
 import pl.polslhub.ui.theme.presetBackgroundColor
 
@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun applyWindowBackground(preset: OneUiThemePreset) {
+    private fun applyWindowBackground(preset: ThemePreset) {
         window.setBackgroundDrawable(ColorDrawable(presetBackgroundColor(preset).toArgb()))
     }
 

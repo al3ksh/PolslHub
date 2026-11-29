@@ -35,11 +35,11 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
-import pl.polslhub.app.OneUiThemePreset
+import pl.polslhub.app.ThemePreset
 
 @Immutable
 data class PolslColors(
-    val preset: OneUiThemePreset,
+    val preset: ThemePreset,
     val isLight: Boolean,
     val surfaceGlass: Color,
     val surfaceCard: Color,
@@ -82,10 +82,8 @@ data class PolslColors(
     val mutedText: Color get() = textTertiary
 }
 
-typealias OneUiPalette = PolslColors
-
 private fun lightPolslPalette(
-    preset: OneUiThemePreset,
+    preset: ThemePreset,
     surfaceTint: Color,
     elevatedTint: Color = Color.White.copy(alpha = 0.94f),
     dialogSurface: Color,
@@ -137,9 +135,9 @@ private fun lightPolslPalette(
     )
 }
 
-fun polslPalette(preset: OneUiThemePreset): PolslColors {
+fun polslPalette(preset: ThemePreset): PolslColors {
     return when (preset) {
-        OneUiThemePreset.LIGHT -> lightPolslPalette(
+        ThemePreset.LIGHT -> lightPolslPalette(
             preset = preset,
             surfaceTint = Color.White,
             dialogSurface = Color(0xFAFFFFFF),
@@ -150,7 +148,7 @@ fun polslPalette(preset: OneUiThemePreset): PolslColors {
             accentBlue = Color(0xFF2563EB),
         )
 
-        OneUiThemePreset.LIGHT_PEACH -> lightPolslPalette(
+        ThemePreset.LIGHT_PEACH -> lightPolslPalette(
             preset = preset,
             surfaceTint = Color(0xFFFFFBF7),
             dialogSurface = Color(0xFAFFFDFB),
@@ -161,7 +159,7 @@ fun polslPalette(preset: OneUiThemePreset): PolslColors {
             accentBlue = Color(0xFF2563EB),
         )
 
-        OneUiThemePreset.LIGHT_MINT -> lightPolslPalette(
+        ThemePreset.LIGHT_MINT -> lightPolslPalette(
             preset = preset,
             surfaceTint = Color(0xFFF7FCFA),
             dialogSurface = Color(0xFAF8FCFA),
@@ -172,7 +170,7 @@ fun polslPalette(preset: OneUiThemePreset): PolslColors {
             accentBlue = Color(0xFF0284C7),
         )
 
-        OneUiThemePreset.LIGHT_LAVENDER -> lightPolslPalette(
+        ThemePreset.LIGHT_LAVENDER -> lightPolslPalette(
             preset = preset,
             surfaceTint = Color(0xFFFAF8FF),
             dialogSurface = Color(0xFAFBF9FF),
@@ -183,7 +181,7 @@ fun polslPalette(preset: OneUiThemePreset): PolslColors {
             accentBlue = Color(0xFF4F46E5),
         )
 
-        OneUiThemePreset.LIGHT_PAPER -> lightPolslPalette(
+        ThemePreset.LIGHT_PAPER -> lightPolslPalette(
             preset = preset,
             surfaceTint = Color(0xFFFFFCF5),
             elevatedTint = Color(0xFFFFFEFA).copy(alpha = 0.95f),
@@ -199,7 +197,7 @@ fun polslPalette(preset: OneUiThemePreset): PolslColors {
             accentRose = Color(0xFFBE123C),
         )
 
-        OneUiThemePreset.MIDNIGHT -> {
+        ThemePreset.MIDNIGHT -> {
             val borderTop = Color.White.copy(alpha = 0.13f)
             val borderBottom = Color.White.copy(alpha = 0.04f)
             PolslColors(
@@ -238,7 +236,7 @@ fun polslPalette(preset: OneUiThemePreset): PolslColors {
             )
         }
 
-        OneUiThemePreset.OBSIDIAN -> {
+        ThemePreset.OBSIDIAN -> {
             val borderTop = Color.White.copy(alpha = 0.09f)
             val borderBottom = Color.White.copy(alpha = 0.03f)
             PolslColors(
@@ -277,7 +275,7 @@ fun polslPalette(preset: OneUiThemePreset): PolslColors {
             )
         }
 
-        OneUiThemePreset.GRAPHITE -> {
+        ThemePreset.GRAPHITE -> {
             val borderTop = Color.White.copy(alpha = 0.10f)
             val borderBottom = Color.White.copy(alpha = 0.03f)
             PolslColors(
@@ -316,7 +314,7 @@ fun polslPalette(preset: OneUiThemePreset): PolslColors {
             )
         }
 
-        OneUiThemePreset.EMERALD -> {
+        ThemePreset.EMERALD -> {
             val borderTop = Color(0xFF6EE7B7).copy(alpha = 0.14f)
             val borderBottom = Color.White.copy(alpha = 0.03f)
             PolslColors(
@@ -355,7 +353,7 @@ fun polslPalette(preset: OneUiThemePreset): PolslColors {
             )
         }
 
-        OneUiThemePreset.AMETHYST -> {
+        ThemePreset.AMETHYST -> {
             val borderTop = Color(0xFFC4B5FD).copy(alpha = 0.14f)
             val borderBottom = Color.White.copy(alpha = 0.03f)
             PolslColors(
@@ -396,10 +394,9 @@ fun polslPalette(preset: OneUiThemePreset): PolslColors {
     }
 }
 
-fun polslColorsFor(preset: OneUiThemePreset): PolslColors = polslPalette(preset)
+fun polslColorsFor(preset: ThemePreset): PolslColors = polslPalette(preset)
 
-val LocalPolslColors = compositionLocalOf { polslPalette(OneUiThemePreset.OBSIDIAN) }
-val LocalOneUiPalette = LocalPolslColors
+val LocalPolslColors = compositionLocalOf { polslPalette(ThemePreset.OBSIDIAN) }
 /** Runtime perf switches; set once at startup by the platform entry point (desktop: POLSLHUB_NO_BLUR=1). */
 object PerfFlags {
     @kotlin.concurrent.Volatile
@@ -423,26 +420,24 @@ object PolslShapes {
     val Dialog: Shape = RoundedCornerShape(26.dp)
 }
 
-typealias OneUiShapes = PolslShapes
-
 /** Base window/root background for a preset (used by the theme and by platform window/splash backgrounds). */
-fun presetBackgroundColor(preset: OneUiThemePreset): Color = when (preset) {
-    OneUiThemePreset.LIGHT -> Color(0xFFEEF3FA)
-    OneUiThemePreset.LIGHT_PEACH -> Color(0xFFF7EFEA)
-    OneUiThemePreset.LIGHT_MINT -> Color(0xFFECF8F4)
-    OneUiThemePreset.LIGHT_LAVENDER -> Color(0xFFF4EFFD)
-    OneUiThemePreset.LIGHT_PAPER -> Color(0xFFF7F4ED)
-    OneUiThemePreset.OBSIDIAN -> Color(0xFF040507)
-    OneUiThemePreset.GRAPHITE -> Color(0xFF101010)
-    OneUiThemePreset.MIDNIGHT -> Color(0xFF070D1C)
-    OneUiThemePreset.EMERALD -> Color(0xFF051210)
-    OneUiThemePreset.AMETHYST -> Color(0xFF0B0714)
+fun presetBackgroundColor(preset: ThemePreset): Color = when (preset) {
+    ThemePreset.LIGHT -> Color(0xFFEEF3FA)
+    ThemePreset.LIGHT_PEACH -> Color(0xFFF7EFEA)
+    ThemePreset.LIGHT_MINT -> Color(0xFFECF8F4)
+    ThemePreset.LIGHT_LAVENDER -> Color(0xFFF4EFFD)
+    ThemePreset.LIGHT_PAPER -> Color(0xFFF7F4ED)
+    ThemePreset.OBSIDIAN -> Color(0xFF040507)
+    ThemePreset.GRAPHITE -> Color(0xFF101010)
+    ThemePreset.MIDNIGHT -> Color(0xFF070D1C)
+    ThemePreset.EMERALD -> Color(0xFF051210)
+    ThemePreset.AMETHYST -> Color(0xFF0B0714)
     else -> if (preset.isLight) Color(0xFFEEF3FA) else Color(0xFF040507)
 }
 
 @Composable
 fun PolslHubTheme(
-    preset: OneUiThemePreset,
+    preset: ThemePreset,
     backdropHazeState: HazeState?,
     chromeHazeState: HazeState?,
     content: @Composable () -> Unit,
@@ -611,7 +606,7 @@ fun Modifier.frostedGlass(
     return surface.border(width = borderWidth, brush = bevelBrush, shape = shape)
 }
 
-fun Modifier.oneUiGlass(
+fun Modifier.glassSurface(
     hazeState: HazeState?,
     shape: Shape = PolslShapes.Card,
     tint: Color,
@@ -626,7 +621,7 @@ fun Modifier.oneUiGlass(
  */
 @Composable
 fun PolslFrostedBackdrop(
-    preset: OneUiThemePreset,
+    preset: ThemePreset,
     modifier: Modifier = Modifier,
 ) {
     if (PerfFlags.cacheBackdrop) {
@@ -648,7 +643,7 @@ fun PolslFrostedBackdrop(
     }
 }
 
-private fun DrawScope.drawPolslBackdrop(preset: OneUiThemePreset) {
+private fun DrawScope.drawPolslBackdrop(preset: ThemePreset) {
     run {
         val w = size.width
         val h = size.height
@@ -657,7 +652,7 @@ private fun DrawScope.drawPolslBackdrop(preset: OneUiThemePreset) {
         val dy = 0f
 
         when (preset) {
-            OneUiThemePreset.LIGHT -> {
+            ThemePreset.LIGHT -> {
                 drawRect(
                     brush = Brush.linearGradient(
                         colorStops = arrayOf(
@@ -707,7 +702,7 @@ private fun DrawScope.drawPolslBackdrop(preset: OneUiThemePreset) {
                 )
             }
 
-            OneUiThemePreset.LIGHT_PEACH -> {
+            ThemePreset.LIGHT_PEACH -> {
                 drawRect(
                     brush = Brush.linearGradient(
                         colorStops = arrayOf(
@@ -757,7 +752,7 @@ private fun DrawScope.drawPolslBackdrop(preset: OneUiThemePreset) {
                 )
             }
 
-            OneUiThemePreset.LIGHT_MINT -> {
+            ThemePreset.LIGHT_MINT -> {
                 drawRect(
                     brush = Brush.linearGradient(
                         colorStops = arrayOf(
@@ -807,7 +802,7 @@ private fun DrawScope.drawPolslBackdrop(preset: OneUiThemePreset) {
                 )
             }
 
-            OneUiThemePreset.LIGHT_LAVENDER -> {
+            ThemePreset.LIGHT_LAVENDER -> {
                 drawRect(
                     brush = Brush.linearGradient(
                         colorStops = arrayOf(
@@ -857,7 +852,7 @@ private fun DrawScope.drawPolslBackdrop(preset: OneUiThemePreset) {
                 )
             }
 
-            OneUiThemePreset.LIGHT_PAPER -> {
+            ThemePreset.LIGHT_PAPER -> {
                 drawRect(
                     brush = Brush.linearGradient(
                         colorStops = arrayOf(
@@ -895,7 +890,7 @@ private fun DrawScope.drawPolslBackdrop(preset: OneUiThemePreset) {
                 )
             }
 
-            OneUiThemePreset.MIDNIGHT -> {
+            ThemePreset.MIDNIGHT -> {
                 drawRect(
                     brush = Brush.linearGradient(
                         colorStops = arrayOf(
@@ -933,7 +928,7 @@ private fun DrawScope.drawPolslBackdrop(preset: OneUiThemePreset) {
                 )
             }
 
-            OneUiThemePreset.OBSIDIAN -> {
+            ThemePreset.OBSIDIAN -> {
                 drawRect(
                     brush = Brush.linearGradient(
                         colorStops = arrayOf(
@@ -971,7 +966,7 @@ private fun DrawScope.drawPolslBackdrop(preset: OneUiThemePreset) {
                 )
             }
 
-            OneUiThemePreset.GRAPHITE -> {
+            ThemePreset.GRAPHITE -> {
                 drawRect(
                     brush = Brush.linearGradient(
                         colorStops = arrayOf(
@@ -1009,7 +1004,7 @@ private fun DrawScope.drawPolslBackdrop(preset: OneUiThemePreset) {
                 )
             }
 
-            OneUiThemePreset.EMERALD -> {
+            ThemePreset.EMERALD -> {
                 drawRect(
                     brush = Brush.linearGradient(
                         colorStops = arrayOf(
@@ -1047,7 +1042,7 @@ private fun DrawScope.drawPolslBackdrop(preset: OneUiThemePreset) {
                 )
             }
 
-            OneUiThemePreset.AMETHYST -> {
+            ThemePreset.AMETHYST -> {
                 drawRect(
                     brush = Brush.linearGradient(
                         colorStops = arrayOf(
@@ -1089,7 +1084,7 @@ private fun DrawScope.drawPolslBackdrop(preset: OneUiThemePreset) {
 }
 
 @Composable
-fun OneUiFrostedBackdrop(
-    preset: OneUiThemePreset,
+fun FrostedBackdrop(
+    preset: ThemePreset,
     modifier: Modifier = Modifier,
 ) = PolslFrostedBackdrop(preset = preset, modifier = modifier)

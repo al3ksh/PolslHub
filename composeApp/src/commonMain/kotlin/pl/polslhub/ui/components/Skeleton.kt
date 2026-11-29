@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import pl.polslhub.ui.theme.LocalPolslColors
 
 /**
- * One UI–style loading shimmer: a soft highlight sweeping diagonally over a muted base.
+ * Loading shimmer: a soft highlight sweeping diagonally over a muted base.
  * Reads the animation only in the draw phase, so it never recomposes the content.
  */
 @Composable

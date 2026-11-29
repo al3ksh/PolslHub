@@ -66,7 +66,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import pl.polslhub.app.OneUiThemePreset
+import pl.polslhub.app.ThemePreset
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -913,54 +913,54 @@ private data class GearClockPalette(
     val border: Color? = null,
 )
 
-private fun gearClockPaletteFor(preset: OneUiThemePreset): GearClockPalette = when (preset) {
-    OneUiThemePreset.LIGHT -> GearClockPalette(
+private fun gearClockPaletteFor(preset: ThemePreset): GearClockPalette = when (preset) {
+    ThemePreset.LIGHT -> GearClockPalette(
         bg = Color(0xFF1D4ED8),
         fg = Color.White,
         pivot = Color(0xFFF59E0B),
     )
-    OneUiThemePreset.LIGHT_PEACH -> GearClockPalette(
+    ThemePreset.LIGHT_PEACH -> GearClockPalette(
         bg = Color(0xFFEA580C),
         fg = Color(0xFFFFFBF7),
         pivot = Color(0xFFFDE047),
     )
-    OneUiThemePreset.LIGHT_MINT -> GearClockPalette(
+    ThemePreset.LIGHT_MINT -> GearClockPalette(
         bg = Color(0xFF059669),
         fg = Color(0xFFF7FCFA),
         pivot = Color(0xFFFCD34D),
     )
-    OneUiThemePreset.LIGHT_LAVENDER -> GearClockPalette(
+    ThemePreset.LIGHT_LAVENDER -> GearClockPalette(
         bg = Color(0xFF7C3AED),
         fg = Color(0xFFFAF8FF),
         pivot = Color(0xFFFDE047),
     )
-    OneUiThemePreset.LIGHT_PAPER -> GearClockPalette(
+    ThemePreset.LIGHT_PAPER -> GearClockPalette(
         bg = Color(0xFFB45309),
         fg = Color(0xFFFFFDF8),
         pivot = Color(0xFFFDE68A),
     )
-    OneUiThemePreset.OBSIDIAN -> GearClockPalette(
+    ThemePreset.OBSIDIAN -> GearClockPalette(
         bg = Color(0xFF121620),
         fg = Color(0xFFE2E8F0),
         pivot = Color(0xFF60A5FA),
         border = Color(0xFF2A3346),
     )
-    OneUiThemePreset.GRAPHITE -> GearClockPalette(
+    ThemePreset.GRAPHITE -> GearClockPalette(
         bg = Color(0xFF202020),
         fg = Color(0xFFF4F4F5),
         pivot = Color(0xFFD4D4D8),
     )
-    OneUiThemePreset.MIDNIGHT -> GearClockPalette(
+    ThemePreset.MIDNIGHT -> GearClockPalette(
         bg = Color(0xFF0F2144),
         fg = Color(0xFFF1F5F9),
         pivot = Color(0xFF60A5FA),
     )
-    OneUiThemePreset.EMERALD -> GearClockPalette(
+    ThemePreset.EMERALD -> GearClockPalette(
         bg = Color(0xFF0C2923),
         fg = Color(0xFFECFDF5),
         pivot = Color(0xFF34D399),
     )
-    OneUiThemePreset.AMETHYST -> GearClockPalette(
+    ThemePreset.AMETHYST -> GearClockPalette(
         bg = Color(0xFF1D1138),
         fg = Color(0xFFF5F3FF),
         pivot = Color(0xFFA78BFA),
@@ -974,7 +974,7 @@ private fun gearClockPaletteFor(preset: OneUiThemePreset): GearClockPalette = wh
 fun PolslHubGeometricEmblem(
     modifier: Modifier = Modifier,
     size: Dp = 36.dp,
-    preset: OneUiThemePreset = LocalPolslColors.current.preset,
+    preset: ThemePreset = LocalPolslColors.current.preset,
 ) {
     val palette = gearClockPaletteFor(preset)
     Canvas(modifier = modifier.size(size)) {

@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget settings: the preview stays at the top (wallpaper shows through a rounded window cut by
+     WallpaperWindowLayout), only the settings below it scroll. Ported from GlassPlayer. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <pl.polslhub.widget.WallpaperWindowLayout
+            android:id="@+id/page"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="4dp">
+
+            <TextView
+                android:id="@+id/header"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="16dp"
+                android:paddingTop="24dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="20dp"
+                android:text="@string/wcfg_title"
+                android:textAppearance="@android:style/TextAppearance.DeviceDefault.Large"
+                android:textSize="21sp"
+                android:textStyle="bold" />
+
+            <FrameLayout
+                android:id="@+id/preview_card"
+                android:layout_width="match_parent"
+                android:layout_height="250dp"
+                android:foreground="@drawable/wcfg_preview_rim">
+
+                <FrameLayout
+                    android:id="@+id/preview_host"
+                    android:layout_width="match_parent"
+                    android:layout_height="188dp"
+                    android:layout_gravity="center"
+                    android:layout_marginStart="20dp"
+                    android:layout_marginEnd="20dp"
+                    android:background="@drawable/wcfg_settings_card"
+                    android:backgroundTint="@android:color/transparent"
+                    android:clipToOutline="true" />
+
+                <!-- Swallows taps so the preview's buttons do nothing. -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clickable="true"
+                    android:focusable="false" />
+            </FrameLayout>
+        </pl.polslhub.widget.WallpaperWindowLayout>
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@color/wcfg_page_bg"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="112dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    style="@style/WidgetSettingsCard"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp">
+
+                    <Switch
+                        android:id="@+id/bg_switch"
+                        style="@style/WidgetSettingsSwitch"
+                        android:text="@string/wcfg_background" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/transparency_card"
+                    style="@style/WidgetSettingsCard"
+                    android:paddingTop="18dp"
+                    android:paddingBottom="14dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/wcfg_transparency"
+                        android:textAppearance="@android:style/TextAppearance.DeviceDefault.Medium" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/wcfg_ic_transparency" />
+
+                        <SeekBar
+                            android:id="@+id/transparency"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:max="3"
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp"
+                            android:progressDrawable="@drawable/wcfg_seek_progress"
+                            android:splitTrack="false"
+                            android:thumb="@drawable/wcfg_seek_thumb"
+                            android:thumbOffset="0dp"
+                            android:tickMark="@drawable/wcfg_seek_tick" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/colors_row"
+                    style="@style/WidgetSettingsRow">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/wcfg_colors"
+                        android:textAppearance="@android:style/TextAppearance.DeviceDefault.Medium" />
+
+                    <TextView
+                        android:id="@+id/colors_summary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textAppearance="@android:style/TextAppearance.DeviceDefault.Small"
+                        android:textColor="@color/wcfg_accent" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/plan_row"
+                    style="@style/WidgetSettingsRow">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/wcfg_plan"
+                        android:textAppearance="@android:style/TextAppearance.DeviceDefault.Medium" />
+
+                    <TextView
+                        android:id="@+id/plan_summary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textAppearance="@android:style/TextAppearance.DeviceDefault.Small"
+                        android:textColor="@color/wcfg_accent" />
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/WidgetSettingsCard"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="12dp">
+
+                    <Switch
+                        android:id="@+id/header_switch"
+                        style="@style/WidgetSettingsSwitch"
+                        android:text="@string/wcfg_header" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="64dp"
+                        android:text="@string/wcfg_header_summary"
+                        android:textAppearance="@android:style/TextAppearance.DeviceDefault.Small" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/bottom_bar"
+        android:layout_width="wrap_content"
+        android:layout_height="60dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="20dp"
+        android:background="@drawable/wcfg_bottom_pill"
+        android:elevation="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp">
+
+        <Button
+            android:id="@+id/cancel"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:minWidth="96dp"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:text="@string/wcfg_cancel"
+            android:textAllCaps="false"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="20dp"
+            android:background="@color/wcfg_divider" />
+
+        <Button
+            android:id="@+id/save"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:minWidth="96dp"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:text="@string/wcfg_save"
+            android:textAllCaps="false"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</FrameLayout>

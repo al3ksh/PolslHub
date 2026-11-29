@@ -1,6 +1,6 @@
 package pl.polslhub.platform
 
-import pl.polslhub.app.OneUiThemePreset
+import pl.polslhub.app.ThemePreset
 import pl.polslhub.renderPolslHubIconImage
 import pl.polslhub.ui.theme.polslColorsFor
 import kotlin.test.Test
@@ -76,15 +76,15 @@ class WindowsTitleBarStylerTest {
 
     @Test
     fun graphiteThemeUsesPureMonochromeCharcoalPalette() {
-        val graphite = polslColorsFor(OneUiThemePreset.GRAPHITE)
+        val graphite = polslColorsFor(ThemePreset.GRAPHITE)
         assertEquals(0xFFD4D4D8.toInt(), graphite.accent.toArgbCompat())
         assertEquals(0xFF111111.toInt(), graphite.onAccent.toArgbCompat())
     }
 
     @Test
     fun renderPolslHubIconImageSupportsAllTenThemes() {
-        assertEquals(10, OneUiThemePreset.entries.size)
-        for (preset in OneUiThemePreset.entries) {
+        assertEquals(10, ThemePreset.entries.size)
+        for (preset in ThemePreset.entries) {
             val image = renderPolslHubIconImage(preset, 64)
             assertEquals(64, image.width)
             assertEquals(64, image.height)

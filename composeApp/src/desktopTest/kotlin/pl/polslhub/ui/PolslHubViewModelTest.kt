@@ -16,7 +16,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import pl.polslhub.AppDestination
 import pl.polslhub.app.AppContainer
-import pl.polslhub.app.OneUiThemePreset
+import pl.polslhub.app.ThemePreset
 import pl.polslhub.db.InMemoryDatabaseDriverFactory
 import pl.polslhub.mail.OutlookAuthClient
 import pl.polslhub.model.ChangeKind
@@ -250,7 +250,7 @@ class PolslHubViewModelTest {
                 assertEquals("Algorytmy i Struktury Danych", loadedState.activePlanLessons.single().courseName)
                 assertEquals(2, loadedState.unseenChangesCount)
                 assertEquals(1, loadedState.newUsosGradesCount)
-                assertEquals(OneUiThemePreset.OBSIDIAN, loadedState.themePreset)
+                assertEquals(ThemePreset.OBSIDIAN, loadedState.themePreset)
 
                 // 2. Plan switching updates activePlan and lessons reactively
                 vm.selectActivePlan("lecturer:42")
@@ -290,13 +290,13 @@ class PolslHubViewModelTest {
                 assertEquals(0, afterGradesSeen.newUsosGradesCount)
 
                 // 5. Theme preset persistence (5 light + 5 dark) & legacy DB migration + sync interval update
-                assertEquals(5, OneUiThemePreset.entries.count { it.isLight })
-                assertEquals(5, OneUiThemePreset.entries.count { !it.isLight })
-                assertEquals(OneUiThemePreset.LIGHT_PEACH, OneUiThemePreset.fromDb("sunset"))
-                assertEquals(OneUiThemePreset.MIDNIGHT, OneUiThemePreset.fromDb("aurora"))
-                assertEquals(OneUiThemePreset.OBSIDIAN, OneUiThemePreset.fromDb(null))
+                assertEquals(5, ThemePreset.entries.count { it.isLight })
+                assertEquals(5, ThemePreset.entries.count { !it.isLight })
+                assertEquals(ThemePreset.LIGHT_PEACH, ThemePreset.fromDb("sunset"))
+                assertEquals(ThemePreset.MIDNIGHT, ThemePreset.fromDb("aurora"))
+                assertEquals(ThemePreset.OBSIDIAN, ThemePreset.fromDb(null))
 
-                for (preset in OneUiThemePreset.entries) {
+                for (preset in ThemePreset.entries) {
                     vm.setThemePreset(preset)
                     assertEquals(preset, vm.uiState.value.themePreset)
                     assertEquals(preset, container.getThemePreset())
@@ -309,7 +309,7 @@ class PolslHubViewModelTest {
                 vm.goBackFromSettings()
                 assertEquals(AppDestination.MAIL, vm.uiState.value.currentDestination)
 
-                vm.setThemePreset(OneUiThemePreset.LIGHT)
+                vm.setThemePreset(ThemePreset.LIGHT)
 
                 // Responsive schedule default unless explicitly toggled
                 vm.applyResponsiveDefaultScheduleMode(isWide = true)
@@ -329,7 +329,7 @@ class PolslHubViewModelTest {
                     externalScope = vmScope,
                 )
                 assertNotNull(vm2)
-                assertEquals(OneUiThemePreset.LIGHT, vm2.uiState.value.themePreset)
+                assertEquals(ThemePreset.LIGHT, vm2.uiState.value.themePreset)
                 assertTrue(vm2.uiState.value.syncIntervalDays == 3)
                 vm2.close()
             } finally {

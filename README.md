@@ -2,13 +2,14 @@
 
 <p align="center">
   <b>USOS + Moodle + poczta Politechniki Śląskiej w jednej aplikacji</b><br>
-  Android · Windows · Linux — offline, bez własnego serwera, w stylu One UI Frosted Glass
+  Android · Windows · Linux — offline, bez własnego serwera, w stylu matowego szkła (frosted glass)
 </p>
 
 <p align="center">
   <a href="https://github.com/al3ksh/PolslHub/releases/latest"><img alt="Najnowsze wydanie" src="https://img.shields.io/github/v/release/al3ksh/PolslHub?label=wydanie"></a>
   <img alt="Kotlin Multiplatform" src="https://img.shields.io/badge/Kotlin-Multiplatform-7F52FF?logo=kotlin&logoColor=white">
   <img alt="Compose Multiplatform" src="https://img.shields.io/badge/Compose-Multiplatform-4285F4?logo=jetpackcompose&logoColor=white">
+  <a href="LICENSE.md"><img alt="Licencja: PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/licencja-PolyForm%20Noncommercial-555"></a>
 </p>
 
 <p align="center">
@@ -58,10 +59,10 @@ Przy pierwszym uruchomieniu logujesz się do USOS-a przez stronę uczelni (OAuth
 - poczta uczelniana (Outlook) z licznikiem nieprzeczytanych
 
 **Na co dzień**
-- Android: widget „Najbliższe zajęcia” (szkło One UI, kolory z motywu aplikacji), synchronizacja w tle, przypomnienia przed zajęciami
+- Android: widget „Najbliższe zajęcia” (matowe szkło, kolory z motywu aplikacji), synchronizacja w tle, przypomnienia przed zajęciami
 - Desktop: zasobnik systemowy, autostart, paleta poleceń, skróty klawiaturowe (`←` `→` `T` `D` `W`, `Alt+←`)
 - notatki z opcjonalną synchronizacją (REST lub WebDAV)
-- 10 motywów One UI Frosted Glass, jasny i ciemny
+- 10 motywów z matowym szkłem, jasne i ciemne
 
 ## Prywatność
 
@@ -103,3 +104,7 @@ JBR z Android Studio nie ma `jpackage`. Do paczek wskaż pełne JDK:
 
 Wydania: [`docs/RELEASING.md`](docs/RELEASING.md) · historia zmian: [`CHANGELOG.md`](CHANGELOG.md).
 Repozytorium zaczyna się od wersji 1.0 — wcześniejsza historia gita zaginęła w akcji (*user issue*, zamknięte jako `wontfix`).
+
+## Licencja
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md). Możesz korzystać, forkować i zmieniać kod do celów niekomercyjnych (nauka, użytek własny, uczelnia, projekty hobbystyczne). Użycie komercyjne jest zabronione: płatne wersje, reklamy, sprzedaż, wrzucanie przerobionej aplikacji do sklepów dla zarobku. Kopie i pochodne muszą zawierać treść licencji i linię `Required Notice`.

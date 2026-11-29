@@ -6,4 +6,18 @@
     <string name="widget_refresh">Odśwież</string>
     <string name="widget_empty_title">Brak nadchodzących zajęć</string>
     <string name="widget_empty_subtitle">Dotknij, aby otworzyć PolslHub</string>
+    <string name="wcfg_title">Ustawienia widgetu</string>
+    <string name="wcfg_background">Tło</string>
+    <string name="wcfg_transparency">Przezroczystość</string>
+    <string name="wcfg_colors">Kolory</string>
+    <string name="wcfg_plan">Plan</string>
+    <string name="wcfg_header">Nagłówek</string>
+    <string name="wcfg_header_summary">Tytuł, nazwa planu i odświeżanie. Bez niego mieści się więcej zajęć.</string>
+    <string name="wcfg_cancel">Anuluj</string>
+    <string name="wcfg_save">Zapisz</string>
+    <string name="wcfg_colors_app">Jak w aplikacji</string>
+    <string name="wcfg_colors_system">Jak w telefonie (jasny/ciemny)</string>
+    <string name="wcfg_colors_light">Jasny</string>
+    <string name="wcfg_colors_dark">Ciemny</string>
+    <string name="wcfg_plan_active">Aktywny plan</string>
 </resources>

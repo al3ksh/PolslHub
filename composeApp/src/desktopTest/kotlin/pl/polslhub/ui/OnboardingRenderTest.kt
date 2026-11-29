@@ -7,7 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.Dispatchers
 import org.jetbrains.skia.EncodedImageFormat
-import pl.polslhub.app.OneUiThemePreset
+import pl.polslhub.app.ThemePreset
 import pl.polslhub.ui.screens.OnboardingScreen
 import pl.polslhub.ui.theme.PolslHubTheme
 import java.io.File
@@ -28,9 +28,9 @@ class OnboardingRenderTest {
                 density = Density(density),
                 coroutineContext = Dispatchers.Unconfined,
                 content = {
-                    PolslHubTheme(OneUiThemePreset.OBSIDIAN, null, null) {
+                    PolslHubTheme(ThemePreset.OBSIDIAN, null, null) {
                         OnboardingScreen(
-                            state = PolslHubUiState(themePreset = OneUiThemePreset.OBSIDIAN),
+                            state = PolslHubUiState(themePreset = ThemePreset.OBSIDIAN),
                             isWide = false,
                             onSelectTheme = {}, onStartUsosLogin = {}, onOpenMoodleLogin = {}, onOpenOutlookWeb = {},
                             onUpdateNotificationPrefs = {}, onSetCloseToTray = {}, onSetAutostart = {},

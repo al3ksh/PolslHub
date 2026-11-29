@@ -24,7 +24,7 @@ import org.jetbrains.skia.EncodedImageFormat
 import pl.polslhub.App
 import pl.polslhub.AppDestination
 import pl.polslhub.app.AppContainer
-import pl.polslhub.app.OneUiThemePreset
+import pl.polslhub.app.ThemePreset
 import pl.polslhub.db.InMemoryDatabaseDriverFactory
 import pl.polslhub.mail.OutlookAuthClient
 import pl.polslhub.model.ChangeKind
@@ -78,7 +78,7 @@ private class QaOAuthCallbackProvider : OAuthCallbackProvider {
 class VisualQaRenderTest {
 
     @Test
-    fun renderHeadlessOneUiGlassSnapshots() = runBlocking {
+    fun renderHeadlessGlassSnapshots() = runBlocking {
         val outputDirProp = System.getenv("POLSLHUB_QA_SCREENSHOT_DIR")?.takeIf { it.isNotBlank() }
             ?: System.getProperty("polslhub.qa.screenshotDir")?.takeIf { it.isNotBlank() }
         val outputDir = outputDirProp?.let { File(it).apply { mkdirs() } }
@@ -650,7 +650,7 @@ class VisualQaRenderTest {
                         density = 1.5f,
                         steps = listOf(
                             "desktop_obsidian_week.png" to {
-                                vm.setThemePreset(OneUiThemePreset.OBSIDIAN)
+                                vm.setThemePreset(ThemePreset.OBSIDIAN)
                                 vm.selectDestination(AppDestination.TIMETABLE)
                                 vm.selectScheduleMode(ScheduleViewMode.WEEK)
                                 vm.inspectLesson(null)
@@ -682,7 +682,7 @@ class VisualQaRenderTest {
                         density = 2f,
                         steps = listOf(
                             "phone_obsidian_schedule.png" to {
-                                vm.setThemePreset(OneUiThemePreset.OBSIDIAN)
+                                vm.setThemePreset(ThemePreset.OBSIDIAN)
                                 vm.selectDestination(AppDestination.TIMETABLE)
                                 vm.selectScheduleMode(ScheduleViewMode.DAY)
                             },
@@ -695,22 +695,22 @@ class VisualQaRenderTest {
                         density = 1.5f,
                         steps = listOf(
                             "desktop_obsidian_week.png" to {
-                                vm.setThemePreset(OneUiThemePreset.OBSIDIAN)
+                                vm.setThemePreset(ThemePreset.OBSIDIAN)
                                 vm.selectDestination(AppDestination.TIMETABLE)
                                 vm.selectScheduleMode(ScheduleViewMode.WEEK)
                                 vm.inspectLesson(null)
                             },
                             "desktop_graphite_settings.png" to {
-                                vm.setThemePreset(OneUiThemePreset.GRAPHITE)
+                                vm.setThemePreset(ThemePreset.GRAPHITE)
                                 vm.selectDestination(AppDestination.SETTINGS)
                             },
                             "desktop_obsidian_mail.png" to {
-                                vm.setThemePreset(OneUiThemePreset.OBSIDIAN)
+                                vm.setThemePreset(ThemePreset.OBSIDIAN)
                                 vm.selectDestination(AppDestination.MAIL)
                                 vm.selectMailMessage(vm.uiState.value.mailMessages.firstOrNull())
                             },
                             "desktop_courses_table.png" to {
-                                vm.setThemePreset(OneUiThemePreset.MIDNIGHT)
+                                vm.setThemePreset(ThemePreset.MIDNIGHT)
                                 vm.selectDestination(AppDestination.COURSES)
                                 val targetCourse = vm.uiState.value.moodleCourses.firstOrNull {
                                     it.instanceId == "rau" && it.courseId == 10L
@@ -729,7 +729,7 @@ class VisualQaRenderTest {
                                 }
                             },
                             "desktop_grades_collapsible.png" to {
-                                vm.setThemePreset(OneUiThemePreset.OBSIDIAN)
+                                vm.setThemePreset(ThemePreset.OBSIDIAN)
                                 vm.selectDestination(AppDestination.GRADES)
                                 vm.selectGradesTab(GradesTab.MOODLE)
                                 withTimeout(2_000L) {
