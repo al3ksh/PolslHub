@@ -122,6 +122,7 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.browser)
+            implementation("androidx.profileinstaller:profileinstaller:1.4.1")
             implementation(libs.androidx.work.runtime.ktx)
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.androidx.glance.appwidget)
@@ -168,6 +169,10 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Local perf testing only: ./gradlew :composeApp:assembleRelease -Ppolslhub.debugSignRelease=true
+            if (providers.gradleProperty("polslhub.debugSignRelease").orNull == "true") {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
 

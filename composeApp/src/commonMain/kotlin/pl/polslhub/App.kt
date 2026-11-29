@@ -831,7 +831,7 @@ private fun FloatingGlassPillBottomBar(
             .padding(horizontal = 5.dp, vertical = 5.dp),
     ) {
         val slotWidth = maxWidth / tabs.size
-        val indicatorX by androidx.compose.animation.core.animateDpAsState(
+        val indicatorXState = androidx.compose.animation.core.animateDpAsState(
             targetValue = slotWidth * selectedIndex.coerceAtLeast(0),
             animationSpec = androidx.compose.animation.core.spring(
                 dampingRatio = 0.82f,
@@ -843,7 +843,7 @@ private fun FloatingGlassPillBottomBar(
         Box(modifier = Modifier.matchParentSize()) {
             Box(
                 modifier = Modifier
-                    .offset(x = indicatorX)
+                    .offset { androidx.compose.ui.unit.IntOffset(indicatorXState.value.roundToPx(), 0) }
                     .width(slotWidth)
                     .fillMaxHeight()
                     .graphicsLayer { alpha = indicatorAlpha }

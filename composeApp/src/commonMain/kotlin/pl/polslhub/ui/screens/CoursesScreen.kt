@@ -421,7 +421,7 @@ private fun CourseDirectoryGridCard(
                     .size(26.dp)
                     .clip(CircleShape)
                     .background(if (isHovered) colors.accent.copy(alpha = if (colors.isLight) 0.14f else 0.26f) else colors.glassSubtleTint)
-                    .alpha(arrowAlpha),
+                    .graphicsLayer { alpha = arrowAlpha },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -890,7 +890,7 @@ private fun CourseSectionAccordionCard(
                     imageVector = Icons.Outlined.ChevronRight,
                     contentDescription = if (isExpanded) "Zwiń sekcję" else "Rozwiń sekcję",
                     tint = colors.textSecondary,
-                    modifier = Modifier.size(18.dp).rotate(chevronAngle),
+                    modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = chevronAngle },
                 )
             }
             Spacer(modifier = Modifier.width(10.dp))

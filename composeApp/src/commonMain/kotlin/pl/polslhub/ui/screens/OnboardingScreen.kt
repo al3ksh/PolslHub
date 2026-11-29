@@ -6,6 +6,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
@@ -62,6 +65,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -163,26 +167,31 @@ fun OnboardingScreen(
                             )
                         }
                     }
-                    if (!isLast) {
-                        Text(
-                            text = "Pomiń wszystko",
-                            style = MaterialTheme.typography.labelLarge.copy(color = colors.textSecondary),
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable(onClick = onFinish)
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                        )
-                    }
+                    // Always laid out (hidden on the last step) so the top bar keeps its height and the
+                    // body doesn't jump up when reaching "Gotowe".
+                    Text(
+                        text = "Pomiń wszystko",
+                        style = MaterialTheme.typography.labelLarge.copy(color = colors.textSecondary),
+                        modifier = Modifier
+                            .alpha(if (isLast) 0f else 1f)
+                            .clip(CircleShape)
+                            .clickable(enabled = !isLast, onClick = onFinish)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
                 }
 
                 // Animated step body
                 AnimatedContent(
                     targetState = step,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.TopStart,
                     transitionSpec = {
-                        val dir = if (goingForward) 1 else -1
-                        (slideInHorizontally { it / 6 * dir } + fadeIn()) togetherWith
-                            (slideOutHorizontally { -it / 6 * dir } + fadeOut())
+                        // Direction from the step order itself, purely horizontal, and no container size
+                        // animation: the viewport is fixed, only the content slides + fades.
+                        val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                        (slideInHorizontally(tween(280)) { it / 5 * dir } + fadeIn(tween(220))) togetherWith
+                            (slideOutHorizontally(tween(280)) { -it / 5 * dir } + fadeOut(tween(160))) using
+                            SizeTransform(clip = false) { _, _ -> snap() }
                     },
                     label = "onboardingStep",
                 ) { current ->

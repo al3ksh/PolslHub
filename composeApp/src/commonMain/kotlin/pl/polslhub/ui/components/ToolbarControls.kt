@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -217,7 +218,7 @@ fun PlanSwitcherPill(
             imageVector = Icons.Outlined.ExpandMore,
             contentDescription = "Zmień plan",
             tint = colors.textSecondary,
-            modifier = Modifier.size(17.dp).rotate(chevron),
+            modifier = Modifier.size(17.dp).graphicsLayer { rotationZ = chevron },
         )
     }
 }
