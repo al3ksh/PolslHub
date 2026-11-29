@@ -109,6 +109,7 @@ fun main(args: Array<String>) = application {
         platformBridge.dispose()
         exitApplication()
     }
+    platformBridge.onExitRequested = quitApp
 
     val openMainWindow: () -> Unit = {
         windowVisible = true

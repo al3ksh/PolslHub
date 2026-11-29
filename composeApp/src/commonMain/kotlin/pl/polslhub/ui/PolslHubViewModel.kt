@@ -1,5 +1,8 @@
 package pl.polslhub.ui
 
+import pl.polslhub.config.AppBuildConfig
+import pl.polslhub.update.UpdateController
+import pl.polslhub.update.UpdateUiState
 import pl.polslhub.platform.NotificationPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -228,6 +231,9 @@ data class PolslHubUiState(
 
     // First-run setup ("strefa setupu")
     val showOnboarding: Boolean = false,
+
+    // In-app updater (GitHub Releases)
+    val update: UpdateUiState = UpdateUiState(currentVersion = AppBuildConfig.VERSION),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -263,12 +269,32 @@ class PolslHubViewModel(
     private var previewJob: Job? = null
     private var onboardingDecided = false
 
+    private val updateController = UpdateController(
+        scope = scope,
+        httpClient = container.httpClient,
+        installer = container.updateInstaller,
+        settings = container.updateSettings,
+        currentVersion = AppBuildConfig.VERSION,
+        openUrl = { container.platformBridge.openBrowser(it) },
+        clockMillis = clockMillis,
+        onMessage = { text, isError -> showBanner(text, isError) },
+    )
+
     init {
         observeDatabaseState()
         refreshAuthMetadata()
         observeDesktopInAppNotifications()
         observeNotificationHistory()
+        scope.launch { updateController.state.collect { u -> _uiState.update { it.copy(update = u) } } }
     }
+
+    fun autoCheckForUpdates() = updateController.autoCheck()
+    fun checkForUpdatesNow() = updateController.checkNow()
+    fun setAutoCheckUpdates(enabled: Boolean) = updateController.setAutoCheckEnabled(enabled)
+    fun dismissUpdateBanner() = updateController.dismissBanner()
+    fun skipUpdateVersion() = updateController.skipVersion()
+    fun showUpdateDetails(show: Boolean) = updateController.showDetails(show)
+    fun startUpdate() = updateController.update()
 
     private fun observeNotificationHistory() {
         scope.launch {

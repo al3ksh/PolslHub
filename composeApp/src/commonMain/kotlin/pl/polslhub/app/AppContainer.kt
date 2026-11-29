@@ -34,6 +34,8 @@ import pl.polslhub.platform.SecretStore
 import pl.polslhub.platform.SyncTrigger
 import pl.polslhub.platform.createPolslHttpClient
 import pl.polslhub.ui.PolslHubViewModel
+import pl.polslhub.update.UpdateInstaller
+import pl.polslhub.update.UpdateSettingsStore
 import pl.polslhub.usos.UsosApiClient
 import pl.polslhub.usos.UsosGradesSyncResult
 import pl.polslhub.usos.UsosOAuthClient
@@ -554,6 +556,19 @@ class AppContainer(
                     prefs.isQuietAt(hour)
                 }
             scheduler.replaceLessonReminders(reminders)
+        }
+    }
+
+    /** Platform self-updater, when the bridge provides one (null in tests / unsupported platforms). */
+    val updateInstaller: UpdateInstaller? get() = platformBridge as? UpdateInstaller
+
+    val updateSettings: UpdateSettingsStore = object : UpdateSettingsStore {
+        override fun get(key: String): String? = runCatching {
+            database.settingQueries.selectSetting(key).executeAsOneOrNull()
+        }.getOrNull()
+
+        override fun put(key: String, value: String) {
+            runCatching { database.settingQueries.upsertSetting(key, value) }
         }
     }
 

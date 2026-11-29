@@ -39,7 +39,17 @@ class DesktopPlatformBridge :
     FileSaver,
     NotificationBridge,
     InAppNotificationSource,
-    LessonReminderScheduler {
+    LessonReminderScheduler,
+    pl.polslhub.update.UpdateInstaller {
+
+    /** Set by Main.kt: gracefully quits the app after the OS installer has been launched. */
+    @Volatile
+    var onExitRequested: (() -> Unit)? = null
+
+    private val updateInstaller = DesktopUpdateInstaller { onExitRequested?.invoke() }
+    override val installExtension: String? get() = updateInstaller.installExtension
+    override fun createSink(fileName: String) = updateInstaller.createSink(fileName)
+    override fun install(path: String) = updateInstaller.install(path)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var periodicSyncJob: Job? = null

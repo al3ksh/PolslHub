@@ -177,7 +177,7 @@ internal fun NotificationSettingsContent(
 }
 
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     title: String,
     subtitle: String,
     icon: ImageVector,
