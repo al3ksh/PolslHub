@@ -2,4 +2,6 @@
 <resources>
     <!-- Only the first frame before the theme is applied. Must stay semi-transparent for the launcher blur. -->
     <color name="widget_glass_tint">#8C040507</color>
+    <!-- Widget picker sample only. -->
+    <color name="widget_preview_accent">#FF1FA463</color>
 </resources>

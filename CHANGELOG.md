@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1 — 2026-11-29
+
+- **Widget na Samsungu:** w wyborze widgetów jest teraz podgląd (przykładowe zajęcia) zamiast „Nie można dodać widgetu”, a widget da się powiększać w pionie i w poziomie (launcher Samsunga bez jawnego maksymalnego rozmiaru blokował powiększanie).
+
 ## 1.3.0 — 2026-11-29
 
 - **Widget – ustawienia:** przytrzymaj widget → ołówek/„Ustawienia”: tło włącz/wyłącz, przezroczystość (4 stopnie, ostatni = pełne tło), kolory (jak w aplikacji / jak w telefonie / jasny / ciemny), plan (aktywny albo konkretny), nagłówek włącz/wyłącz. Podgląd na żywo z rozmytą tapetą, w prawdziwym rozmiarze widgetu.

@@ -20,4 +20,8 @@
     <string name="wcfg_colors_light">Jasny</string>
     <string name="wcfg_colors_dark">Ciemny</string>
     <string name="wcfg_plan_active">Aktywny plan</string>
+    <string name="widget_preview_course_1">Algorytmy i Struktury Danych</string>
+    <string name="widget_preview_course_2">Bazy Danych</string>
+    <string name="widget_preview_now">Teraz</string>
+    <string name="widget_preview_today">Dziś</string>
 </resources>
