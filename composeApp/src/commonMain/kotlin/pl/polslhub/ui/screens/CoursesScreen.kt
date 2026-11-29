@@ -255,14 +255,6 @@ private fun CoursesListView(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "courses_deadlines_switch") {
-                CoursesDeadlinesSwitch(
-                    showDeadlines = false,
-                    onSelect = { toDeadlines -> if (toDeadlines) onOpenDeadlines() },
-                    isWide = isWide,
-                )
-            }
-
             item {
                 GlassHeader(
                     eyebrow = "MOODLE",
@@ -283,6 +275,14 @@ private fun CoursesListView(
                         )
                     }
                 }
+            }
+
+            item(key = "courses_deadlines_switch") {
+                CoursesDeadlinesSwitch(
+                    showDeadlines = false,
+                    onSelect = { toDeadlines -> if (toDeadlines) onOpenDeadlines() },
+                    isWide = isWide,
+                )
             }
 
             if (state.moodleInstances.isEmpty()) {
@@ -354,8 +354,8 @@ private fun CoursesListView(
 }
 
 /**
- * Segmented "Kursy | Terminy" switch shown at the top of both screens. On phone it sits in the same
- * band as the floating top-right buttons, so it leaves [LocalCompactTopEndReserve] free at the end.
+ * Segmented "Kursy | Terminy" tab row shown right below the header of both screens, styled like the
+ * Grades tab row (same [SegmentedPillBar], compact on phone).
  */
 @Composable
 fun CoursesDeadlinesSwitch(
@@ -364,12 +364,7 @@ fun CoursesDeadlinesSwitch(
     isWide: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(end = if (isWide) 0.dp else LocalCompactTopEndReserve.current),
-        horizontalArrangement = Arrangement.Start,
-    ) {
+    Row(modifier = modifier.fillMaxWidth()) {
         SegmentedPillBar(
             options = listOf(false to "Kursy", true to "Terminy"),
             selected = showDeadlines,

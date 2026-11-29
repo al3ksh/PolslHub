@@ -481,7 +481,7 @@ fun App(
                         onCheckLecturerPlan = viewModel::openLecturerPlanLookup,
                         onCheckRoomPlan = viewModel::openRoomPlanLookup,
                         onGoToCourses = if (state.moodleCourses.isNotEmpty()) {
-                            { viewModel.selectDestination(AppDestination.COURSES) }
+                            viewModel::openCoursesForInspectedLesson
                         } else {
                             null
                         },
@@ -677,10 +677,7 @@ private fun ScreenContent(
                     onSavePreview = viewModel::savePreviewedPlan,
                     onClosePreview = viewModel::closePlanPreview,
                     onOpenCourses = if (state.moodleCourses.isNotEmpty()) {
-                        {
-                            viewModel.inspectLesson(null)
-                            viewModel.selectDestination(AppDestination.COURSES)
-                        }
+                        viewModel::openCoursesForInspectedLesson
                     } else {
                         null
                     },

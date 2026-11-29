@@ -158,14 +158,14 @@ fun LessonDetailDialog(
         title = lesson.courseName,
         subtitle = dateLabel,
         footer = if (onGoToCourses != null) {
-            {
+            { closeThen ->
                 GlassActionButton(
                     text = "Otwórz kursy Moodle",
                     icon = Icons.Outlined.School,
                     onClick = {
                         focusManager.clearFocus(force = true)
-                        onDismiss()
-                        onGoToCourses()
+                        // Slide the sheet out, then switch destination + course in one state update.
+                        closeThen(onGoToCourses)
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -318,7 +318,7 @@ private fun LessonSheetDialog(
     onDismiss: () -> Unit,
     title: String,
     subtitle: String?,
-    footer: (@Composable ColumnScope.() -> Unit)?,
+    footer: (@Composable ColumnScope.(closeThen: (() -> Unit) -> Unit) -> Unit)?,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalPolslColors.current
@@ -333,14 +333,15 @@ private fun LessonSheetDialog(
         animate(0f, 1f, animationSpec = tween(260, easing = FastOutSlowInEasing)) { v, _ -> shown = v }
     }
 
-    fun close() {
+    // [then] replaces onDismiss once the slide-out finishes (it must clear the sheet state itself).
+    fun close(then: (() -> Unit)? = null) {
         if (closing) return
         closing = true
         focusManager.clearFocus(force = true)
         scope.launch {
             val target = if (sheetHeightPx > 0f) sheetHeightPx else 2000f
             animate(dragPx, target, animationSpec = tween(220, easing = FastOutLinearInEasing)) { v, _ -> dragPx = v }
-            onDismiss()
+            if (then != null) then() else onDismiss()
         }
     }
 
@@ -542,7 +543,7 @@ private fun LessonSheetDialog(
                                 top = 14.dp,
                                 bottom = if (isSheet) sheetBottomPad else 14.dp,
                             ),
-                        content = footer,
+                        content = { footer { then -> close(then) } },
                     )
                 } else if (isSheet) {
                     Spacer(modifier = Modifier.height(sheetBottomPad))
@@ -1486,7 +1487,7 @@ fun AboutAppDialog(
     GlassDialog(
         onDismissRequest = onDismiss,
         title = "O aplikacji PolslHub",
-        subtitle = "Wersja 0.1.0 · Prywatny asystent USOS i Moodle",
+        subtitle = "Wersja 1.0.0 · Prywatny asystent USOS i Moodle",
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

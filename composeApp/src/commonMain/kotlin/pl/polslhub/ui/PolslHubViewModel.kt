@@ -1483,7 +1483,48 @@ class PolslHubViewModel(
 
         val key = courseKey(course.instanceId, course.courseId)
         _uiState.update { it.copy(selectedCourseKey = key) }
+        startCourseObserver(course)
+    }
 
+    /**
+     * "Otwórz kursy Moodle" from the lesson sheet: closes the sheet, switches to COURSES and preselects
+     * the matching course in ONE state update, so the destination crossfade lands directly on the course
+     * detail (one match), on the list filtered to the matches (several), or on the plain list (none).
+     */
+    fun openCoursesForInspectedLesson() {
+        val snapshot = _uiState.value
+        val name = snapshot.inspectedLesson?.courseName?.trim()?.lowercase().orEmpty()
+        val matches = if (name.isEmpty()) {
+            emptyList()
+        } else {
+            snapshot.moodleCourses.filter {
+                it.fullName.lowercase().contains(name) || it.shortName.lowercase().contains(name)
+            }
+        }
+        val single = matches.singleOrNull()
+        courseObserverJob?.cancel()
+        val key = single?.let { courseKey(it.instanceId, it.courseId) }
+        val cached = single?.let { container.moodleRepository.getCourseModules(it.instanceId, it.courseId) }
+        _uiState.update { current ->
+            current.copy(
+                inspectedLesson = null,
+                currentDestination = AppDestination.COURSES,
+                previousDestination = AppDestination.COURSES,
+                previousBeforeNotes = AppDestination.COURSES,
+                selectedCourseKey = key,
+                courseSearchQuery = if (matches.size > 1) snapshot.inspectedLesson?.courseName?.trim().orEmpty() else "",
+                modulesByCourseKey = if (key != null && !cached.isNullOrEmpty()) {
+                    current.modulesByCourseKey + (key to cached)
+                } else {
+                    current.modulesByCourseKey
+                },
+            )
+        }
+        if (single != null) startCourseObserver(single)
+    }
+
+    private fun startCourseObserver(course: MoodleCourse) {
+        val key = courseKey(course.instanceId, course.courseId)
         courseObserverJob = scope.launch {
             container.moodleRepository.observeCourseModules(course.instanceId, course.courseId)
                 .collectLatest { modules ->

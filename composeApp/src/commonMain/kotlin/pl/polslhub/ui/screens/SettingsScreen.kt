@@ -718,7 +718,7 @@ fun SettingsScreen(
                     HairlineDivider(startIndent = 52.dp)
                     FlatSettingsRow(
                         title = "O aplikacji PolslHub",
-                        subtitle = "v0.1.0 · Dane wyłącznie lokalnie",
+                        subtitle = "v1.0.0 · Dane wyłącznie lokalnie",
                         leadingIcon = Icons.Outlined.Info,
                         onClick = { showAboutDialog = true },
                         trailing = {

@@ -1,6 +1,9 @@
 package pl.polslhub.ui.screens
 
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.animateColorAsState
@@ -115,9 +118,23 @@ fun OnboardingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(presetBackgroundColor(state.themePreset).copy(alpha = 0.78f))
-            // Swallow clicks so nothing underneath reacts.
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent().changes.forEach { it.consume() } } } },
+            // Fully opaque base so the screen underneath never shows through.
+            .background(presetBackgroundColor(state.themePreset))
+            .background(
+                Brush.verticalGradient(
+                    listOf(colors.accent.copy(alpha = 0.10f), Color.Transparent),
+                    endY = 900f,
+                ),
+            )
+            // Swallow pointer events nothing below should react to. Runs in the Final pass and only
+            // consumes events children left unconsumed, so scrolling/clicks inside keep working.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Final).changes.forEach { if (!it.isConsumed) it.consume() }
+                    }
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         val body: @Composable () -> Unit = {
@@ -170,7 +187,7 @@ fun OnboardingScreen(
                     label = "onboardingStep",
                 ) { current ->
                     Column(
-                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         when (current) {
@@ -194,17 +211,28 @@ fun OnboardingScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (stepIndex > 0) {
-                        GlassActionButton(
-                            text = "Wstecz",
-                            icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                            onClick = { goTo(stepIndex - 1) },
+                        Icon(
+                            Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = "Wstecz",
+                            tint = colors.textPrimary,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(colors.glassSubtleTint)
+                                .clickable { goTo(stepIndex - 1) }
+                                .padding(11.dp),
                         )
                     }
                     Spacer(modifier = Modifier.weight(1f))
                     if (!isLast && step != OnboardingStep.WELCOME) {
-                        GlassActionButton(
+                        Text(
                             text = "Pomiń krok",
-                            onClick = { goTo(stepIndex + 1) },
+                            style = MaterialTheme.typography.labelLarge.copy(color = colors.textSecondary),
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { goTo(stepIndex + 1) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                         )
                     }
                     GlassActionButton(
@@ -224,8 +252,7 @@ fun OnboardingScreen(
         if (isWide) {
             GlassCard(
                 modifier = Modifier
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(24.dp)
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
@@ -239,8 +266,7 @@ fun OnboardingScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(horizontal = 18.dp, vertical = 14.dp),
             ) { body() }
         }

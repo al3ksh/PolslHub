@@ -97,17 +97,9 @@ fun DeadlinesScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "courses_deadlines_switch") {
-            CoursesDeadlinesSwitch(
-                showDeadlines = true,
-                onSelect = { toDeadlines -> if (toDeadlines != true) onOpenCourses() },
-                isWide = isWide,
-            )
-        }
-
         item {
             GlassHeader(
-                eyebrow = "MOODLE · ZADANIA",
+                eyebrow = "MOODLE",
                 title = "Terminy",
                 subtitle = if (state.moodleInstances.isEmpty()) {
                     "Brak połączonych wydziałów"
@@ -125,6 +117,14 @@ fun DeadlinesScreen(
                     )
                 }
             }
+        }
+
+        item(key = "courses_deadlines_switch") {
+            CoursesDeadlinesSwitch(
+                showDeadlines = true,
+                onSelect = { toDeadlines -> if (toDeadlines != true) onOpenCourses() },
+                isWide = isWide,
+            )
         }
 
         if (state.moodleInstances.isEmpty()) {
