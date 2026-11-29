@@ -1,5 +1,6 @@
 package pl.polslhub.ui.screens
 
+import pl.polslhub.config.AppBuildConfig
 import pl.polslhub.platform.PlatformInfo
 import pl.polslhub.platform.NotificationPreferences
 import androidx.compose.foundation.background
@@ -85,6 +86,9 @@ fun SettingsScreen(
     isWide: Boolean,
     contentBottomPadding: PaddingValues,
     onBack: (() -> Unit)? = null,
+    onCheckUpdates: () -> Unit = {},
+    onShowUpdateDetails: () -> Unit = {},
+    onSetAutoCheckUpdates: (Boolean) -> Unit = {},
     onStartUsosLogin: () -> Unit,
     onLogoutUsos: () -> Unit,
     onSaveConsumerKeys: (String, String) -> Unit,
@@ -715,10 +719,19 @@ fun SettingsScreen(
                             )
                         },
                     )
+                    if (state.update.supported) {
+                        HairlineDivider(startIndent = 52.dp)
+                        UpdateSettingsRows(
+                            update = state.update,
+                            onCheck = onCheckUpdates,
+                            onShowDetails = onShowUpdateDetails,
+                            onAutoCheckChange = onSetAutoCheckUpdates,
+                        )
+                    }
                     HairlineDivider(startIndent = 52.dp)
                     FlatSettingsRow(
                         title = "O aplikacji PolslHub",
-                        subtitle = "v1.0.0 · Dane wyłącznie lokalnie",
+                        subtitle = "v${AppBuildConfig.VERSION} · Dane wyłącznie lokalnie",
                         leadingIcon = Icons.Outlined.Info,
                         onClick = { showAboutDialog = true },
                         trailing = {

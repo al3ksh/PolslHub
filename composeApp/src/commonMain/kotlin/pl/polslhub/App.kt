@@ -84,6 +84,8 @@ import pl.polslhub.ui.PolslHubViewModel
 import pl.polslhub.ui.ScheduleViewMode
 import pl.polslhub.ui.UiBannerMessage
 import pl.polslhub.ui.components.CommandPaletteDialog
+import pl.polslhub.ui.components.UpdateBanner
+import pl.polslhub.ui.components.UpdateDetailsDialog
 import pl.polslhub.ui.components.PdfViewerDialog
 import pl.polslhub.ui.components.PullToRefreshWrapper
 import pl.polslhub.ui.components.AddPlanDialog
@@ -461,6 +463,32 @@ fun App(
                 }
             }
 
+            // In-app updater: banner below the status banner + release notes dialog.
+            LaunchedEffect(Unit) { viewModel.autoCheckForUpdates() }
+            AnimatedVisibility(
+                visible = state.update.showBanner && state.banner == null,
+                enter = fadeIn(tween(220)) + slideInVertically(tween(280)) { -it },
+                exit = fadeOut(tween(220)) + slideOutVertically(tween(260)) { -it },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                UpdateBanner(
+                    state = state.update,
+                    hazeState = if (!isWide) chromeHazeState else null,
+                    onDetails = { viewModel.showUpdateDetails(true) },
+                    onUpdate = viewModel::startUpdate,
+                    onDismiss = viewModel::dismissUpdateBanner,
+                )
+            }
+            UpdateDetailsDialog(
+                state = state.update,
+                onDismiss = { viewModel.showUpdateDetails(false) },
+                onUpdate = viewModel::startUpdate,
+                onSkip = viewModel::skipUpdateVersion,
+            )
+
             // Double-back-to-exit hint, floating just above the bottom navbar (phone only).
             AnimatedVisibility(
                 visible = exitArmed && !isWide,
@@ -768,6 +796,9 @@ private fun ScreenContent(
                     isWide = isWide,
                     contentBottomPadding = contentBottomPadding,
                     onBack = if (!isWide) onSettingsBack else null,
+                    onCheckUpdates = viewModel::checkForUpdatesNow,
+                    onShowUpdateDetails = { viewModel.showUpdateDetails(true) },
+                    onSetAutoCheckUpdates = viewModel::setAutoCheckUpdates,
                     onStartUsosLogin = { viewModel.startUsosLogin() },
                     onLogoutUsos = viewModel::logoutUsos,
                     onSaveConsumerKeys = viewModel::saveConsumerCredentials,

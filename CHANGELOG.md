@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Wydania budowane automatycznie przez GitHub Actions (MSI, DEB, tar.gz, podpisany APK, `SHA256SUMS.txt`).
+- Aktualizacje w aplikacji: baner "Dostępna wersja", szczegóły wydania, weryfikacja SHA-256, automatyczne sprawdzanie raz na dobę.
+
 ## 1.0.0 — 2026-11-29
 
 Pierwsze wydanie z historią w repozytorium.

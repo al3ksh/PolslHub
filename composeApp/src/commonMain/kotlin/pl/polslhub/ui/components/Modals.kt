@@ -1487,7 +1487,7 @@ fun AboutAppDialog(
     GlassDialog(
         onDismissRequest = onDismiss,
         title = "O aplikacji PolslHub",
-        subtitle = "Wersja 1.0.0 · Prywatny asystent USOS i Moodle",
+        subtitle = "Wersja ${pl.polslhub.config.AppBuildConfig.VERSION} · Prywatny asystent USOS i Moodle",
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
