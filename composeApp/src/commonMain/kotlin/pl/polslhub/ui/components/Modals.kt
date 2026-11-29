@@ -1,6 +1,31 @@
 package pl.polslhub.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -280,6 +305,16 @@ private fun PlanChip(
  * Height-bounded dialog: fixed header, scrollable body, pinned footer.
  * On narrow screens it is a bottom sheet; on wide ones a centered card.
  */
+/** Dialog window properties for the sheet (Android: edge-to-edge window so insets are real). */
+internal expect fun sheetDialogProperties(): DialogProperties
+
+/** Android: removes the system dim so the sheet can fade its own scrim. No-op on desktop. */
+@Composable
+internal expect fun SheetWindowSetup()
+
+/** True when the platform dialog window has no scrim of its own and we draw it. */
+internal expect val sheetDrawsOwnScrim: Boolean
+
 @Composable
 private fun LessonSheetDialog(
     onDismiss: () -> Unit,
@@ -290,18 +325,80 @@ private fun LessonSheetDialog(
 ) {
     val colors = LocalPolslColors.current
     val focusManager = LocalFocusManager.current
-    val dismissSafely = {
-        focusManager.clearFocus(force = true)
-        onDismiss()
+    val scope = rememberCoroutineScope()
+    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+    var dragPx by remember { mutableFloatStateOf(0f) }
+    var shown by remember { mutableFloatStateOf(0f) }
+    var closing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        animate(0f, 1f, animationSpec = tween(260, easing = FastOutSlowInEasing)) { v, _ -> shown = v }
     }
+
+    fun close() {
+        if (closing) return
+        closing = true
+        focusManager.clearFocus(force = true)
+        scope.launch {
+            val target = if (sheetHeightPx > 0f) sheetHeightPx else 2000f
+            animate(dragPx, target, animationSpec = tween(220, easing = FastOutLinearInEasing)) { v, _ -> dragPx = v }
+            onDismiss()
+        }
+    }
+
+    fun settle(velocityY: Float) {
+        if (closing) return
+        if (dragPx > sheetHeightPx * 0.25f || velocityY > 1500f) {
+            close()
+        } else {
+            scope.launch {
+                animate(dragPx, 0f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ -> dragPx = v }
+            }
+        }
+    }
+
+    val nestedConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < 0f && dragPx > 0f && !closing) {
+                    val new = (dragPx + available.y).coerceAtLeast(0f)
+                    val consumed = new - dragPx
+                    dragPx = new
+                    return Offset(0f, consumed)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0f && source == NestedScrollSource.UserInput && !closing) {
+                    dragPx += available.y
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (dragPx > 0f && !closing) {
+                    settle(available.y)
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+    val headerDragState = rememberDraggableState { delta ->
+        if (!closing) dragPx = (dragPx + delta).coerceAtLeast(0f)
+    }
+
     Dialog(
-        onDismissRequest = dismissSafely,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissRequest = { close() },
+        properties = sheetDialogProperties(),
     ) {
+        SheetWindowSetup()
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { dismissSafely() },
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
             contentAlignment = Alignment.BottomCenter,
         ) {
             val isSheet = maxWidth < 600.dp
@@ -310,29 +407,62 @@ private fun LessonSheetDialog(
             } else {
                 RoundedCornerShape(28.dp)
             }
+            val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val sheetBottomPad = maxOf(navBottom + 6.dp, 24.dp)
+            val maxSheetHeight = minOf(maxHeight * 0.92f, maxHeight - statusTop - 8.dp)
             val scrollState = rememberScrollState()
+
+            if (sheetDrawsOwnScrim) {
+                val frac = if (sheetHeightPx > 0f) (dragPx / sheetHeightPx).coerceIn(0f, 1f) else 0f
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.5f * shown * (1f - frac))),
+                )
+            }
             Column(
                 modifier = Modifier
                     .then(if (isSheet) Modifier else Modifier.padding(horizontal = 20.dp, vertical = 24.dp))
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
-                    .heightIn(max = maxHeight * 0.92f)
+                    .heightIn(max = maxSheetHeight)
                     .align(if (isSheet) Alignment.BottomCenter else Alignment.Center)
+                    .onSizeChanged { sheetHeightPx = it.height.toFloat() }
+                    .graphicsLayer {
+                        val h = if (sheetHeightPx > 0f) sheetHeightPx else size.height
+                        translationY = dragPx + (1f - shown) * (if (isSheet) h else h * 0.15f)
+                        alpha = if (isSheet) 1f else shown
+                    }
                     .clip(shape)
                     .background(colors.dialogSurface, shape)
                     .border(1.dp, colors.strongBevelBrush, shape)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                     .imePadding(),
             ) {
+                Column(
+                    modifier = if (isSheet) {
+                        Modifier.draggable(
+                            state = headerDragState,
+                            orientation = Orientation.Vertical,
+                            onDragStopped = { v -> settle(v) },
+                        )
+                    } else Modifier,
+                ) {
                 if (isSheet) {
                     Box(
                         modifier = Modifier
-                            .padding(top = 10.dp, bottom = 2.dp)
-                            .align(Alignment.CenterHorizontally)
-                            .size(width = 40.dp, height = 4.dp)
-                            .clip(CircleShape)
-                            .background(colors.textTertiary.copy(alpha = 0.45f)),
-                    )
+                            .fillMaxWidth()
+                            .padding(top = 10.dp, bottom = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 40.dp, height = 4.dp)
+                                .clip(CircleShape)
+                                .background(colors.textTertiary.copy(alpha = 0.45f)),
+                        )
+                    }
                 }
                 Row(
                     modifier = Modifier
@@ -364,7 +494,7 @@ private fun LessonSheetDialog(
                             .background(colors.glassSubtleTint)
                             .border(0.75.dp, colors.borderTop, CircleShape)
                             .focusProperties { canFocus = false }
-                            .interactiveClick(onClick = dismissSafely),
+                            .interactiveClick(onClick = { close() }),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -374,6 +504,7 @@ private fun LessonSheetDialog(
                             modifier = Modifier.size(17.dp),
                         )
                     }
+                }
                 }
                 Box(
                     modifier = Modifier
@@ -385,6 +516,7 @@ private fun LessonSheetDialog(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .fillMaxWidth()
+                        .nestedScroll(nestedConnection)
                         .verticalScroll(scrollState)
                         .padding(horizontal = 22.dp, vertical = 12.dp),
                     content = body,
@@ -399,12 +531,16 @@ private fun LessonSheetDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(if (isSheet) Modifier.navigationBarsPadding() else Modifier)
-                            .padding(horizontal = 22.dp, vertical = 14.dp),
+                            .padding(
+                                start = 22.dp,
+                                end = 22.dp,
+                                top = 14.dp,
+                                bottom = if (isSheet) sheetBottomPad else 14.dp,
+                            ),
                         content = footer,
                     )
                 } else if (isSheet) {
-                    Spacer(modifier = Modifier.navigationBarsPadding().height(10.dp))
+                    Spacer(modifier = Modifier.height(sheetBottomPad))
                 } else {
                     Spacer(modifier = Modifier.height(10.dp))
                 }

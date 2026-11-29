@@ -2,7 +2,19 @@ package pl.polslhub.ui.screens
 
 import pl.polslhub.platform.PlatformBackHandler
 import pl.polslhub.ui.components.SkeletonCardList
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
+import pl.polslhub.model.MoodleInstance
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -143,28 +155,85 @@ fun CoursesScreen(
 
     PlatformBackHandler(enabled = !isWide && selectedCourse != null) { onSelectCourse(null) }
 
-    if (selectedCourse != null) {
-        val inst = instanceById[selectedCourse.instanceId]
-        val key = PolslHubViewModel.courseKey(selectedCourse.instanceId, selectedCourse.courseId)
-        CourseDetailView(
-            course = selectedCourse,
-            allCourses = state.moodleCourses,
-            instanceDisplayName = inst?.displayName ?: selectedCourse.instanceId.uppercase(),
-            instanceBaseUrl = inst?.baseUrl,
-            modules = state.modulesByCourseKey[key].orEmpty(),
-            isLoading = key in state.loadingCourseKeys,
-            downloadingIds = state.downloadingModuleIds,
-            isWide = isWide,
-            contentBottomPadding = contentBottomPadding,
-            onBack = { onSelectCourse(null) },
-            onSelectCourse = onSelectCourse,
-            onRefresh = { onRefreshCourse(selectedCourse.instanceId, selectedCourse.courseId) },
-            onDownloadFile = onDownloadFile,
-            onOpenUrl = onOpenUrl,
-        )
-        return
-    }
+    // Keyed by course key only: module/loading updates never retrigger the transition.
+    val selectedKey = selectedCourse?.let { PolslHubViewModel.courseKey(it.instanceId, it.courseId) }
+    val listState = rememberLazyListState()
 
+    AnimatedContent(
+        targetState = selectedKey,
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = {
+            val forward = targetState != null && initialState == null
+            val back = targetState == null && initialState != null
+            when {
+                isWide || (!forward && !back) ->
+                    fadeIn(tween(200)) togetherWith fadeOut(tween(140))
+                forward ->
+                    (slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 3 } + fadeIn(tween(240))) togetherWith
+                        (slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { -it / 8 } + fadeOut(tween(160)))
+                else ->
+                    (slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { -it / 8 } + fadeIn(tween(240))) togetherWith
+                        (slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) { it / 3 } + fadeOut(tween(180)))
+            }.using(SizeTransform(clip = false))
+        },
+        label = "courses_list_detail",
+    ) { key ->
+        val course = key?.let { k ->
+            state.moodleCourses.firstOrNull {
+                PolslHubViewModel.courseKey(it.instanceId, it.courseId) == k
+            }
+        }
+        if (course != null && key != null) {
+            val inst = instanceById[course.instanceId]
+            CourseDetailView(
+                course = course,
+                allCourses = state.moodleCourses,
+                instanceDisplayName = inst?.displayName ?: course.instanceId.uppercase(),
+                instanceBaseUrl = inst?.baseUrl,
+                modules = state.modulesByCourseKey[key].orEmpty(),
+                modulesObserved = key in state.modulesByCourseKey,
+                isLoading = key in state.loadingCourseKeys,
+                downloadingIds = state.downloadingModuleIds,
+                isWide = isWide,
+                contentBottomPadding = contentBottomPadding,
+                onBack = { onSelectCourse(null) },
+                onSelectCourse = onSelectCourse,
+                onRefresh = { onRefreshCourse(course.instanceId, course.courseId) },
+                onDownloadFile = onDownloadFile,
+                onOpenUrl = onOpenUrl,
+            )
+        } else {
+            CoursesListView(
+                state = state,
+                isWide = isWide,
+                contentBottomPadding = contentBottomPadding,
+                instanceById = instanceById,
+                filteredCourses = filteredCourses,
+                listState = listState,
+                onSearchQueryChange = onSearchQueryChange,
+                onSelectCourse = onSelectCourse,
+                onOpenMoodleLogin = onOpenMoodleLogin,
+                onRefreshAll = onRefreshAll,
+                onOpenDeadlines = onOpenDeadlines,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CoursesListView(
+    state: PolslHubUiState,
+    isWide: Boolean,
+    contentBottomPadding: PaddingValues,
+    instanceById: Map<String, MoodleInstance>,
+    filteredCourses: List<MoodleCourse>,
+    listState: LazyListState,
+    onSearchQueryChange: (String) -> Unit,
+    onSelectCourse: (MoodleCourse?) -> Unit,
+    onOpenMoodleLogin: () -> Unit,
+    onRefreshAll: () -> Unit,
+    onOpenDeadlines: () -> Unit,
+) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val columnCount = when {
             !isWide -> 1
@@ -176,6 +245,7 @@ fun CoursesScreen(
         }
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = if (isWide) 24.dp else 16.dp,
@@ -465,6 +535,7 @@ private fun CourseDetailView(
     instanceDisplayName: String,
     instanceBaseUrl: String?,
     modules: List<MoodleModule>,
+    modulesObserved: Boolean,
     isLoading: Boolean,
     downloadingIds: Set<String>,
     isWide: Boolean,
@@ -481,6 +552,31 @@ private fun CourseDetailView(
             .toList()
             .sortedBy { it.first.first }
     }
+
+    // The ViewModel publishes state in several steps (key -> empty modules -> loading flag -> modules).
+    // Treat "empty and not yet settled" as loading so the empty state never flashes before content.
+    var settledEmpty by remember(course.id) { mutableStateOf(false) }
+    LaunchedEffect(course.id, isLoading, modulesObserved, modules.isEmpty()) {
+        if (!isLoading && modulesObserved && modules.isEmpty()) {
+            delay(350)
+            settledEmpty = true
+        } else {
+            settledEmpty = false
+        }
+    }
+    val phase = when {
+        modules.isNotEmpty() -> 2
+        !settledEmpty -> 0
+        else -> 1
+    }
+    // Cached course (content present on first frame) appears instantly; otherwise fade in once.
+    val startedWithContent = remember(course.id) { modules.isNotEmpty() }
+    val fadeAlpha by animateFloatAsState(
+        targetValue = if (phase == 2) 1f else 0f,
+        animationSpec = tween(260),
+        label = "course_content_alpha",
+    )
+    val sectionAlpha = if (startedWithContent) 1f else fadeAlpha
 
     var collapsedSectionKeys by remember(course.id) { mutableStateOf(emptySet<String>()) }
     var switcherExpanded by remember(course.id) { mutableStateOf(false) }
@@ -629,25 +725,28 @@ private fun CourseDetailView(
             }
         }
 
-        if (isLoading && modules.isEmpty()) {
-            item {
-                SkeletonCardList(count = 4)
-            }
-        } else if (sections.isEmpty()) {
-            item {
-                GlassEmptyState(
-                    icon = Icons.Outlined.FolderOpen,
-                    title = "Brak zapisanych materiałów",
-                    message = "Kliknij przycisk poniżej, aby pobrać sekcje i pliki z platformy Moodle.",
-                    actionLabel = "Pobierz materiały",
-                    onAction = onRefresh,
-                )
+        if (phase != 2) {
+            item(key = "course_body_state") {
+                Crossfade(targetState = phase, animationSpec = tween(200), label = "course_body_phase") { p ->
+                    if (p == 0) {
+                        SkeletonCardList(count = 4)
+                    } else {
+                        GlassEmptyState(
+                            icon = Icons.Outlined.FolderOpen,
+                            title = "Brak zapisanych materiałów",
+                            message = "Kliknij przycisk poniżej, aby pobrać sekcje i pliki z platformy Moodle.",
+                            actionLabel = "Pobierz materiały",
+                            onAction = onRefresh,
+                        )
+                    }
+                }
             }
         } else {
             items(sections, key = { (sectionKey, _) -> "sec_${sectionKey.first}_${sectionKey.second}" }) { (sectionKey, sectionModules) ->
                 val secId = "${sectionKey.first}_${sectionKey.second}"
                 val isExpanded = secId !in collapsedSectionKeys
                 CourseSectionAccordionCard(
+                    modifier = Modifier.graphicsLayer { alpha = sectionAlpha },
                     sectionName = sectionKey.second,
                     modules = sectionModules,
                     isExpanded = isExpanded,
@@ -764,6 +863,7 @@ private fun CourseSectionAccordionCard(
     onToggle: () -> Unit,
     onDownloadFile: (MoodleModule) -> Unit,
     onOpenUrl: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = LocalPolslColors.current
     val activityCount = modules.count { it.modType != MoodleRepository.MOD_TYPE_SECTION_SUMMARY }
@@ -774,7 +874,7 @@ private fun CourseSectionAccordionCard(
     )
 
     GlassGroupCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         tint = colors.surfaceCard,
     ) {
         Row(

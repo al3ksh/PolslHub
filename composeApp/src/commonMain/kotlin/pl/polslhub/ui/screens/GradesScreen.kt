@@ -317,9 +317,12 @@ fun GradesScreen(
                     compact = false,
                 )
             } else {
-                Column(
+                // Phone refreshes via pull-to-refresh. Expand/collapse-all is an icon-only button
+                // at the end of the tab row so nothing wraps onto a second line.
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SegmentedPillBar(
                         options = GradesTab.entries.map { it to it.label },
@@ -327,19 +330,13 @@ fun GradesScreen(
                         onSelect = onSelectTab,
                         compact = true,
                     )
-                    // Phone refreshes via pull-to-refresh (no duplicate refresh pill).
                     if (showExpandAllToggle) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Start,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ExpandCollapseAllPill(
-                                allExpanded = activeAllExpanded,
-                                compact = true,
-                                onToggle = toggleExpandAll,
-                            )
-                        }
+                        GlassIconButton(
+                            icon = if (activeAllExpanded) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore,
+                            contentDescription = if (activeAllExpanded) "Zwiń wszystkie" else "Rozwiń wszystkie",
+                            onClick = toggleExpandAll,
+                            size = 34.dp,
+                        )
                     }
                 }
             }
@@ -521,6 +518,7 @@ private fun ExpandCollapseAllPill(
                 fontWeight = FontWeight.SemiBold,
             ),
             maxLines = 1,
+            softWrap = false,
         )
     }
 }
