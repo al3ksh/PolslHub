@@ -36,7 +36,7 @@ data class UpdateUiState(
     /** Linux & co: the update is installed manually from the release page. */
     val opensReleasePage: Boolean = false,
 ) {
-    val showBanner: Boolean get() = supported && available != null && !bannerDismissed
+    val showBanner: Boolean get() = supported && available != null && (!bannerDismissed || isBusy)
     val isBusy: Boolean get() = downloadProgress != null || isInstalling
 }
 
@@ -157,7 +157,7 @@ class UpdateController(
             openUrl(release.htmlUrl)
             return
         }
-        _state.update { it.copy(downloadProgress = 0f) }
+        _state.update { it.copy(downloadProgress = 0f, bannerDismissed = false) }
         val checksums = checker.fetchChecksums(release)
         val sink = withContext(Dispatchers.IO) { platform.createSink(asset.name) }
         var completed = false

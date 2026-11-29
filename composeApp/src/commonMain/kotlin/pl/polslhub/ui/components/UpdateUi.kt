@@ -158,22 +158,71 @@ fun UpdateDetailsDialog(
             )
         }
         Spacer(modifier = Modifier.size(14.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            GlassActionButton(text = "Pomiń tę wersję", compact = true, onClick = onSkip)
-            GlassActionButton(
-                text = if (state.opensReleasePage) "Pobierz" else "Aktualizuj",
-                compact = true,
-                accent = colors.accent,
-                enabled = !state.isBusy,
-                onClick = {
-                    onDismiss()
-                    onUpdate()
-                },
-            )
+        val progress = state.downloadProgress
+        when {
+            progress != null -> {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Pobieranie aktualizacji… ${(progress * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    )
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = colors.accent,
+                        trackColor = colors.glassSubtleTint,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        GlassActionButton(text = "Pobieraj w tle", compact = true, onClick = onDismiss)
+                    }
+                }
+            }
+            state.isInstalling -> {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Weryfikacja i uruchamianie instalatora…",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    )
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = colors.accent,
+                        trackColor = colors.glassSubtleTint,
+                    )
+                }
+            }
+            else -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GlassActionButton(text = "Pomiń tę wersję", compact = true, onClick = onSkip)
+                    GlassActionButton(
+                        text = if (state.opensReleasePage) "Pobierz" else "Aktualizuj",
+                        compact = true,
+                        accent = colors.accent,
+                        onClick = {
+                            if (state.opensReleasePage) onDismiss()
+                            onUpdate()
+                        },
+                    )
+                }
+            }
         }
     }
 }

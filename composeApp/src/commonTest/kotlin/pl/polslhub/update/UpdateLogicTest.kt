@@ -95,4 +95,18 @@ class UpdateLogicTest {
         assertNull(UpdateChecker.parseRelease(payload("nightly")))
         assertNull(UpdateChecker.parseRelease("not json"))
     }
+
+    @Test
+    fun showBannerStaysVisibleWhileDownloadingOrInstallingEvenAfterDismiss() {
+        val release = assertNotNull(UpdateChecker.parseRelease(payload("v1.1.1")))
+        val dismissedIdle = UpdateUiState(
+            supported = true,
+            currentVersion = "1.1.0",
+            available = release,
+            bannerDismissed = true,
+        )
+        assertFalse(dismissedIdle.showBanner)
+        assertTrue(dismissedIdle.copy(downloadProgress = 0.25f).showBanner)
+        assertTrue(dismissedIdle.copy(isInstalling = true).showBanner)
+    }
 }

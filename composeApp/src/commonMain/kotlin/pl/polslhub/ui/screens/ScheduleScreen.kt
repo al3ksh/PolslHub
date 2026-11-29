@@ -64,6 +64,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -75,6 +77,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -2911,6 +2914,13 @@ private fun LessonInspectorPanel(
     val dateLabel = DateTimeFormatters.formatFullDate(date)
     val timeLabel = "${DateTimeFormatters.formatTimeRange(lesson.startEpochMs, lesson.endEpochMs)} (${DateTimeFormatters.formatDuration(lesson.startEpochMs, lesson.endEpochMs)})"
     val panelShape = RoundedCornerShape(18.dp)
+    val lecturersText = lesson.lecturers?.takeIf { it.isNotBlank() }
+    val lecturerList = remember(lecturersText) {
+        lecturersText?.let { PolslHubViewModel.splitLecturers(it) }.orEmpty()
+    }
+    val roomNumber = lesson.room?.trim()?.takeIf { it.isNotEmpty() }
+    val showPlanSection = (lecturerList.isNotEmpty() && onCheckLecturerPlan != null) ||
+        (roomNumber != null && onCheckRoomPlan != null)
 
     Column(
         modifier = modifier
@@ -2918,142 +2928,189 @@ private fun LessonInspectorPanel(
             .clip(panelShape)
             .background(colors.dialogSurface, panelShape)
             .border(1.dp, colors.strongBevelBrush, panelShape)
-            .pointerInput(Unit) { detectTapGestures { } }
-            .verticalScroll(rememberScrollState())
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .pointerInput(Unit) { detectTapGestures { } },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                lesson.classType?.takeIf { it.isNotBlank() }?.let { type ->
-                    GlassBadge(
-                        text = type,
-                        backgroundColor = style.color.copy(alpha = if (colors.isLight) 0.14f else 0.28f),
-                        textColor = if (colors.isLight) style.color else colors.textPrimary,
-                    )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    lesson.classType?.takeIf { it.isNotBlank() }?.let { type ->
+                        GlassBadge(
+                            text = type,
+                            backgroundColor = style.color.copy(alpha = if (colors.isLight) 0.14f else 0.28f),
+                            textColor = if (colors.isLight) style.color else colors.textPrimary,
+                        )
+                    }
+                    lesson.groupNo?.let { grp ->
+                        GlassBadge(text = "Gr. $grp")
+                    }
                 }
-                lesson.groupNo?.let { grp ->
-                    GlassBadge(text = "Gr. $grp")
-                }
-            }
-            GlassIconButton(
-                icon = Icons.Outlined.Close,
-                contentDescription = "Zamknij panel",
-                onClick = {
-                    focusManager.clearFocus(force = true)
-                    onClose()
-                },
-                size = 30.dp,
-                tint = colors.glassSubtleTint,
-                hazeState = null,
-                modifier = Modifier.focusProperties { canFocus = false },
-            )
-        }
-
-        Column {
-            Text(
-                text = lesson.courseName,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    color = colors.textPrimary,
-                    fontWeight = FontWeight.Bold,
-                ),
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = dateLabel,
-                style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-            )
-        }
-
-        HairlineDivider()
-
-        InspectorRow(icon = Icons.Outlined.Schedule, label = "Czas", value = timeLabel)
-
-        val location = listOfNotNull(
-            lesson.room?.takeIf { it.isNotBlank() }?.let { "Sala $it" },
-            lesson.building?.takeIf { it.isNotBlank() },
-        ).joinToString(" · ")
-        if (location.isNotEmpty()) {
-            InspectorRow(icon = Icons.Outlined.MeetingRoom, label = "Miejsce", value = location)
-        }
-
-        val lecturersText = lesson.lecturers?.takeIf { it.isNotBlank() }
-        if (lecturersText != null) {
-            InspectorRow(icon = Icons.Outlined.Person, label = "Prowadzący", value = lecturersText)
-        }
-
-        lesson.courseId?.takeIf { it.isNotBlank() }?.let { cid ->
-            InspectorRow(icon = Icons.Outlined.School, label = "Kod przedmiotu", value = cid)
-        }
-
-        if (onSaveNote != null) {
-            InlineLessonNoteCard(
-                lesson = lesson,
-                linkedNote = linkedNote,
-                onSaveNote = onSaveNote,
-            )
-        }
-
-        if (lecturersText != null && onCheckLecturerPlan != null) {
-            Spacer(modifier = Modifier.height(2.dp))
-            val lecturers = remember(lecturersText) { PolslHubViewModel.splitLecturers(lecturersText) }
-            lecturers.forEach { lecturer ->
-                GlassActionButton(
-                    text = if (lecturers.size > 1) {
-                        "Plan: ${PolslHubViewModel.lecturerPlainName(lecturer)}"
-                    } else {
-                        "Sprawdź plan prowadzącego"
-                    },
-                    icon = Icons.Outlined.Person,
+                GlassIconButton(
+                    icon = Icons.Outlined.Close,
+                    contentDescription = "Zamknij panel",
                     onClick = {
                         focusManager.clearFocus(force = true)
-                        onCheckLecturerPlan(lecturer)
+                        onClose()
                     },
+                    size = 28.dp,
+                    tint = colors.glassSubtleTint,
+                    hazeState = null,
+                    modifier = Modifier.focusProperties { canFocus = false },
+                )
+            }
+
+            Column {
+                Text(
+                    text = lesson.courseName,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = dateLabel,
+                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+                )
+            }
+
+            HairlineDivider()
+
+            InspectorRow(icon = Icons.Outlined.Schedule, label = "Czas", value = timeLabel)
+
+            val location = listOfNotNull(
+                lesson.room?.takeIf { it.isNotBlank() }?.let { "Sala $it" },
+                lesson.building?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            if (location.isNotEmpty()) {
+                InspectorRow(icon = Icons.Outlined.MeetingRoom, label = "Miejsce", value = location)
+            }
+
+            if (lecturersText != null) {
+                InspectorRow(icon = Icons.Outlined.Person, label = "Prowadzący", value = lecturersText)
+            }
+
+            lesson.courseId?.takeIf { it.isNotBlank() }?.let { cid ->
+                InspectorRow(icon = Icons.Outlined.School, label = "Kod przedmiotu", value = cid)
+            }
+
+            if (onSaveNote != null) {
+                InlineLessonNoteCard(
+                    lesson = lesson,
+                    linkedNote = linkedNote,
+                    onSaveNote = onSaveNote,
+                )
+            }
+
+            if (showPlanSection) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Sprawdź plan",
+                        style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary),
+                    )
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (onCheckLecturerPlan != null) {
+                            lecturerList.forEach { lecturer ->
+                                val label = PolslHubViewModel.lecturerPlainName(lecturer).ifBlank { lecturer }
+                                GlassPill(
+                                    modifier = Modifier.focusProperties { canFocus = false },
+                                    onClick = {
+                                        focusManager.clearFocus(force = true)
+                                        onCheckLecturerPlan(lecturer)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Person,
+                                        contentDescription = null,
+                                        tint = colors.accent,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            color = colors.textPrimary,
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 200.dp),
+                                    )
+                                }
+                            }
+                        }
+                        if (roomNumber != null && onCheckRoomPlan != null) {
+                            GlassPill(
+                                modifier = Modifier.focusProperties { canFocus = false },
+                                onClick = {
+                                    focusManager.clearFocus(force = true)
+                                    onCheckRoomPlan(roomNumber, lesson.building)
+                                },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.MeetingRoom,
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Sala $roomNumber",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        color = colors.textPrimary,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 160.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (onOpenCourses != null) {
+            HairlineDivider()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                GlassActionButton(
+                    text = "Otwórz kursy Moodle",
+                    icon = Icons.Outlined.School,
+                    compact = true,
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        onOpenCourses()
+                    },
+                    accent = if (colors.isLight) colors.accentCoral else colors.accentCoral.copy(alpha = 0.42f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusProperties { canFocus = false },
                 )
             }
-        }
-
-        val roomNumber = lesson.room?.trim()?.takeIf { it.isNotEmpty() }
-        if (roomNumber != null && onCheckRoomPlan != null) {
-            GlassActionButton(
-                text = "Sprawdź plan sali",
-                icon = Icons.Outlined.MeetingRoom,
-                onClick = {
-                    focusManager.clearFocus(force = true)
-                    onCheckRoomPlan(roomNumber, lesson.building)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusProperties { canFocus = false },
-            )
-        }
-
-        if (onOpenCourses != null) {
-            if ((lecturersText == null || onCheckLecturerPlan == null) && (roomNumber == null || onCheckRoomPlan == null)) {
-                Spacer(modifier = Modifier.height(2.dp))
-            }
-            GlassActionButton(
-                text = "Otwórz kursy Moodle",
-                icon = Icons.Outlined.School,
-                onClick = {
-                    focusManager.clearFocus(force = true)
-                    onOpenCourses()
-                },
-                accent = if (colors.isLight) colors.accentCoral else colors.accentCoral.copy(alpha = 0.42f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusProperties { canFocus = false },
-            )
         }
     }
 }

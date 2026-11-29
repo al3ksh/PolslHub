@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.2 — 2026-11-29
+
+- **Auto-updater — widoczny postęp pobierania:** po kliknięciu „Aktualizuj” w oknie szczegółów (nawet po wcześniejszym zamknięciu banera) pasek postępu i status instalacji są teraz widoczne od razu w oknie szczegółów, w wierszu Ustawień oraz w górnym banerze (z opcją „Pobieraj w tle”).
+- **Desktop — kompaktowy panel szczegółów zajęć:** sekcja „Sprawdź plan” używa zwartych chipów w rzędzie (jak na telefonie), a przycisk „Otwórz kursy Moodle” jest przypięty na dole panelu — całość mieści się bez zbędnego przewijania.
+
 ## 1.1.1 — 2026-11-29
 
 - Paczki wydaniowe z GitHub Actions (Windows MSI, Linux DEB/tar.gz, Android APK) mają teraz wbudowane klucze aplikacji USOS API z sekretów CI — logowanie USOS działa od razu po instalacji bez ręcznego wpisywania kluczy.

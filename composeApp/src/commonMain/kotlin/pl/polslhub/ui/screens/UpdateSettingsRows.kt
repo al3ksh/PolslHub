@@ -24,21 +24,32 @@ fun UpdateSettingsRows(
     if (!update.supported) return
     val colors = LocalPolslColors.current
     val available = update.available
+    val progress = update.downloadProgress
+    val subtitleText = when {
+        progress != null -> "Pobieranie wersji ${available?.version.orEmpty()}… ${(progress * 100).toInt()}%"
+        update.isInstalling -> "Uruchamianie instalatora…"
+        available != null -> "Dostępna wersja ${available.version} (obecnie ${update.currentVersion})"
+        else -> "Wersja ${update.currentVersion}"
+    }
     FlatSettingsRow(
         title = "Sprawdź aktualizacje",
-        subtitle = if (available != null) {
-            "Dostępna wersja ${available.version} (obecnie ${update.currentVersion})"
-        } else {
-            "Wersja ${update.currentVersion}"
-        },
+        subtitle = subtitleText,
         leadingIcon = Icons.Filled.Refresh,
         onClick = if (available != null) onShowDetails else onCheck,
         enabled = !update.isChecking,
         trailing = {
-            if (update.isChecking) {
+            if (update.isChecking || update.isInstalling) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
                     color = colors.accent,
+                    strokeWidth = 2.dp,
+                )
+            } else if (progress != null) {
+                CircularProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.size(18.dp),
+                    color = colors.accent,
+                    trackColor = colors.glassSubtleTint,
                     strokeWidth = 2.dp,
                 )
             } else {
