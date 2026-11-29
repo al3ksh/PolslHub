@@ -213,10 +213,11 @@ fun GradesScreen(
         )
     }
 
+    // "Collapse" whenever anything is open: expanding groups below the fold looked like a no-op.
     val activeAllExpanded = when (state.gradesTab) {
-        GradesTab.USOS -> usosTermGroups.isNotEmpty() && expandedUsosTerms.size == usosTermGroups.size
-        GradesTab.TESTS -> testRootGroups.isNotEmpty() && expandedTestRoots.size == testRootGroups.size
-        GradesTab.MOODLE -> moodleCourseGroups.isNotEmpty() && expandedMoodleCourses.size == moodleCourseGroups.size
+        GradesTab.USOS -> usosTermGroups.any { it.key in expandedUsosTerms }
+        GradesTab.TESTS -> testRootGroups.any { it.rootId in expandedTestRoots }
+        GradesTab.MOODLE -> moodleCourseGroups.any { it.key in expandedMoodleCourses }
     }
     val showExpandAllToggle = when (state.gradesTab) {
         GradesTab.USOS -> usosTermGroups.size > 1

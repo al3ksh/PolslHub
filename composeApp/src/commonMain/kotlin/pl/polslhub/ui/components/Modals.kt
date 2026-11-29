@@ -39,8 +39,16 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import pl.polslhub.platform.PlatformBackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -305,16 +313,6 @@ private fun PlanChip(
  * Height-bounded dialog: fixed header, scrollable body, pinned footer.
  * On narrow screens it is a bottom sheet; on wide ones a centered card.
  */
-/** Dialog window properties for the sheet (Android: edge-to-edge window so insets are real). */
-internal expect fun sheetDialogProperties(): DialogProperties
-
-/** Android: removes the system dim so the sheet can fade its own scrim. No-op on desktop. */
-@Composable
-internal expect fun SheetWindowSetup()
-
-/** True when the platform dialog window has no scrim of its own and we draw it. */
-internal expect val sheetDrawsOwnScrim: Boolean
-
 @Composable
 private fun LessonSheetDialog(
     onDismiss: () -> Unit,
@@ -390,15 +388,20 @@ private fun LessonSheetDialog(
         if (!closing) dragPx = (dragPx + delta).coerceAtLeast(0f)
     }
 
-    Dialog(
-        onDismissRequest = { close() },
-        properties = sheetDialogProperties(),
-    ) {
-        SheetWindowSetup()
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    PlatformBackHandler(enabled = !closing) { close() }
+
+    // In-tree overlay (no platform Dialog window) so insets/edge-to-edge behave.
+    run {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
+                .focusRequester(focusRequester)
+                .onPreviewKeyEvent { e ->
+                    if (e.key == Key.Escape && e.type == KeyEventType.KeyDown) { close(); true } else false
+                }
+                .focusable(),
             contentAlignment = Alignment.BottomCenter,
         ) {
             val isSheet = maxWidth < 600.dp
@@ -409,20 +412,23 @@ private fun LessonSheetDialog(
             }
             val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            val sheetBottomPad = maxOf(navBottom + 6.dp, 24.dp)
-            val maxSheetHeight = minOf(maxHeight * 0.92f, maxHeight - statusTop - 8.dp)
+            val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+            val imeOpen = imeBottom > 0.dp
+            val sheetBottomPad = if (imeOpen) 14.dp else maxOf(navBottom + 6.dp, 24.dp)
+            val maxSheetHeight = minOf(maxHeight * 0.92f, maxHeight - statusTop - imeBottom - 8.dp)
+                .coerceAtLeast(200.dp)
             val scrollState = rememberScrollState()
 
-            if (sheetDrawsOwnScrim) {
-                val frac = if (sheetHeightPx > 0f) (dragPx / sheetHeightPx).coerceIn(0f, 1f) else 0f
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.5f * shown * (1f - frac))),
-                )
-            }
+            val frac = if (sheetHeightPx > 0f) (dragPx / sheetHeightPx).coerceIn(0f, 1f) else 0f
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.5f * shown * (1f - frac)))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
+            )
             Column(
                 modifier = Modifier
+                    .padding(bottom = imeBottom)
                     .then(if (isSheet) Modifier else Modifier.padding(horizontal = 20.dp, vertical = 24.dp))
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
@@ -437,8 +443,7 @@ private fun LessonSheetDialog(
                     .clip(shape)
                     .background(colors.dialogSurface, shape)
                     .border(1.dp, colors.strongBevelBrush, shape)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                    .imePadding(),
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             ) {
                 Column(
                     modifier = if (isSheet) {

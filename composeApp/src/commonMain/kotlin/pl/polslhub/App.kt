@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -808,7 +809,19 @@ private fun FloatingGlassPillBottomBar(
     val chromeHaze = LocalChromeHazeState.current
     val haptics = LocalHapticFeedback.current
 
-    Row(
+    val tabs = AppDestination.primaryTabs
+    val selectedIndex = tabs.indexOfFirst { it.isNavSelected(state.currentDestination) }
+    val activeBg = if (colors.isLight) colors.accent else colors.glassActivePillTint
+    val activeFg = if (colors.isLight) colors.onAccent else colors.textPrimary
+    val indicatorAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (selectedIndex >= 0) 1f else 0f,
+        animationSpec = tween(180),
+        label = "navIndicatorAlpha",
+    )
+
+    // Every slot is exactly 1/N of the bar width. The selection highlight is a separate layer that
+    // slides between slots, so selecting a tab can never change item widths or icon positions.
+    BoxWithConstraints(
         modifier = modifier
             .frostedGlass(
                 hazeState = chromeHaze,
@@ -819,75 +832,91 @@ private fun FloatingGlassPillBottomBar(
                 enableLiveBlur = true,
             )
             .padding(horizontal = 5.dp, vertical = 5.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppDestination.primaryTabs.forEach { destination ->
-            val selected = destination.isNavSelected(state.currentDestination)
-            val badgeCount = navBadgeCountFor(destination, state)
-            val activeBg = if (colors.isLight) colors.accent else colors.glassActivePillTint
-            val activeFg = if (colors.isLight) colors.onAccent else colors.textPrimary
+        val slotWidth = maxWidth / tabs.size
+        val indicatorX by androidx.compose.animation.core.animateDpAsState(
+            targetValue = slotWidth * selectedIndex.coerceAtLeast(0),
+            animationSpec = androidx.compose.animation.core.spring(
+                dampingRatio = 0.82f,
+                stiffness = 380f,
+            ),
+            label = "navIndicatorX",
+        )
 
+        Box(modifier = Modifier.matchParentSize()) {
             Box(
                 modifier = Modifier
-                    .weight(if (selected) 1.06f else 0.988f)
+                    .offset(x = indicatorX)
+                    .width(slotWidth)
+                    .fillMaxHeight()
+                    .graphicsLayer { alpha = indicatorAlpha }
                     .clip(CircleShape)
+                    .background(activeBg, CircleShape)
                     .then(
-                        if (selected) {
-                            Modifier
-                                .background(activeBg, CircleShape)
-                                .then(
-                                    if (!colors.isLight) {
-                                        Modifier.border(0.75.dp, colors.borderTop, CircleShape)
-                                    } else {
-                                        Modifier
-                                    },
-                                )
+                        if (!colors.isLight) {
+                            Modifier.border(0.75.dp, colors.borderTop, CircleShape)
                         } else {
                             Modifier
                         },
-                    )
-                    .interactiveClick {
-                        if (!selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelectDestination(destination)
-                    }
-                    .padding(horizontal = 2.dp, vertical = 7.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Box {
-                        Icon(
-                            imageVector = destination.icon,
-                            contentDescription = destination.label,
-                            tint = if (selected) activeFg else colors.textSecondary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        if (badgeCount > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.accentCoral)
-                                    .border(1.dp, Color.White, CircleShape),
-                            )
+                    ),
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEachIndexed { index, destination ->
+                val selected = index == selectedIndex
+                val badgeCount = navBadgeCountFor(destination, state)
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .interactiveClick {
+                            if (!selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectDestination(destination)
                         }
+                        .padding(horizontal = 2.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Box {
+                            Icon(
+                                imageVector = destination.icon,
+                                contentDescription = destination.label,
+                                tint = if (selected) activeFg else colors.textSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            if (badgeCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.accentCoral)
+                                        .border(1.dp, Color.White, CircleShape),
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        // Constant weight: a bold-on-select label would change text width and nudge the icon.
+                        Text(
+                            text = destination.shortLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.5.sp,
+                                color = if (selected) activeFg else colors.textSecondary,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
+                        )
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = destination.shortLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 9.5.sp,
-                            color = if (selected) activeFg else colors.textSecondary,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip,
-                    )
                 }
             }
         }

@@ -21,6 +21,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.key
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.datetime.daysUntil
 import kotlin.math.abs
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -322,12 +328,29 @@ fun ScheduleScreen(
                 )
             }
         } else {
+            val originDate = remember { state.selectedDate }
+            val originMonday = remember { DateTimeFormatters.weekMonday(originDate) }
+            val pagerIsWeek = state.scheduleMode == ScheduleViewMode.WEEK
+            val pagerState = key(state.scheduleMode) {
+                rememberPagerState(
+                    initialPage = PAGER_HALF + if (pagerIsWeek) {
+                        originMonday.daysUntil(monday) / 7
+                    } else {
+                        originDate.daysUntil(state.selectedDate)
+                    },
+                    pageCount = { PAGER_HALF * 2 },
+                )
+            }
+            // In phone DAY mode the strip highlight follows the page being dragged.
+            val stripSelected = if (!isWide && !pagerIsWeek) {
+                originDate.plus(pagerState.currentPage - PAGER_HALF, DateTimeUnit.DAY)
+            } else state.selectedDate
             // Keep the 7-day selector strip stationary above AnimatedContent in DAY mode so
             // switching days only animates the lessons below without sliding the day bar.
             if (state.scheduleMode == ScheduleViewMode.DAY) {
                 DayWeekSelectorStrip(
                     weekDates = weekDates,
-                    selectedDate = state.selectedDate,
+                    selectedDate = stripSelected,
                     todayDate = state.todayDate,
                     lessonsByDay = lessonsByDay,
                     assignmentsByDay = assignmentsByDay,
@@ -346,14 +369,65 @@ fun ScheduleScreen(
                     mode = state.scheduleMode,
                     anchor = if (state.scheduleMode == ScheduleViewMode.WEEK) monday else state.selectedDate,
                 )
-                val currentMode by rememberUpdatedState(state.scheduleMode)
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .periodSwipe { direction ->
-                            onShiftDays(direction * if (currentMode == ScheduleViewMode.WEEK) 7 else 1)
-                        },
-                ) {
+                if (!isWide) {
+                    val isWeekMode = state.scheduleMode == ScheduleViewMode.WEEK
+                    val pageOrigin = if (isWeekMode) originMonday else originDate
+                    val targetPage = PAGER_HALF + if (isWeekMode) {
+                        originMonday.daysUntil(monday) / 7
+                    } else {
+                        originDate.daysUntil(state.selectedDate)
+                    }
+                    fun dateOfPage(page: Int): LocalDate =
+                        pageOrigin.plus((page - PAGER_HALF) * if (isWeekMode) 7 else 1, DateTimeUnit.DAY)
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                        pageSpacing = 12.dp,
+                        beyondViewportPageCount = 1,
+                        key = { it },
+                    ) { page ->
+                        val pageDate = dateOfPage(page)
+                        if (isWeekMode) {
+                            val pageWeek = remember(pageDate) { (0..6).map { pageDate.plus(it, DateTimeUnit.DAY) } }
+                            PhoneWeekOverviewGrid(
+                                weekDates = pageWeek,
+                                todayDate = state.todayDate,
+                                selectedDate = state.selectedDate,
+                                inspectedLessonId = state.inspectedLesson?.id,
+                                lessonsByDay = lessonsByDay,
+                                assignmentsByDay = assignmentsByDay,
+                                lessonIdsWithNotes = lessonIdsWithNotes,
+                                courseIdsWithNotes = courseIdsWithNotes,
+                                courseNamesWithNotes = courseNamesWithNotes,
+                                nowMs = nowMs,
+                                onSelectDay = { date ->
+                                    onSelectDate(date)
+                                    onSelectMode(ScheduleViewMode.DAY)
+                                },
+                                onLessonClick = { lesson -> onInspectLesson(lesson) },
+                                onAssignmentClick = onInspectAssignment,
+                            )
+                        } else {
+                            DayDiaryView(
+                                selectedDate = pageDate,
+                                todayDate = state.todayDate,
+                                inspectedLessonId = state.inspectedLesson?.id,
+                                lessonIdsWithNotes = lessonIdsWithNotes,
+                                courseIdsWithNotes = courseIdsWithNotes,
+                                courseNamesWithNotes = courseNamesWithNotes,
+                                dayLessons = lessonsByDay[pageDate].orEmpty().sortedBy { it.startEpochMs },
+                                dayAssignments = assignmentsByDay[pageDate].orEmpty().sortedBy { it.dueEpochMs },
+                                nowMs = nowMs,
+                                onLessonClick = { lesson -> onInspectLesson(lesson) },
+                                onAssignmentClick = onInspectAssignment,
+                            )
+                        }
+                    }
+                    PagerDateSync(pagerState, targetPage) { page ->
+                        onShiftDays((page - targetPage) * if (isWeekMode) 7 else 1)
+                    }
+                } else {
+                Box(modifier = Modifier.fillMaxSize()) {
                     AnimatedContent(
                         targetState = periodKey,
                         transitionSpec = {
@@ -438,7 +512,7 @@ fun ScheduleScreen(
                         }
                     }
                 }
-
+                }
                 androidx.compose.animation.AnimatedVisibility(
                     visible = showOverlayInspector,
                     enter = fadeIn(animationSpec = tween(180)),
@@ -510,47 +584,23 @@ private fun visibleDatesOfWeek(
     }
 }
 
-/**
- * Horizontal swipe to move to the previous/next period. The content follows the finger a
- * little (rubber-band) and springs back; the actual change is animated by AnimatedContent.
- */
+private const val PAGER_HALF = 20_000
+
+/** Keeps a phone pager and the selected date in sync in both directions. */
 @Composable
-private fun Modifier.periodSwipe(onSwipe: (direction: Int) -> Unit): Modifier {
-    val density = LocalDensity.current
-    val threshold = with(density) { 64.dp.toPx() }
-    val offset = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    val latestOnSwipe by rememberUpdatedState(onSwipe)
-    val haptics = LocalHapticFeedback.current
-    var armed by remember { mutableStateOf(false) }
-    return this
-        .graphicsLayer {
-            translationX = offset.value * 0.35f
-            alpha = 1f - (abs(offset.value) / (threshold * 8f)).coerceAtMost(0.2f)
+private fun PagerDateSync(pagerState: PagerState, targetPage: Int, onSettled: (Int) -> Unit) {
+    val latestTarget by rememberUpdatedState(targetPage)
+    val latestSettled by rememberUpdatedState(onSettled)
+    // Selected date changed from outside (strip, calendar, Today, arrows) -> animate the pager.
+    LaunchedEffect(targetPage) {
+        if (pagerState.currentPage != targetPage) pagerState.animateScrollToPage(targetPage)
+    }
+    // User swiped and the pager settled on another page -> report to the selected date.
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            if (page != latestTarget) latestSettled(page)
         }
-        .pointerInput(Unit) {
-            detectHorizontalDragGestures(
-                onDragEnd = {
-                    val total = offset.value
-                    armed = false
-                    scope.launch { offset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) }
-                    if (abs(total) > threshold) latestOnSwipe(if (total < 0f) 1 else -1)
-                },
-                onDragCancel = {
-                    armed = false
-                    scope.launch { offset.animateTo(0f) }
-                },
-            ) { change, dragAmount ->
-                change.consume()
-                val next = offset.value + dragAmount
-                val nowArmed = abs(next) > threshold
-                if (nowArmed != armed) {
-                    armed = nowArmed
-                    if (nowArmed) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-                scope.launch { offset.snapTo(next) }
-            }
-        }
+    }
 }
 
 @Composable
