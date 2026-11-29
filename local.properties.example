@@ -1,0 +1,9 @@
+# Copy this file to local.properties and fill in your values.
+# NEVER commit local.properties!
+
+# Path to your Android SDK
+sdk.dir=C:\\Users\\DELL\\AppData\\Local\\Android\\Sdk
+
+# Register a private OAuth 1.0a app at https://usosapi.polsl.pl/developers/
+USOS_CONSUMER_KEY=
+USOS_CONSUMER_SECRET=

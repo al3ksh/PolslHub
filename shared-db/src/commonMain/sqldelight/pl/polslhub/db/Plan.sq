@@ -1,0 +1,121 @@
+-- Timetable plans (user's own plan, groups, lecturers, rooms)
+CREATE TABLE plan (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL, -- me | group | lecturer | room
+    source TEXT NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 0,
+    last_synced_at INTEGER
+);
+
+selectAllPlans:
+SELECT * FROM plan ORDER BY is_active DESC, name ASC;
+
+selectPlanById:
+SELECT * FROM plan WHERE id = ?;
+
+selectActivePlan:
+SELECT * FROM plan WHERE is_active = 1 LIMIT 1;
+
+upsertPlan:
+INSERT OR REPLACE INTO plan(id, name, kind, source, is_active, last_synced_at)
+VALUES (?, ?, ?, ?, ?, ?);
+
+deactivateAllPlans:
+UPDATE plan SET is_active = 0;
+
+activatePlan:
+UPDATE plan SET is_active = 1 WHERE id = ?;
+
+updatePlanLastSynced:
+UPDATE plan SET last_synced_at = ? WHERE id = ?;
+
+deletePlanById:
+DELETE FROM plan WHERE id = ?;
+
+-- Timetable lessons
+CREATE TABLE lesson (
+    id TEXT NOT NULL PRIMARY KEY,
+    plan_id TEXT NOT NULL,
+    course_id TEXT,
+    course_name TEXT NOT NULL,
+    class_type TEXT,
+    group_no INTEGER,
+    start_epoch_ms INTEGER NOT NULL,
+    end_epoch_ms INTEGER NOT NULL,
+    room TEXT,
+    building TEXT,
+    lecturers TEXT,
+    unit_id TEXT,
+    fetched_at INTEGER NOT NULL
+);
+
+CREATE INDEX idx_lesson_plan_start ON lesson(plan_id, start_epoch_ms);
+
+selectLessonsByPlan:
+SELECT * FROM lesson
+WHERE plan_id = ?
+ORDER BY start_epoch_ms ASC;
+
+selectLessonsByPlanInRange:
+SELECT * FROM lesson
+WHERE plan_id = ? AND end_epoch_ms > ? AND start_epoch_ms < ?
+ORDER BY start_epoch_ms ASC;
+
+selectUpcomingLessons:
+SELECT * FROM lesson
+WHERE plan_id = ? AND end_epoch_ms > ?
+ORDER BY start_epoch_ms ASC
+LIMIT ?;
+
+upsertLesson:
+INSERT OR REPLACE INTO lesson(
+    id, plan_id, course_id, course_name, class_type, group_no,
+    start_epoch_ms, end_epoch_ms, room, building, lecturers, unit_id, fetched_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteLessonsByPlan:
+DELETE FROM lesson WHERE plan_id = ?;
+
+deleteLessonById:
+DELETE FROM lesson WHERE id = ?;
+
+-- Timetable changes detected across syncs
+CREATE TABLE plan_change (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    plan_id TEXT NOT NULL,
+    kind TEXT NOT NULL, -- added | removed | moved | room
+    summary TEXT NOT NULL,
+    before_json TEXT,
+    after_json TEXT,
+    detected_at INTEGER NOT NULL,
+    seen INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX idx_plan_change_plan_detected ON plan_change(plan_id, detected_at DESC);
+
+selectAllChanges:
+SELECT * FROM plan_change
+ORDER BY detected_at DESC, id DESC;
+
+selectChangesByPlan:
+SELECT * FROM plan_change
+WHERE plan_id = ?
+ORDER BY detected_at DESC, id DESC;
+
+selectUnseenChangesCount:
+SELECT COUNT(*) FROM plan_change WHERE seen = 0;
+
+insertPlanChange:
+INSERT INTO plan_change(plan_id, kind, summary, before_json, after_json, detected_at, seen)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+markAllChangesSeen:
+UPDATE plan_change SET seen = 1 WHERE seen = 0;
+
+markChangeSeen:
+UPDATE plan_change SET seen = 1 WHERE id = ?;
+
+deleteChangesByPlan:
+DELETE FROM plan_change WHERE plan_id = ?;

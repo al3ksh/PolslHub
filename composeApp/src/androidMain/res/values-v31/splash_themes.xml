@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Applied via SplashScreen.setSplashScreenTheme (API 33+) for the NEXT cold start,
+         so the system splash matches the in-app theme instead of the system night mode. -->
+    <style name="Theme.PolslHub.Splash.Light" parent="Theme.PolslHub">
+        <item name="android:windowBackground">#EEF3FA</item>
+        <item name="android:windowSplashScreenBackground">#EEF3FA</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    </style>
+    <style name="Theme.PolslHub.Splash.Dark" parent="Theme.PolslHub">
+        <item name="android:windowBackground">#040507</item>
+        <item name="android:windowSplashScreenBackground">#040507</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    </style>
+</resources>

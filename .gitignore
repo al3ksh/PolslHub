@@ -1,0 +1,23 @@
+# Gradle & IDE
+.gradle/
+.idea/
+.kotlin/
+build/
+**/build/
+*.iml
+
+# Secrets & local machine config (PLAN.md Section 8)
+local.properties
+*.jks
+*.keystore
+
+# Local DB & test fixtures with user data (PLAN.md Section 8)
+*.db
+*.db-wal
+*.db-shm
+fixtures/
+**/fixtures/
+
+# OS files
+.DS_Store
+Thumbs.db

@@ -1,0 +1,295 @@
+package pl.polslhub.platform
+
+import android.Manifest
+import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.webkit.MimeTypeMap
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import pl.polslhub.MainActivity
+import pl.polslhub.worker.DailyGradesAndDeadlinesWorker
+import pl.polslhub.worker.GlanceWidgetRefreshWorker
+import pl.polslhub.worker.PolslSyncWorker
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/**
+ * Android implementation of [PlatformBridge], [FileSaver], and [NotificationBridge].
+ */
+class AndroidPlatformBridge(
+    private val context: Context,
+) : PlatformBridge, FileSaver, NotificationBridge, LessonReminderScheduler {
+
+    private val appContext: Context = context.applicationContext
+
+    override fun replaceLessonReminders(reminders: List<LessonReminder>) {
+        runCatching { AndroidLessonReminderScheduler(appContext).replace(reminders) }
+    }
+
+    override fun openBrowser(url: String) {
+        AndroidOAuthCallbackProvider.openInCustomTabsOrBrowser(context, url)
+    }
+
+    override suspend fun exportIcs(filename: String, icsContent: String): Boolean {
+        val safeName = if (filename.endsWith(".ics", ignoreCase = true)) {
+            filename
+        } else {
+            "$filename.ics"
+        }
+        return saveAndOpenFile(
+            filename = safeName,
+            bytes = icsContent.toByteArray(Charsets.UTF_8),
+            mimeType = "text/calendar",
+        )
+    }
+
+    override suspend fun saveAndOpenFile(
+        filename: String,
+        bytes: ByteArray,
+        mimeType: String?,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val safeName = sanitizeFilename(filename)
+        val exportsDir = File(appContext.cacheDir, EXPORTS_DIR_NAME).apply { mkdirs() }
+        val targetFile = File(exportsDir, safeName)
+
+        runCatching {
+            targetFile.writeBytes(bytes)
+            val authority = "${appContext.packageName}.fileprovider"
+            val contentUri = FileProvider.getUriForFile(appContext, authority, targetFile)
+            val resolvedMime = mimeType?.takeIf { it.isNotBlank() } ?: guessMimeType(safeName)
+
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, resolvedMime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (context !is Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+
+            try {
+                context.startActivity(viewIntent)
+                true
+            } catch (_: ActivityNotFoundException) {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = resolvedMime
+                    putExtra(Intent.EXTRA_STREAM, contentUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val chooser = Intent.createChooser(shareIntent, safeName).apply {
+                    if (context !is Activity) {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                }
+                context.startActivity(chooser)
+                true
+            }
+        }.getOrDefault(false)
+    }
+
+    override fun showNotification(title: String, body: String, notificationId: Int) {
+        showNotification(
+            title = title,
+            body = body,
+            notificationId = notificationId,
+            channel = inferChannel(title),
+        )
+    }
+
+    override fun showNotification(
+        title: String,
+        body: String,
+        notificationId: Int,
+        channel: NotificationChannelKind,
+    ) {
+        ensureNotificationChannels(appContext)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                return
+            }
+        }
+
+        val managerCompat = NotificationManagerCompat.from(appContext)
+        if (!managerCompat.areNotificationsEnabled()) {
+            return
+        }
+
+        val launchIntent = Intent(appContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            appContext,
+            notificationId,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val smallIcon = appContext.applicationInfo.icon.takeIf { it != 0 }
+            ?: android.R.drawable.ic_dialog_info
+
+        val notification = NotificationCompat.Builder(appContext, channel.channelId)
+            .setSmallIcon(smallIcon)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+
+        runCatching {
+            managerCompat.notify(notificationId, notification)
+        }
+    }
+
+    override fun scheduleBackgroundSync(intervalHours: Long) {
+        val safeIntervalHours = intervalHours.coerceAtLeast(1L)
+        val workManager = WorkManager.getInstance(appContext)
+        val networkConstraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+
+        val periodicSyncRequest = PeriodicWorkRequestBuilder<PolslSyncWorker>(
+            safeIntervalHours,
+            TimeUnit.HOURS,
+        )
+            .setConstraints(networkConstraints)
+            .build()
+
+        workManager.enqueueUniquePeriodicWork(
+            WORK_PERIODIC_SYNC,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            periodicSyncRequest,
+        )
+
+        val dailyRequest = PeriodicWorkRequestBuilder<DailyGradesAndDeadlinesWorker>(
+            24L,
+            TimeUnit.HOURS,
+        )
+            .setConstraints(networkConstraints)
+            .build()
+
+        workManager.enqueueUniquePeriodicWork(
+            WORK_DAILY_SYNC,
+            ExistingPeriodicWorkPolicy.KEEP,
+            dailyRequest,
+        )
+
+        scheduleWidgetRefresh(appContext)
+    }
+
+    override fun cancelBackgroundSync() {
+        val workManager = WorkManager.getInstance(appContext)
+        workManager.cancelUniqueWork(WORK_PERIODIC_SYNC)
+        workManager.cancelUniqueWork(WORK_DAILY_SYNC)
+        workManager.cancelUniqueWork(WORK_WIDGET_REFRESH)
+    }
+
+    private fun inferChannel(title: String): NotificationChannelKind {
+        val lower = title.lowercase()
+        return when {
+            "poczt" in lower || "wiadomoś" in lower || "mail" in lower -> NotificationChannelKind.MAIL
+            "ocen" in lower -> NotificationChannelKind.GRADES
+            "termin" in lower || "zadani" in lower -> NotificationChannelKind.DEADLINES
+            else -> NotificationChannelKind.PLAN_CHANGES
+        }
+    }
+
+    private fun sanitizeFilename(raw: String): String {
+        val base = raw.substringAfterLast('/').substringAfterLast('\\')
+            .replace("..", "_")
+            .replace(Regex("[^a-zA-Z0-9._\\-() ]"), "_")
+            .trim()
+        return base.ifEmpty { "polslhub_export.bin" }
+    }
+
+    private fun guessMimeType(filename: String): String {
+        val ext = filename.substringAfterLast('.', "").lowercase()
+        if (ext == "ics") return "text/calendar"
+        if (ext.isEmpty()) return "application/octet-stream"
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+            ?: "application/octet-stream"
+    }
+
+    companion object {
+        private const val EXPORTS_DIR_NAME = "exports"
+        const val WORK_PERIODIC_SYNC = "polslhub_periodic_sync"
+        const val WORK_DAILY_SYNC = "polslhub_daily_sync"
+        const val WORK_WIDGET_REFRESH = "polslhub_widget_refresh"
+
+        fun ensureNotificationChannels(context: Context) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                ?: return
+            val channels = listOf(
+                NotificationChannel(
+                    NotificationChannelKind.PLAN_CHANGES.channelId,
+                    "Zmiany w planie",
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    description = "Powiadomienia o nowych, przeniesionych lub odwołanych zajęciach oraz zmianach sal."
+                },
+                NotificationChannel(
+                    NotificationChannelKind.GRADES.channelId,
+                    "Nowe oceny",
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    description = "Powiadomienia o nowych ocenach z USOS i Moodle."
+                },
+                NotificationChannel(
+                    NotificationChannelKind.DEADLINES.channelId,
+                    "Terminy zadań",
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    description = "Przypomnienia o zbliżających się terminach zadań na Moodle."
+                },
+                NotificationChannel(
+                    NotificationChannelKind.MAIL.channelId,
+                    "Poczta studencka",
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    description = "Powiadomienia o nowych wiadomościach na poczcie @student.polsl.pl."
+                },
+                NotificationChannel(
+                    NotificationChannelKind.LESSONS.channelId,
+                    "Przypomnienia o zajęciach",
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    description = "Przypomnienie na chwilę przed rozpoczęciem zajęć."
+                },
+            )
+            manager.createNotificationChannels(channels)
+        }
+
+        fun scheduleWidgetRefresh(context: Context) {
+            val widgetRequest = PeriodicWorkRequestBuilder<GlanceWidgetRefreshWorker>(
+                1L,
+                TimeUnit.HOURS,
+            ).build()
+            WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+                WORK_WIDGET_REFRESH,
+                ExistingPeriodicWorkPolicy.KEEP,
+                widgetRequest,
+            )
+        }
+    }
+}

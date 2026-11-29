@@ -1,0 +1,38 @@
+ALTER TABLE usos_grade ADD COLUMN ects REAL;
+
+CREATE TABLE IF NOT EXISTS usos_test_node (
+    id TEXT NOT NULL PRIMARY KEY,
+    root_id TEXT NOT NULL,
+    term_id TEXT NOT NULL,
+    term_name TEXT,
+    course_id TEXT,
+    course_name TEXT NOT NULL,
+    parent_id TEXT,
+    node_order INTEGER NOT NULL DEFAULT 0,
+    name TEXT NOT NULL,
+    node_type TEXT NOT NULL,
+    points REAL,
+    max_points REAL,
+    grade_symbol TEXT,
+    comment TEXT,
+    last_changed TEXT,
+    fetched_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_usos_test_root ON usos_test_node(root_id, node_order);
+
+CREATE TABLE IF NOT EXISTS student_note (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    lesson_id TEXT,
+    course_id TEXT,
+    course_name TEXT,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    synced_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_student_note_updated ON student_note(deleted, pinned DESC, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_student_note_lesson ON student_note(lesson_id);

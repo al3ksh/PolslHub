@@ -1,0 +1,190 @@
+package pl.polslhub
+
+import android.Manifest
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
+import android.os.Bundle
+import android.view.View
+import android.view.animation.DecelerateInterpolator
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import pl.polslhub.app.OneUiThemePreset
+import pl.polslhub.platform.AndroidOAuthCallbackBus
+import pl.polslhub.ui.theme.presetBackgroundColor
+
+class MainActivity : ComponentActivity() {
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { _ -> }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val container = (application as PolslHubApp).container
+        val initialPreset = container.getThemePreset()
+        val initialLight = initialPreset.isLight
+        applyWindowBackground(initialPreset)
+        applySplashTheme(initialLight)
+        applySystemBarStyle(isLightTheme = initialLight)
+        configureSmoothSplashExit()
+
+        requestNotificationsIfNeeded()
+        handleOAuthIntent(intent)
+
+        setContent {
+            val viewModel = remember(container) { container.createViewModel() }
+            DisposableEffect(viewModel) {
+                onDispose { viewModel.close() }
+            }
+            val themePreset by remember(viewModel) {
+                viewModel.uiState.map { it.themePreset }.distinctUntilChanged()
+            }.collectAsState(initial = initialPreset)
+            val isLightTheme = themePreset.isLight
+            val themeBackground = presetBackgroundColor(themePreset)
+
+            LaunchedEffect(themePreset) {
+                applyWindowBackground(themePreset)
+                applySplashTheme(themePreset.isLight)
+            }
+
+            LaunchedEffect(isLightTheme) {
+                applySystemBarStyle(isLightTheme = isLightTheme)
+            }
+
+            var revealed by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) { revealed = true }
+            val contentAlpha by animateFloatAsState(
+                targetValue = if (revealed) 1f else 0f,
+                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                label = "androidLaunchAlpha",
+            )
+            val contentScale by animateFloatAsState(
+                targetValue = if (revealed) 1f else 0.985f,
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                label = "androidLaunchScale",
+            )
+
+            Box(modifier = Modifier.fillMaxSize().background(themeBackground)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            alpha = contentAlpha
+                            scaleX = contentScale
+                            scaleY = contentScale
+                        },
+                ) {
+                    App(container = container, viewModelOverride = viewModel)
+                }
+            }
+        }
+    }
+
+    private fun applyWindowBackground(preset: OneUiThemePreset) {
+        window.setBackgroundDrawable(ColorDrawable(presetBackgroundColor(preset).toArgb()))
+    }
+
+    private fun applySplashTheme(isLight: Boolean) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            runCatching {
+                splashScreen.setSplashScreenTheme(
+                    if (isLight) R.style.Theme_PolslHub_Splash_Light else R.style.Theme_PolslHub_Splash_Dark,
+                )
+            }
+        }
+    }
+
+    private fun applySystemBarStyle(isLightTheme: Boolean) {
+        val barStyle = if (isLightTheme) {
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.dark(Color.TRANSPARENT)
+        }
+        enableEdgeToEdge(
+            statusBarStyle = barStyle,
+            navigationBarStyle = barStyle,
+        )
+    }
+
+    private fun configureSmoothSplashExit() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                splashScreen.setOnExitAnimationListener { splashView ->
+                    val fadeOut = ObjectAnimator.ofFloat(splashView, View.ALPHA, 1f, 0f)
+                    val iconView = splashView.iconView
+                    val set = AnimatorSet().apply {
+                        duration = 280L
+                        interpolator = DecelerateInterpolator(1.6f)
+                        if (iconView != null) {
+                            val scaleX = ObjectAnimator.ofFloat(iconView, View.SCALE_X, 1f, 1.12f)
+                            val scaleY = ObjectAnimator.ofFloat(iconView, View.SCALE_Y, 1f, 1.12f)
+                            playTogether(fadeOut, scaleX, scaleY)
+                        } else {
+                            play(fadeOut)
+                        }
+                        addListener(
+                            object : AnimatorListenerAdapter() {
+                                override fun onAnimationEnd(animation: Animator) {
+                                    runCatching { splashView.remove() }
+                                }
+                            },
+                        )
+                    }
+                    set.start()
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOAuthIntent(intent)
+    }
+
+    private fun handleOAuthIntent(intent: Intent?) {
+        AndroidOAuthCallbackBus.handleRedirectUri(intent?.data)
+    }
+
+    private fun requestNotificationsIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+}

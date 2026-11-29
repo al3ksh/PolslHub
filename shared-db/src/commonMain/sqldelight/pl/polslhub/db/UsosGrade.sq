@@ -1,0 +1,44 @@
+-- USOS grades
+CREATE TABLE usos_grade (
+    id TEXT NOT NULL PRIMARY KEY,
+    term_id TEXT NOT NULL,
+    term_name TEXT,
+    course_id TEXT NOT NULL,
+    course_name TEXT NOT NULL,
+    exam_session_number INTEGER,
+    value_symbol TEXT NOT NULL,
+    value_description TEXT,
+    passes INTEGER,
+    comment TEXT,
+    date_modified TEXT,
+    is_new INTEGER NOT NULL DEFAULT 0,
+    fetched_at INTEGER NOT NULL,
+    ects REAL
+);
+
+CREATE INDEX idx_usos_grade_term ON usos_grade(term_id, course_name);
+
+selectAllUsosGrades:
+SELECT * FROM usos_grade
+ORDER BY term_id DESC, course_name ASC, exam_session_number ASC;
+
+selectUsosGradesByTerm:
+SELECT * FROM usos_grade
+WHERE term_id = ?
+ORDER BY course_name ASC, exam_session_number ASC;
+
+selectNewUsosGradesCount:
+SELECT COUNT(*) FROM usos_grade WHERE is_new = 1;
+
+upsertUsosGrade:
+INSERT OR REPLACE INTO usos_grade(
+    id, term_id, term_name, course_id, course_name, exam_session_number,
+    value_symbol, value_description, passes, comment, date_modified, is_new, fetched_at, ects
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+markAllUsosGradesSeen:
+UPDATE usos_grade SET is_new = 0 WHERE is_new = 1;
+
+deleteAllUsosGrades:
+DELETE FROM usos_grade;

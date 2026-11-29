@@ -1,0 +1,1099 @@
+package pl.polslhub.ui.components
+
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import pl.polslhub.app.OneUiThemePreset
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import dev.chrisbanes.haze.HazeState
+import pl.polslhub.ui.theme.LocalBackdropHazeState
+import pl.polslhub.ui.theme.LocalCompactTopEndReserve
+import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.PolslShapes
+import pl.polslhub.ui.theme.frostedGlass
+
+object ActiveTextFieldTracker {
+    private var focusedFieldIds by mutableStateOf(emptySet<Int>())
+    val isFocused: Boolean get() = focusedFieldIds.isNotEmpty()
+
+    fun setFocused(id: Int, focused: Boolean) {
+        focusedFieldIds = if (focused) focusedFieldIds + id else focusedFieldIds - id
+    }
+}
+
+@Composable
+private fun Modifier.trackTextFieldFocus(): Modifier {
+    val fieldId = remember { Any().hashCode() }
+    DisposableEffect(fieldId) {
+        onDispose { ActiveTextFieldTracker.setFocused(fieldId, false) }
+    }
+    return this.onFocusChanged { state ->
+        ActiveTextFieldTracker.setFocused(fieldId, state.isFocused)
+    }
+}
+
+data class LessonTypeStyle(
+    val color: Color,
+    val shortBadge: String,
+)
+
+fun lessonStyleFor(classType: String?, isLight: Boolean = false): LessonTypeStyle {
+    val norm = classType?.trim()?.lowercase().orEmpty()
+    return when {
+        norm.startsWith("wyk") -> LessonTypeStyle(
+            color = if (isLight) Color(0xFF2563EB) else Color(0xFF3B9BFF),
+            shortBadge = "W",
+        )
+        norm.startsWith("lab") -> LessonTypeStyle(
+            color = if (isLight) Color(0xFF059669) else Color(0xFF2DD4A0),
+            shortBadge = "Lab",
+        )
+        norm.startsWith("ćw") || norm.startsWith("cw") -> LessonTypeStyle(
+            color = if (isLight) Color(0xFF7C3AED) else Color(0xFFA78BFA),
+            shortBadge = "Ćw",
+        )
+        norm.startsWith("proj") -> LessonTypeStyle(
+            color = if (isLight) Color(0xFFD97706) else Color(0xFFF59E0B),
+            shortBadge = "Proj",
+        )
+        norm.startsWith("sem") || norm.startsWith("konw") -> LessonTypeStyle(
+            color = if (isLight) Color(0xFF0891B2) else Color(0xFF22D3EE),
+            shortBadge = if (norm.startsWith("konw")) "Konw" else "Sem",
+        )
+        norm.startsWith("egz") || norm.startsWith("kol") -> LessonTypeStyle(
+            color = if (isLight) Color(0xFFE11D48) else Color(0xFFFB7185),
+            shortBadge = if (norm.startsWith("kol")) "Kol" else "Egz",
+        )
+        else -> LessonTypeStyle(
+            color = if (isLight) Color(0xFF3B82F6) else Color(0xFF60A5FA),
+            shortBadge = classType?.trim()?.take(4)?.takeIf { it.isNotEmpty() } ?: "Zaj",
+        )
+    }
+}
+
+@Composable
+fun Modifier.interactiveClick(
+    enabled: Boolean = true,
+    onClick: (() -> Unit)?,
+): Modifier {
+    if (onClick == null) return this
+    val colors = LocalPolslColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+    return this
+        .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
+        .hoverable(interactionSource = interactionSource, enabled = enabled)
+        .then(if (hovered && enabled) Modifier.background(colors.hoverFill) else Modifier)
+        .clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            enabled = enabled,
+            onClick = onClick,
+        )
+}
+
+@Composable
+fun GlassGroupCard(
+    modifier: Modifier = Modifier,
+    shape: Shape = PolslShapes.Card,
+    tint: Color? = null,
+    hazeState: HazeState? = LocalBackdropHazeState.current,
+    blurRadius: Dp = 24.dp,
+    enableLiveBlur: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = LocalPolslColors.current
+    val resolvedTint = tint ?: colors.surfaceGlass
+    Column(
+        modifier = modifier
+            .frostedGlass(
+                hazeState = hazeState,
+                shape = shape,
+                tint = resolvedTint,
+                bevelBrush = colors.bevelBrush,
+                blurRadius = blurRadius,
+                enableLiveBlur = enableLiveBlur,
+            )
+            .padding(contentPadding),
+        content = content,
+    )
+}
+
+@Composable
+fun FlatSettingsRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    leadingIcon: ImageVector? = null,
+    leadingIconTint: Color? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+) {
+    val colors = LocalPolslColors.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .interactiveClick(enabled = enabled, onClick = onClick)
+            .padding(contentPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (leadingContent != null) {
+            leadingContent()
+            Spacer(modifier = Modifier.width(14.dp))
+        } else if (leadingIcon != null) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = leadingIconTint ?: colors.accent,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    color = if (enabled) colors.textPrimary else colors.textTertiary,
+                ),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (trailing != null) {
+            Spacer(modifier = Modifier.width(12.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                content = trailing,
+            )
+        }
+    }
+}
+
+@Composable
+fun HairlineDivider(
+    modifier: Modifier = Modifier,
+    startIndent: Dp = 0.dp,
+) {
+    val colors = LocalPolslColors.current
+    HorizontalDivider(
+        modifier = modifier.padding(start = startIndent),
+        thickness = 0.75.dp,
+        color = colors.divider,
+    )
+}
+
+@Composable
+fun <T> SegmentedPillBar(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val colors = LocalPolslColors.current
+    val haptics = LocalHapticFeedback.current
+    Row(
+        modifier = modifier
+            .frostedGlass(
+                hazeState = LocalBackdropHazeState.current,
+                shape = CircleShape,
+                tint = colors.glassPillTint,
+                bevelBrush = colors.bevelBrush,
+                blurRadius = 20.dp,
+            )
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEach { (value, label) ->
+            val isSelected = value == selected
+            val selection by animateFloatAsState(
+                targetValue = if (isSelected) 1f else 0f,
+                animationSpec = tween(180),
+                label = "segmentSelection",
+            )
+            val activeBg = (if (colors.isLight) colors.accent else colors.glassActivePillTint)
+                .let { it.copy(alpha = it.alpha * selection) }
+            val activeText = if (colors.isLight) {
+                colors.onAccent
+            } else {
+                colors.textPrimary
+            }
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .then(
+                        if (selection > 0f) {
+                            Modifier
+                                .background(activeBg, CircleShape)
+                                .then(
+                                    if (!colors.isLight) {
+                                        Modifier.border(
+                                            0.75.dp,
+                                            colors.borderTop.copy(alpha = colors.borderTop.alpha * selection),
+                                            CircleShape,
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .interactiveClick {
+                        if (!isSelected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelect(value)
+                    }
+                    .padding(
+                        horizontal = if (compact) 11.dp else 14.dp,
+                        vertical = if (compact) 6.dp else 7.dp,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = if (compact) 12.sp else 13.sp,
+                        color = if (isSelected) activeText else colors.textSecondary,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun GlassCard(
+    modifier: Modifier = Modifier,
+    shape: Shape = PolslShapes.Card,
+    tint: Color? = null,
+    hazeState: HazeState? = LocalBackdropHazeState.current,
+    blurRadius: Dp = 24.dp,
+    enableLiveBlur: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(18.dp),
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = LocalPolslColors.current
+    val resolvedTint = tint ?: colors.surfaceGlass
+    val baseModifier = modifier.frostedGlass(
+        hazeState = hazeState,
+        shape = shape,
+        tint = resolvedTint,
+        bevelBrush = colors.bevelBrush,
+        blurRadius = blurRadius,
+        enableLiveBlur = enableLiveBlur,
+    )
+    Column(
+        modifier = baseModifier
+            .interactiveClick(enabled = onClick != null, onClick = onClick)
+            .padding(contentPadding),
+        content = content,
+    )
+}
+
+@Composable
+fun GlassPill(
+    modifier: Modifier = Modifier,
+    tint: Color? = null,
+    strongBorder: Boolean = false,
+    hazeState: HazeState? = LocalBackdropHazeState.current,
+    blurRadius: Dp = 22.dp,
+    enableLiveBlur: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
+    onClick: (() -> Unit)? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val colors = LocalPolslColors.current
+    val resolvedTint = tint ?: colors.glassPillTint
+    Row(
+        modifier = modifier
+            .frostedGlass(
+                hazeState = hazeState,
+                shape = PolslShapes.Pill,
+                tint = resolvedTint,
+                bevelBrush = if (strongBorder) colors.strongBevelBrush else colors.bevelBrush,
+                blurRadius = blurRadius,
+                enableLiveBlur = enableLiveBlur,
+            )
+            .interactiveClick(enabled = onClick != null, onClick = onClick)
+            .padding(contentPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        content = content,
+    )
+}
+
+@Composable
+fun GlassIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+    isLoading: Boolean = false,
+    enabled: Boolean = true,
+    tint: Color? = null,
+    hazeState: HazeState? = LocalBackdropHazeState.current,
+    enableLiveBlur: Boolean = false,
+) {
+    val colors = LocalPolslColors.current
+    val focusManager = LocalFocusManager.current
+    val resolvedTint = tint ?: colors.glassPillTint
+    Box(
+        modifier = modifier
+            .size(size)
+            .frostedGlass(
+                hazeState = hazeState,
+                shape = CircleShape,
+                tint = resolvedTint,
+                bevelBrush = colors.bevelBrush,
+                blurRadius = 20.dp,
+                enableLiveBlur = enableLiveBlur,
+            )
+            .interactiveClick(enabled = enabled && !isLoading) {
+                focusManager.clearFocus(force = true)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                color = colors.textPrimary,
+                strokeWidth = 2.dp,
+            )
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) colors.textPrimary else colors.textTertiary,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun GlassBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+    backgroundColor: Color? = null,
+    textColor: Color? = null,
+    icon: ImageVector? = null,
+) {
+    val colors = LocalPolslColors.current
+    val bg = backgroundColor ?: colors.glassSubtleTint
+    val fg = textColor ?: colors.textPrimary
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(bg, CircleShape)
+            .border(0.75.dp, colors.borderTop, CircleShape)
+            .padding(horizontal = 9.dp, vertical = 3.5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(13.dp),
+            )
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium.copy(
+                color = fg,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun GlassHeader(
+    eyebrow: String,
+    title: String,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    val colors = LocalPolslColors.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            if (eyebrow.isNotBlank()) {
+                Text(
+                    text = eyebrow,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        color = colors.textTertiary,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineLarge.copy(color = colors.textPrimary),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Row(
+            modifier = Modifier.padding(end = LocalCompactTopEndReserve.current),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            content = trailing,
+        )
+    }
+}
+
+@Composable
+fun <T> GlassSegmentedControl(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SegmentedPillBar(
+        options = options,
+        selected = selected,
+        onSelect = onSelect,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun GlassFinderField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalPolslColors.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .frostedGlass(
+                hazeState = LocalBackdropHazeState.current,
+                shape = CircleShape,
+                tint = colors.surfaceCard,
+                bevelBrush = colors.bevelBrush,
+                blurRadius = 24.dp,
+            )
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Search,
+            contentDescription = null,
+            tint = colors.textSecondary,
+            modifier = Modifier.size(19.dp),
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Box(modifier = Modifier.weight(1f)) {
+            if (query.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodyLarge.copy(color = colors.textTertiary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.textPrimary),
+                cursorBrush = SolidColor(colors.accent),
+                modifier = Modifier.fillMaxWidth().trackTextFieldFocus(),
+            )
+        }
+        if (query.isNotEmpty()) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Outlined.Close,
+                contentDescription = "Wyczyść",
+                tint = colors.textSecondary,
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .interactiveClick { onQueryChange("") },
+            )
+        }
+    }
+}
+
+@Composable
+fun GlassTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String = "",
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    val colors = LocalPolslColors.current
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (label.isNotBlank()) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(color = colors.textSecondary),
+                modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.inputFill)
+                .border(1.dp, colors.inputBorder, RoundedCornerShape(14.dp))
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+        ) {
+            if (value.isEmpty() && placeholder.isNotEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textTertiary),
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = singleLine,
+                minLines = minLines,
+                maxLines = maxLines,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.textPrimary),
+                cursorBrush = SolidColor(colors.accent),
+                visualTransformation = visualTransformation,
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
+                modifier = Modifier.fillMaxWidth().trackTextFieldFocus(),
+            )
+        }
+    }
+}
+
+@Composable
+fun GlassDialog(
+    onDismissRequest: () -> Unit,
+    title: String,
+    subtitle: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = LocalPolslColors.current
+    val focusManager = LocalFocusManager.current
+    val dismissSafely = {
+        focusManager.clearFocus(force = true)
+        onDismissRequest()
+    }
+    Dialog(
+        onDismissRequest = dismissSafely,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 20.dp, vertical = 24.dp)
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+                .clip(PolslShapes.Dialog)
+                .background(colors.dialogSurface, PolslShapes.Dialog)
+                .border(1.dp, colors.strongBevelBrush, PolslShapes.Dialog)
+                .padding(22.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineMedium.copy(color = colors.textPrimary),
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(colors.glassSubtleTint)
+                        .border(0.75.dp, colors.borderTop, CircleShape)
+                        .focusProperties { canFocus = false }
+                        .interactiveClick(onClick = dismissSafely),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Zamknij",
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+fun GlassActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    isLoading: Boolean = false,
+    accent: Color? = null,
+    compact: Boolean = false,
+) {
+    val colors = LocalPolslColors.current
+    val isPrimary = accent != null
+    val fill = when {
+        !enabled -> colors.glassSubtleTint
+        accent != null -> accent
+        else -> colors.glassSubtleTint
+    }
+    val fg = when {
+        !enabled -> colors.textTertiary
+        isPrimary && colors.isLight -> Color.White
+        else -> colors.textPrimary
+    }
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(fill, CircleShape)
+            .border(1.dp, if (isPrimary) Color.Transparent else colors.borderTop, CircleShape)
+            .interactiveClick(enabled = enabled && !isLoading, onClick = onClick)
+            .padding(
+                horizontal = if (compact) 14.dp else 17.dp,
+                vertical = if (compact) 8.dp else 10.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(15.dp),
+                color = fg,
+                strokeWidth = 2.dp,
+            )
+            Spacer(modifier = Modifier.width(7.dp))
+        } else if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(7.dp))
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge.copy(
+                color = fg,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+fun GlassEmptyState(
+    icon: ImageVector,
+    title: String,
+    message: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    actionLoading: Boolean = false,
+    footnote: String? = null,
+) {
+    val colors = LocalPolslColors.current
+    GlassCard(
+        modifier = modifier.fillMaxWidth(),
+        tint = colors.surfaceCard,
+        contentPadding = PaddingValues(26.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(colors.glassSubtleTint)
+                    .border(1.dp, colors.borderTop, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(25.dp),
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge.copy(color = colors.textPrimary),
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+                textAlign = TextAlign.Center,
+            )
+            if (!actionLabel.isNullOrBlank() && onAction != null) {
+                Spacer(modifier = Modifier.height(16.dp))
+                GlassActionButton(
+                    text = actionLabel,
+                    onClick = onAction,
+                    isLoading = actionLoading,
+                    accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.45f),
+                )
+            }
+            androidx.compose.animation.AnimatedContent(
+                targetState = footnote,
+                transitionSpec = {
+                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) togetherWith
+                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+                },
+                label = "emptyStateFootnote",
+            ) { note ->
+                if (note != null) {
+                    Text(
+                        text = note,
+                        modifier = Modifier.padding(top = 10.dp),
+                        style = MaterialTheme.typography.bodySmall.copy(color = colors.textTertiary),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class GearClockPalette(
+    val bg: Color,
+    val fg: Color,
+    val pivot: Color,
+    val border: Color? = null,
+)
+
+private fun gearClockPaletteFor(preset: OneUiThemePreset): GearClockPalette = when (preset) {
+    OneUiThemePreset.LIGHT -> GearClockPalette(
+        bg = Color(0xFF1D4ED8),
+        fg = Color.White,
+        pivot = Color(0xFFF59E0B),
+    )
+    OneUiThemePreset.LIGHT_PEACH -> GearClockPalette(
+        bg = Color(0xFFEA580C),
+        fg = Color(0xFFFFFBF7),
+        pivot = Color(0xFFFDE047),
+    )
+    OneUiThemePreset.LIGHT_MINT -> GearClockPalette(
+        bg = Color(0xFF059669),
+        fg = Color(0xFFF7FCFA),
+        pivot = Color(0xFFFCD34D),
+    )
+    OneUiThemePreset.LIGHT_LAVENDER -> GearClockPalette(
+        bg = Color(0xFF7C3AED),
+        fg = Color(0xFFFAF8FF),
+        pivot = Color(0xFFFDE047),
+    )
+    OneUiThemePreset.LIGHT_PAPER -> GearClockPalette(
+        bg = Color(0xFFB45309),
+        fg = Color(0xFFFFFDF8),
+        pivot = Color(0xFFFDE68A),
+    )
+    OneUiThemePreset.OBSIDIAN -> GearClockPalette(
+        bg = Color(0xFF121620),
+        fg = Color(0xFFE2E8F0),
+        pivot = Color(0xFF60A5FA),
+        border = Color(0xFF2A3346),
+    )
+    OneUiThemePreset.GRAPHITE -> GearClockPalette(
+        bg = Color(0xFF202020),
+        fg = Color(0xFFF4F4F5),
+        pivot = Color(0xFFD4D4D8),
+    )
+    OneUiThemePreset.MIDNIGHT -> GearClockPalette(
+        bg = Color(0xFF0F2144),
+        fg = Color(0xFFF1F5F9),
+        pivot = Color(0xFF60A5FA),
+    )
+    OneUiThemePreset.EMERALD -> GearClockPalette(
+        bg = Color(0xFF0C2923),
+        fg = Color(0xFFECFDF5),
+        pivot = Color(0xFF34D399),
+    )
+    OneUiThemePreset.AMETHYST -> GearClockPalette(
+        bg = Color(0xFF1D1138),
+        fg = Color(0xFFF5F3FF),
+        pivot = Color(0xFFA78BFA),
+    )
+}
+
+/**
+ * Crisp theme-adaptive 12-tooth gear-clock emblem for PolslHub (no official university logo).
+ */
+@Composable
+fun PolslHubGeometricEmblem(
+    modifier: Modifier = Modifier,
+    size: Dp = 36.dp,
+    preset: OneUiThemePreset = LocalPolslColors.current.preset,
+) {
+    val palette = gearClockPaletteFor(preset)
+    Canvas(modifier = modifier.size(size)) {
+        val s = minOf(this.size.width, this.size.height)
+        val cx = s * 0.5f
+        val cy = s * 0.5f
+        val corner = CornerRadius(s * 0.23f, s * 0.23f)
+
+        // Flat squircle background
+        drawRoundRect(
+            color = palette.bg,
+            size = Size(s, s),
+            cornerRadius = corner,
+        )
+        palette.border?.let { borderColor ->
+            val strokeW = (s * 0.028f).coerceAtLeast(1f)
+            drawRoundRect(
+                color = borderColor,
+                topLeft = Offset(strokeW * 0.5f, strokeW * 0.5f),
+                size = Size(s - strokeW, s - strokeW),
+                cornerRadius = corner,
+                style = Stroke(width = strokeW),
+            )
+        }
+
+        // 12-tooth engineering gear ring (EvenOdd outer gear + inner dial hole)
+        val rOuter = s * 0.395f
+        val rRoot = s * 0.335f
+        val rInner = s * 0.255f
+        val toothHalfAngle = 6.2
+        val baseHalfAngle = 8.2
+        val outerRect = Rect(cx - rOuter, cy - rOuter, cx + rOuter, cy + rOuter)
+        val rootRect = Rect(cx - rRoot, cy - rRoot, cx + rRoot, cy + rRoot)
+        val innerRect = Rect(cx - rInner, cy - rInner, cx + rInner, cy + rInner)
+
+        val gearPath = Path().apply {
+            fillType = PathFillType.EvenOdd
+            for (k in 0 until 12) {
+                val centerDeg = -90.0 + k * 30.0
+                val a1 = centerDeg - baseHalfAngle
+                val a2 = centerDeg - toothHalfAngle
+                val a3 = centerDeg + toothHalfAngle
+                val a4 = centerDeg + baseHalfAngle
+
+                val p1x = cx + (rRoot * cos(a1 * PI / 180.0)).toFloat()
+                val p1y = cy + (rRoot * sin(a1 * PI / 180.0)).toFloat()
+                if (k == 0) {
+                    moveTo(p1x, p1y)
+                } else {
+                    arcTo(
+                        rect = rootRect,
+                        startAngleDegrees = (centerDeg - 30.0 + baseHalfAngle).toFloat(),
+                        sweepAngleDegrees = (30.0 - 2.0 * baseHalfAngle).toFloat(),
+                        forceMoveTo = false,
+                    )
+                }
+
+                val p2x = cx + (rOuter * cos(a2 * PI / 180.0)).toFloat()
+                val p2y = cy + (rOuter * sin(a2 * PI / 180.0)).toFloat()
+                lineTo(p2x, p2y)
+
+                arcTo(
+                    rect = outerRect,
+                    startAngleDegrees = a2.toFloat(),
+                    sweepAngleDegrees = (a3 - a2).toFloat(),
+                    forceMoveTo = false,
+                )
+
+                val p4x = cx + (rRoot * cos(a4 * PI / 180.0)).toFloat()
+                val p4y = cy + (rRoot * sin(a4 * PI / 180.0)).toFloat()
+                lineTo(p4x, p4y)
+            }
+            arcTo(
+                rect = rootRect,
+                startAngleDegrees = (-90.0 + 11 * 30.0 + baseHalfAngle).toFloat(),
+                sweepAngleDegrees = (30.0 - 2.0 * baseHalfAngle).toFloat(),
+                forceMoveTo = false,
+            )
+            close()
+            addOval(innerRect)
+        }
+        drawPath(path = gearPath, color = palette.fg)
+
+        // Subtle 60° pie wedge (90-minute block from 12 o'clock to 2 o'clock)
+        val wedgePath = Path().apply {
+            moveTo(cx, cy)
+            lineTo(cx, cy - rInner)
+            arcTo(
+                rect = innerRect,
+                startAngleDegrees = -90f,
+                sweepAngleDegrees = 60f,
+                forceMoveTo = false,
+            )
+            close()
+        }
+        drawPath(path = wedgePath, color = palette.fg.copy(alpha = 0.20f))
+
+        // Crisp rounded clock hands (12 o'clock + ~2 o'clock)
+        val handStroke = s * 0.044f
+        drawLine(
+            color = palette.fg,
+            start = Offset(cx, cy),
+            end = Offset(cx, cy - s * 0.165f),
+            strokeWidth = handStroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = palette.fg,
+            start = Offset(cx, cy),
+            end = Offset(cx + s * 0.135f, cy - s * 0.075f),
+            strokeWidth = handStroke,
+            cap = StrokeCap.Round,
+        )
+
+        // Solid accent circular pivot dot
+        drawCircle(
+            color = palette.pivot,
+            radius = s * 0.042f,
+            center = Offset(cx, cy),
+        )
+    }
+}

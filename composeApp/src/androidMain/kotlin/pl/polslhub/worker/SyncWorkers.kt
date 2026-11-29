@@ -1,0 +1,61 @@
+package pl.polslhub.worker
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import pl.polslhub.platform.BackgroundSyncRegistry
+import pl.polslhub.platform.SyncTrigger
+import pl.polslhub.widget.refreshNextLessonsWidget
+
+/**
+ * Periodic WorkManager job executing full timetable/Moodle sync on connected network.
+ */
+class PolslSyncWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        return try {
+            BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_SCHEDULE)
+            refreshNextLessonsWidget(applicationContext)
+            Result.success()
+        } catch (_: Exception) {
+            if (runAttemptCount < 2) Result.retry() else Result.failure()
+        }
+    }
+}
+
+/**
+ * Daily WorkManager job checking new USOS/Moodle grades and upcoming 24h assignment deadlines.
+ */
+class DailyGradesAndDeadlinesWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        return try {
+            BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_DAILY)
+            refreshNextLessonsWidget(applicationContext)
+            Result.success()
+        } catch (_: Exception) {
+            if (runAttemptCount < 2) Result.retry() else Result.failure()
+        }
+    }
+}
+
+/**
+ * Hourly offline WorkManager job keeping the "Najbliższe zajęcia" Glance widget up to date.
+ */
+class GlanceWidgetRefreshWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        return try {
+            refreshNextLessonsWidget(applicationContext)
+            Result.success()
+        } catch (_: Exception) {
+            Result.success()
+        }
+    }
+}

@@ -1,0 +1,377 @@
+package pl.polslhub.platform
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.swing.Swing
+import kotlinx.coroutines.withContext
+import java.awt.Desktop
+import java.awt.FileDialog
+import java.awt.Frame
+import java.awt.GraphicsEnvironment
+import java.awt.MenuItem
+import java.awt.PopupMenu
+import java.awt.SystemTray
+import java.awt.TrayIcon
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
+import java.awt.image.BufferedImage
+import java.io.File
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+
+/**
+ * Windows / JVM Desktop implementation of [PlatformBridge], [FileSaver],
+ * [NotificationBridge], and [InAppNotificationSource].
+ */
+class DesktopPlatformBridge :
+    PlatformBridge,
+    FileSaver,
+    NotificationBridge,
+    InAppNotificationSource,
+    LessonReminderScheduler {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var periodicSyncJob: Job? = null
+    private var dailySyncJob: Job? = null
+
+    private val _notifications = MutableSharedFlow<InAppNotification>(
+        replay = 0,
+        extraBufferCapacity = 32,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    override val notifications: Flow<InAppNotification> = _notifications.asSharedFlow()
+
+    private val _toasts = MutableSharedFlow<InAppNotification>(
+        replay = 0,
+        extraBufferCapacity = 16,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    /** Notifications for the app's own desktop toast window (replaces the OS tray balloon). */
+    val toasts: Flow<InAppNotification> = _toasts.asSharedFlow()
+
+    @Volatile
+    private var trayIcon: TrayIcon? = null
+
+    @Volatile
+    private var currentIsLightTheme: Boolean = false
+
+    private val reminderJobs = mutableListOf<Job>()
+
+    /** True when the OS has a notification area we can live in after the window closes. */
+    val isTraySupported: Boolean
+        get() = !GraphicsEnvironment.isHeadless() && SystemTray.isSupported()
+
+    /**
+     * Creates (or refreshes) the tray icon. On Windows, uses pure Win32 `HMENU` via
+     * [WindowsNativeTrayMenu] (with `popupMenu = null` so AWT never shows its legacy Win98 menu);
+     * on other platforms falls back to AWT [PopupMenu]. Left click opens the app.
+     */
+    @Synchronized
+    fun installTray(
+        image: BufferedImage,
+        isLightTheme: Boolean = false,
+        onOpen: () -> Unit,
+        onSyncNow: () -> Unit,
+        onQuit: () -> Unit,
+    ) {
+        currentIsLightTheme = isLightTheme
+        if (!isTraySupported) return
+        runCatching {
+            val isWindows = WindowsNativeTrayMenu.isWindows
+            val popup = if (isWindows) {
+                null
+            } else {
+                PopupMenu().apply {
+                    add(MenuItem("Otwórz PolslHub").apply { addActionListener { onOpen() } })
+                    add(MenuItem("Synchronizuj teraz").apply { addActionListener { onSyncNow() } })
+                    addSeparator()
+                    add(MenuItem("Zakończ").apply { addActionListener { onQuit() } })
+                }
+            }
+            val showNativeMenu = {
+                WindowsNativeTrayMenu.show(
+                    isLight = currentIsLightTheme,
+                    items = listOf(
+                        NativeTrayMenuItem.Action(label = "Otwórz PolslHub", onClick = onOpen),
+                        NativeTrayMenuItem.Action(label = "Synchronizuj teraz", onClick = onSyncNow),
+                        NativeTrayMenuItem.Separator,
+                        NativeTrayMenuItem.Action(label = "Zakończ", onClick = onQuit),
+                    ),
+                )
+            }
+            val listener = object : MouseAdapter() {
+                private var popupTriggeredForPress = false
+
+                override fun mouseClicked(e: MouseEvent) {
+                    if (e.button == MouseEvent.BUTTON1) onOpen()
+                }
+
+                override fun mousePressed(e: MouseEvent) {
+                    popupTriggeredForPress = false
+                    if (isWindows && e.isPopupTrigger) {
+                        popupTriggeredForPress = true
+                        showNativeMenu()
+                    }
+                }
+
+                override fun mouseReleased(e: MouseEvent) {
+                    if (isWindows && e.isPopupTrigger && !popupTriggeredForPress) {
+                        popupTriggeredForPress = true
+                        showNativeMenu()
+                    }
+                }
+            }
+            val existing = trayIcon
+            if (existing != null) {
+                existing.image = image
+                existing.popupMenu = popup
+                existing.mouseListeners.forEach { existing.removeMouseListener(it) }
+                existing.addMouseListener(listener)
+            } else {
+                val created = TrayIcon(image, "PolslHub", popup).apply {
+                    isImageAutoSize = true
+                    addMouseListener(listener)
+                }
+                SystemTray.getSystemTray().add(created)
+                trayIcon = created
+            }
+        }
+    }
+
+    @Synchronized
+    override fun replaceLessonReminders(reminders: List<LessonReminder>) {
+        reminderJobs.forEach { it.cancel() }
+        reminderJobs.clear()
+        for (reminder in reminders) {
+            reminderJobs += scope.launch {
+                val waitMs = reminder.fireAtEpochMs - System.currentTimeMillis()
+                if (waitMs > 0) delay(waitMs)
+                showNotification(
+                    title = reminder.title,
+                    body = reminder.body,
+                    notificationId = reminder.notificationId,
+                    channel = NotificationChannelKind.LESSONS,
+                )
+            }
+        }
+    }
+
+    override fun openBrowser(url: String) {
+        val uri = runCatching { URI(url) }.getOrNull() ?: return
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") {
+            return
+        }
+
+        val openedWithDesktop = runCatching {
+            if (!GraphicsEnvironment.isHeadless() &&
+                Desktop.isDesktopSupported() &&
+                Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)
+            ) {
+                Desktop.getDesktop().browse(uri)
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+
+        if (openedWithDesktop) return
+
+        val isWindows = System.getProperty("os.name", "").contains("Windows", ignoreCase = true)
+        if (isWindows) {
+            val rundllOk = runCatching {
+                ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start()
+                true
+            }.getOrDefault(false)
+            if (!rundllOk) {
+                runCatching {
+                    ProcessBuilder("cmd", "/c", "start", "", url).start()
+                }
+            }
+        }
+    }
+
+    override suspend fun exportIcs(filename: String, icsContent: String): Boolean {
+        val safeName = if (filename.endsWith(".ics", ignoreCase = true)) {
+            filename
+        } else {
+            "$filename.ics"
+        }
+        return saveAndOpenFile(
+            filename = safeName,
+            bytes = icsContent.toByteArray(Charsets.UTF_8),
+            mimeType = "text/calendar",
+        )
+    }
+
+    override suspend fun saveAndOpenFile(
+        filename: String,
+        bytes: ByteArray,
+        mimeType: String?,
+    ): Boolean {
+        val safeName = sanitizeFilename(filename)
+        val targetFile: File = if (!GraphicsEnvironment.isHeadless()) {
+            val chosen = chooseSaveFileWithDialog(safeName) ?: return false
+            chosen
+        } else {
+            defaultDownloadsDirectory().resolve(safeName).toFile()
+        }
+
+        val written = withContext(Dispatchers.IO) {
+            runCatching {
+                targetFile.parentFile?.mkdirs()
+                targetFile.writeBytes(bytes)
+                true
+            }.getOrDefault(false)
+        }
+        if (!written) return false
+
+        if (!GraphicsEnvironment.isHeadless()) {
+            runCatching {
+                if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                    Desktop.getDesktop().open(targetFile)
+                }
+            }
+        }
+        return true
+    }
+
+    override fun showNotification(title: String, body: String, notificationId: Int) {
+        showNotification(
+            title = title,
+            body = body,
+            notificationId = notificationId,
+            channel = inferChannel(title),
+        )
+    }
+
+    override fun showNotification(
+        title: String,
+        body: String,
+        notificationId: Int,
+        channel: NotificationChannelKind,
+    ) {
+        _notifications.tryEmit(
+            InAppNotification(
+                id = notificationId,
+                title = title,
+                body = body,
+                channel = channel,
+                timestampEpochMs = System.currentTimeMillis(),
+            ),
+        )
+        _toasts.tryEmit(
+            InAppNotification(
+                id = notificationId,
+                title = title,
+                body = body,
+                channel = channel,
+                timestampEpochMs = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    override fun scheduleBackgroundSync(intervalHours: Long) {
+        val safeIntervalMs = intervalHours.coerceAtLeast(1L) * 3_600_000L
+        cancelBackgroundSync()
+
+        periodicSyncJob = scope.launch {
+            runCatching { BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_SCHEDULE) }
+            while (isActive) {
+                delay(safeIntervalMs)
+                runCatching { BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_SCHEDULE) }
+            }
+        }
+
+        dailySyncJob = scope.launch {
+            while (isActive) {
+                delay(DAILY_INTERVAL_MS)
+                runCatching { BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_DAILY) }
+            }
+        }
+    }
+
+    override fun cancelBackgroundSync() {
+        periodicSyncJob?.cancel()
+        periodicSyncJob = null
+        dailySyncJob?.cancel()
+        dailySyncJob = null
+    }
+
+    fun dispose() {
+        cancelBackgroundSync()
+        synchronized(this) {
+            reminderJobs.forEach { it.cancel() }
+            reminderJobs.clear()
+        }
+        val icon = trayIcon
+        if (icon != null) {
+            runCatching {
+                if (SystemTray.isSupported()) {
+                    SystemTray.getSystemTray().remove(icon)
+                }
+            }
+            trayIcon = null
+        }
+        WindowsNativeTrayMenu.dispose()
+    }
+
+    private suspend fun chooseSaveFileWithDialog(defaultFilename: String): File? =
+        withContext(Dispatchers.Swing) {
+            val defaultDir = defaultDownloadsDirectory().toFile()
+            val dialog = FileDialog(null as Frame?, "Zapisz plik", FileDialog.SAVE).apply {
+                directory = defaultDir.absolutePath
+                file = defaultFilename
+                isVisible = true
+            }
+            val selectedDir = dialog.directory
+            val selectedFile = dialog.file
+            dialog.dispose()
+            if (selectedDir != null && selectedFile != null) {
+                File(selectedDir, selectedFile)
+            } else {
+                null
+            }
+        }
+
+    private fun defaultDownloadsDirectory(): Path {
+        val userHome = System.getProperty("user.home", ".")
+        val dir = Paths.get(userHome, "Downloads", "PolslHub")
+        runCatching { Files.createDirectories(dir) }
+        return dir
+    }
+
+    private fun inferChannel(title: String): NotificationChannelKind {
+        val lower = title.lowercase()
+        return when {
+            "poczt" in lower || "wiadomoś" in lower || "mail" in lower -> NotificationChannelKind.MAIL
+            "ocen" in lower -> NotificationChannelKind.GRADES
+            "termin" in lower || "zadani" in lower -> NotificationChannelKind.DEADLINES
+            else -> NotificationChannelKind.PLAN_CHANGES
+        }
+    }
+
+    private fun sanitizeFilename(raw: String): String {
+        val base = raw.substringAfterLast('/').substringAfterLast('\\')
+            .replace("..", "_")
+            .replace(Regex("[^a-zA-Z0-9._\\-() ]"), "_")
+            .trim()
+        return base.ifEmpty { "polslhub_export.bin" }
+    }
+
+    private companion object {
+        const val DAILY_INTERVAL_MS = 24L * 3_600_000L
+    }
+}

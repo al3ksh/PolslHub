@@ -1,0 +1,17 @@
+CREATE TABLE IF NOT EXISTS mail_message (
+    id TEXT NOT NULL PRIMARY KEY,
+    folder TEXT NOT NULL DEFAULT 'inbox',
+    subject TEXT NOT NULL,
+    sender_name TEXT NOT NULL,
+    sender_email TEXT NOT NULL,
+    preview TEXT NOT NULL,
+    body_text TEXT,
+    received_epoch_ms INTEGER NOT NULL,
+    is_read INTEGER NOT NULL DEFAULT 0,
+    has_attachments INTEGER NOT NULL DEFAULT 0,
+    web_link TEXT,
+    importance TEXT NOT NULL DEFAULT 'normal',
+    fetched_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_mail_message_folder_received ON mail_message(folder, received_epoch_ms DESC);

@@ -1,0 +1,1231 @@
+package pl.polslhub
+
+import pl.polslhub.ui.screens.OnboardingScreen
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.EventNote
+import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Mail
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.StickyNote2
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.compositeOver
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.delay
+import pl.polslhub.app.AppContainer
+import pl.polslhub.notes.NotesSyncMode
+import pl.polslhub.platform.PlatformBackHandler
+import pl.polslhub.ui.PolslHubUiState
+import pl.polslhub.ui.PolslHubViewModel
+import pl.polslhub.ui.ScheduleViewMode
+import pl.polslhub.ui.UiBannerMessage
+import pl.polslhub.ui.components.CommandPaletteDialog
+import pl.polslhub.ui.components.PdfViewerDialog
+import pl.polslhub.ui.components.PullToRefreshWrapper
+import pl.polslhub.ui.components.AddPlanDialog
+import pl.polslhub.ui.components.AssignmentDetailDialog
+import pl.polslhub.ui.components.GlassIconButton
+import pl.polslhub.ui.components.HairlineDivider
+import pl.polslhub.ui.components.LessonDetailDialog
+import pl.polslhub.ui.components.MoodleLoginDialog
+import pl.polslhub.ui.components.PolslHubGeometricEmblem
+import pl.polslhub.ui.components.UsosOAuthDialog
+import pl.polslhub.ui.components.interactiveClick
+import pl.polslhub.ui.screens.ChangesScreen
+import pl.polslhub.ui.screens.CoursesScreen
+import pl.polslhub.ui.screens.DeadlinesScreen
+import pl.polslhub.ui.screens.GradesScreen
+import pl.polslhub.ui.screens.MailScreen
+import pl.polslhub.ui.screens.NotesScreen
+import pl.polslhub.ui.screens.ScheduleScreen
+import pl.polslhub.ui.screens.SettingsScreen
+import pl.polslhub.ui.screens.findLinkedNoteForLesson
+import pl.polslhub.ui.util.DateTimeFormatters
+import pl.polslhub.ui.theme.LocalChromeHazeState
+import pl.polslhub.ui.theme.LocalCompactTopEndReserve
+import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.PolslFrostedBackdrop
+import pl.polslhub.ui.theme.PolslHubTheme
+import pl.polslhub.ui.theme.PolslShapes
+import pl.polslhub.ui.theme.frostedGlass
+
+enum class AppDestination(
+    val label: String,
+    val shortLabel: String,
+    val icon: ImageVector,
+    val description: String,
+) {
+    TIMETABLE(
+        label = "Plan zajęć",
+        shortLabel = "Plan",
+        icon = Icons.Outlined.CalendarMonth,
+        description = "Plan zajęć USOS z nałożonymi terminami Moodle",
+    ),
+    CHANGES(
+        label = "Powiadomienia",
+        shortLabel = "Powiadomienia",
+        icon = Icons.Outlined.NotificationsActive,
+        description = "Historia zmian wykrytych w planie zajęć",
+    ),
+    DEADLINES(
+        label = "Terminy",
+        shortLabel = "Terminy",
+        icon = Icons.AutoMirrored.Outlined.EventNote,
+        description = "Nadchodzące zadania i terminy z Moodle",
+    ),
+    GRADES(
+        label = "Oceny",
+        shortLabel = "Oceny",
+        icon = Icons.Outlined.School,
+        description = "Oceny z USOS oraz Moodle",
+    ),
+    COURSES(
+        label = "Kursy",
+        shortLabel = "Kursy",
+        icon = Icons.Outlined.Book,
+        description = "Kursy Moodle, sekcje i pliki do pobrania",
+    ),
+    NOTES(
+        label = "Notatki",
+        shortLabel = "Notatki",
+        icon = Icons.Outlined.StickyNote2,
+        description = "Notatki studenckie powiązane z zajęciami i kursami",
+    ),
+    MAIL(
+        label = "Poczta",
+        shortLabel = "Poczta",
+        icon = Icons.Outlined.Mail,
+        description = "Poczta studencka @student.polsl.pl (Outlook)",
+    ),
+    SETTINGS(
+        label = "Ustawienia",
+        shortLabel = "Ustawienia",
+        icon = Icons.Outlined.Settings,
+        description = "Konto USOS, dodatkowe plany, Moodle i wygląd",
+    );
+
+    companion object {
+        val primaryTabs: List<AppDestination> = listOf(
+            TIMETABLE,
+            GRADES,
+            COURSES,
+            NOTES,
+            MAIL,
+        )
+
+        val desktopTabs: List<AppDestination> = listOf(
+            TIMETABLE,
+            CHANGES,
+            GRADES,
+            COURSES,
+            NOTES,
+            MAIL,
+        )
+    }
+}
+
+@Composable
+fun App(
+    container: AppContainer,
+    viewModelOverride: PolslHubViewModel? = null,
+) {
+    val viewModel = remember(container, viewModelOverride) { viewModelOverride ?: container.createViewModel() }
+    DisposableEffect(viewModel, viewModelOverride) {
+        onDispose {
+            if (viewModelOverride == null) {
+                viewModel.close()
+            }
+        }
+    }
+
+    val state by viewModel.uiState.collectAsState()
+    val chromeHazeState = remember { HazeState() }
+
+    LaunchedEffect(state.banner?.id) {
+        val banner = state.banner ?: return@LaunchedEffect
+        delay(5_500L)
+        if (state.banner?.id == banner.id) {
+            viewModel.dismissBanner()
+        }
+    }
+
+    PolslHubTheme(
+        preset = state.themePreset,
+        backdropHazeState = null,
+        chromeHazeState = chromeHazeState,
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isWide = maxWidth >= 720.dp
+            val useDockedLessonInspector = maxWidth >= 960.dp
+            val showTopBell = !isWide &&
+                state.currentDestination != AppDestination.SETTINGS &&
+                state.currentDestination != AppDestination.CHANGES
+
+            // Navigation history (phone back gesture). COURSES <-> DEADLINES switching replaces, not pushes.
+            val navHistory = remember { mutableStateListOf<AppDestination>() }
+            var lastDestination by remember { mutableStateOf(state.currentDestination) }
+            var suppressHistoryPush by remember { mutableStateOf(false) }
+            var exitArmed by remember { mutableStateOf(false) }
+            val currentDestination = state.currentDestination
+            LaunchedEffect(currentDestination) {
+                val previous = lastDestination
+                lastDestination = currentDestination
+                if (previous == currentDestination) return@LaunchedEffect
+                exitArmed = false
+                if (suppressHistoryPush) {
+                    suppressHistoryPush = false
+                    return@LaunchedEffect
+                }
+                if (currentDestination == AppDestination.TIMETABLE) {
+                    navHistory.clear()
+                } else if (!(previous.isCoursesGroup() && currentDestination.isCoursesGroup())) {
+                    navHistory.removeAll { it == currentDestination || it == previous }
+                    navHistory.add(previous)
+                    while (navHistory.size > 24) navHistory.removeAt(0)
+                }
+            }
+            val atNavRoot = currentDestination == AppDestination.TIMETABLE && navHistory.isEmpty()
+            val navigateBack: () -> Unit = {
+                var target: AppDestination? = null
+                while (navHistory.isNotEmpty() && target == null) {
+                    val candidate = navHistory.removeAt(navHistory.lastIndex)
+                    if (candidate != currentDestination) target = candidate
+                }
+                if (target == null && currentDestination != AppDestination.TIMETABLE) {
+                    target = AppDestination.TIMETABLE
+                }
+                if (target != null) {
+                    suppressHistoryPush = true
+                    viewModel.selectDestination(target)
+                }
+            }
+            LaunchedEffect(exitArmed) {
+                if (exitArmed) {
+                    delay(2_000L)
+                    exitArmed = false
+                }
+            }
+            // Registered before ScreenContent so screen-level handlers (course detail, mail reader/WebView)
+            // composed later take priority.
+            PlatformBackHandler(
+                enabled = !isWide && !state.showOnboarding && !(atNavRoot && exitArmed),
+            ) {
+                if (atNavRoot) {
+                    exitArmed = true
+                } else {
+                    navigateBack()
+                }
+            }
+
+            LaunchedEffect(isWide) {
+                viewModel.applyResponsiveDefaultScheduleMode(isWide)
+            }
+
+            // Apply the responsive default synchronously on the first frame so desktop/tablet never
+            // flashes "Dziś" before switching to "Tydzień".
+            val effectiveState = if (!state.scheduleModeUserSelected) {
+                val responsiveMode = if (isWide) ScheduleViewMode.WEEK else ScheduleViewMode.DAY
+                if (state.scheduleMode != responsiveMode) state.copy(scheduleMode = responsiveMode) else state
+            } else {
+                state
+            }
+
+            // Disable Haze capture on the Android Mail WebView screen so hardware-accelerated
+            // native WebView is never recorded into an offscreen RenderNode.
+            val useChromeHaze = !isWide && state.currentDestination != AppDestination.MAIL
+
+            CompositionLocalProvider(
+                LocalChromeHazeState provides if (useChromeHaze) chromeHazeState else null,
+            ) {
+                // Layer 0: Frosted organic backdrop (Haze capture enabled only on compact phone layout)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (useChromeHaze) Modifier.hazeSource(state = chromeHazeState) else Modifier),
+                ) {
+                    PolslFrostedBackdrop(
+                        preset = state.themePreset,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+
+                    // Layer 1: Main Screen Content
+                    if (isWide) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .navigationBarsPadding(),
+                        ) {
+                            Spacer(modifier = Modifier.width(238.dp))
+                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                ScreenContent(
+                                    state = effectiveState,
+                                    isWide = true,
+                                    useDockedLessonInspector = useDockedLessonInspector,
+                                    contentBottomPadding = PaddingValues(bottom = 14.dp),
+                                    viewModel = viewModel,
+                                    container = container,
+                                    onSettingsBack = navigateBack,
+                                )
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding(),
+                        ) {
+                            ScreenContent(
+                                state = effectiveState,
+                                isWide = false,
+                                useDockedLessonInspector = false,
+                                contentBottomPadding = PaddingValues(bottom = 92.dp),
+                                viewModel = viewModel,
+                                container = container,
+                                onSettingsBack = navigateBack,
+                            )
+                        }
+                    }
+                }
+
+                // Layer 2: Floating Frosted Navigation Chrome
+                if (isWide) {
+                    FloatingGlassNavigationRail(
+                        state = state,
+                        onSelectDestination = viewModel::selectDestination,
+                        onOpenCommandPalette = viewModel::openCommandPalette,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(start = 14.dp, top = 14.dp, bottom = 14.dp)
+                            .width(216.dp)
+                            .fillMaxHeight(),
+                    )
+                } else {
+                    AnimatedVisibility(
+                        visible = state.currentDestination != AppDestination.SETTINGS,
+                        enter = fadeIn(tween(160)),
+                        exit = fadeOut(tween(120)),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .statusBarsPadding()
+                            .padding(top = 12.dp, end = 12.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AnimatedVisibility(
+                                visible = showTopBell,
+                                enter = fadeIn(tween(160)) + expandHorizontally(tween(180)),
+                                exit = fadeOut(tween(120)) + shrinkHorizontally(tween(160)),
+                            ) {
+                                val unseen = state.unseenNotificationsCount
+                                Box(modifier = Modifier.padding(end = 6.dp)) {
+                                    GlassIconButton(
+                                        icon = if (unseen > 0) AppDestination.CHANGES.icon else Icons.Outlined.NotificationsNone,
+                                        contentDescription = "Powiadomienia",
+                                        onClick = { viewModel.selectDestination(AppDestination.CHANGES) },
+                                        size = 34.dp,
+                                        hazeState = LocalChromeHazeState.current,
+                                    )
+                                    if (unseen > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .offset(x = 2.dp, y = (-2).dp)
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(LocalPolslColors.current.accentCoral)
+                                                .border(1.dp, Color.White, CircleShape),
+                                        )
+                                    }
+                                }
+                            }
+                            GlassIconButton(
+                                icon = Icons.Outlined.Settings,
+                                contentDescription = "Ustawienia",
+                                onClick = { viewModel.selectDestination(AppDestination.SETTINGS) },
+                                size = 34.dp,
+                                hazeState = LocalChromeHazeState.current,
+                            )
+                        }
+                    }
+
+                    FloatingGlassPillBottomBar(
+                        state = state,
+                        onSelectDestination = viewModel::selectDestination,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .fillMaxWidth(),
+                    )
+                }
+            }
+
+            // Floating Status Banner / Toast. Keep the last banner around so the exit animation has content.
+            var lastBanner by remember { mutableStateOf(state.banner) }
+            if (state.banner != null) lastBanner = state.banner
+            AnimatedVisibility(
+                visible = state.banner != null,
+                enter = fadeIn(tween(220)) + slideInVertically(tween(280)) { -it },
+                exit = fadeOut(tween(220)) + slideOutVertically(tween(260)) { -it },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                lastBanner?.let { banner ->
+                    FloatingStatusBanner(
+                        banner = banner,
+                        // Live blur only where the chrome haze source is attached (compact layout);
+                        // otherwise hazeEffect has nothing to sample and renders see-through.
+                        hazeState = if (!isWide) chromeHazeState else null,
+                        onDismiss = viewModel::dismissBanner,
+                        onAuthAction = {
+                            viewModel.dismissBanner()
+                            if (banner.authRequiredProvider == "usos") {
+                                viewModel.startUsosLogin()
+                            } else if (banner.authRequiredProvider?.startsWith("moodle:") == true) {
+                                val slug = banner.authRequiredProvider.removePrefix("moodle:")
+                                viewModel.openMoodleLoginDialog(slug)
+                            }
+                        },
+                    )
+                }
+            }
+
+            // Double-back-to-exit hint, floating just above the bottom navbar (phone only).
+            AnimatedVisibility(
+                visible = exitArmed && !isWide,
+                enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
+                exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 2 },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 82.dp),
+            ) {
+                ExitHintPill(hazeState = if (useChromeHaze) chromeHazeState else null)
+            }
+
+            // Modals (on desktop timetable, lesson details open in the docked right inspector panel)
+            val showModalLessonDialog = !(useDockedLessonInspector && state.currentDestination == AppDestination.TIMETABLE)
+            if (showModalLessonDialog) {
+                state.inspectedLesson?.let { lesson ->
+                    LessonDetailDialog(
+                        lesson = lesson,
+                        onDismiss = { viewModel.inspectLesson(null) },
+                        onCheckLecturerPlan = viewModel::openLecturerPlanLookup,
+                        onCheckRoomPlan = viewModel::openRoomPlanLookup,
+                        onGoToCourses = if (state.moodleCourses.isNotEmpty()) {
+                            { viewModel.selectDestination(AppDestination.COURSES) }
+                        } else {
+                            null
+                        },
+                        linkedNote = findLinkedNoteForLesson(lesson, state.notes),
+                        onSaveNote = viewModel::saveNote,
+                    )
+                }
+            }
+
+            CommandPaletteDialog(
+                state = state,
+                onDismiss = viewModel::closeCommandPalette,
+                onInspectLesson = { lesson ->
+                    viewModel.selectDestination(AppDestination.TIMETABLE)
+                    viewModel.selectDate(DateTimeFormatters.toLocalDate(lesson.startEpochMs))
+                    viewModel.inspectLesson(lesson)
+                },
+                onSelectCourse = { course ->
+                    viewModel.selectDestination(AppDestination.COURSES)
+                    viewModel.selectCourse(course)
+                },
+                onOpenNote = { noteId ->
+                    viewModel.selectDestination(AppDestination.NOTES)
+                    viewModel.selectNote(noteId)
+                },
+                onNewNote = {
+                    viewModel.selectDestination(AppDestination.NOTES)
+                    viewModel.selectNote(PolslHubViewModel.NEW_NOTE_ID)
+                },
+                onOpenGradesTab = { tab ->
+                    viewModel.selectDestination(AppDestination.GRADES)
+                    viewModel.selectGradesTab(tab)
+                },
+                onSyncAll = viewModel::syncAllNow,
+                onOpenOutlookWeb = viewModel::openOutlookWeb,
+                onOpenSettings = { viewModel.selectDestination(AppDestination.SETTINGS) },
+                onToggleScheduleMode = {
+                    val next = if (state.scheduleMode == ScheduleViewMode.DAY) {
+                        ScheduleViewMode.WEEK
+                    } else {
+                        ScheduleViewMode.DAY
+                    }
+                    viewModel.selectScheduleMode(next)
+                    viewModel.selectDestination(AppDestination.TIMETABLE)
+                },
+            )
+
+            state.inspectedAssignment?.let { assignment ->
+                val instName = state.moodleInstances.firstOrNull { it.id == assignment.instanceId }?.displayName
+                AssignmentDetailDialog(
+                    assignment = assignment,
+                    instanceDisplayName = instName,
+                    onDismiss = { viewModel.inspectAssignment(null) },
+                    onOpenUrl = viewModel::openMoodleUrl,
+                )
+            }
+
+            // First-run setup overlay; login dialogs below are composed after it, so they open on top.
+            AnimatedVisibility(
+                visible = state.showOnboarding,
+                enter = fadeIn(tween(260)),
+                exit = fadeOut(tween(220)),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                OnboardingScreen(
+                    state = state,
+                    isWide = isWide,
+                    onSelectTheme = viewModel::setThemePreset,
+                    onStartUsosLogin = { viewModel.startUsosLogin() },
+                    onOpenMoodleLogin = { viewModel.openMoodleLoginDialog() },
+                    onOpenOutlookWeb = viewModel::openOutlookWeb,
+                    onUpdateNotificationPrefs = viewModel::updateNotificationPreferences,
+                    onSetCloseToTray = viewModel::setCloseToTray,
+                    onSetAutostart = viewModel::setAutostartEnabled,
+                    onSendTestNotification = viewModel::sendTestNotification,
+                    onFinish = viewModel::completeOnboarding,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            UsosOAuthDialog(
+                dialogState = state.oauthDialogState,
+                hasConsumerCredentials = state.hasConsumerCredentials,
+                onStartLogin = viewModel::startUsosLogin,
+                onSubmitPin = viewModel::submitUsosPin,
+                onReopenBrowser = viewModel::reopenUsosAuthorizeBrowser,
+                onSaveConsumerKeys = viewModel::saveConsumerCredentials,
+                onDismiss = viewModel::dismissUsosLoginDialog,
+            )
+
+            AddPlanDialog(
+                state = state,
+                onDismiss = viewModel::dismissAddPlanDialog,
+                onSelectTab = viewModel::selectAddPlanTab,
+                onTeacherQueryChange = viewModel::updateTeacherQuery,
+                onSearchTeachers = viewModel::searchTeachers,
+                onAddLecturer = viewModel::previewLecturerPlan,
+                onSelectBuilding = viewModel::selectBuilding,
+                onAddRoom = viewModel::addRoomPlan,
+                onAddGroup = viewModel::addGroupPlan,
+            )
+
+            MoodleLoginDialog(
+                visible = state.showMoodleLoginDialog,
+                preselectedSlug = state.moodleReauthSlug,
+                isSubmitting = state.isMoodleLoginSubmitting,
+                errorMessage = state.moodleLoginError,
+                onDismiss = viewModel::dismissMoodleLoginDialog,
+                onLogin = viewModel::loginMoodle,
+            )
+
+            state.pdfViewer?.let { file ->
+                PdfViewerDialog(
+                    file = file,
+                    onClose = viewModel::closePdfViewer,
+                    onSave = viewModel::saveViewedPdf,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScreenContent(
+    state: PolslHubUiState,
+    isWide: Boolean,
+    useDockedLessonInspector: Boolean,
+    contentBottomPadding: PaddingValues,
+    viewModel: PolslHubViewModel,
+    container: AppContainer,
+    onSettingsBack: () -> Unit,
+) {
+    AnimatedContent(
+        targetState = state.currentDestination,
+        transitionSpec = {
+            (fadeIn(tween(180, delayMillis = 40)) + scaleIn(tween(200, delayMillis = 40), initialScale = 0.99f))
+                .togetherWith(fadeOut(tween(80)))
+        },
+        // Kursy and Terminy share one header switch: swap content in place without a cross-fade.
+        contentKey = { if (it == AppDestination.DEADLINES) AppDestination.COURSES else it },
+        label = "destination",
+        modifier = Modifier.fillMaxSize(),
+    ) { destination ->
+        // Everything below derives from the lambda's `destination` (not state.currentDestination) so the
+        // outgoing screen keeps its own pull-to-refresh wrapper and header reserve during the transition.
+        // Otherwise the wrapper structure flips, the screen is re-created and visibly flickers.
+        val refresh: Pair<Boolean, () -> Unit>? = when (destination) {
+            AppDestination.MAIL -> if (state.isOutlookLoggedIn) state.isRefreshingMail to viewModel::refreshMail else null
+            AppDestination.GRADES -> state.isSyncing to viewModel::refreshGrades
+            AppDestination.NOTES -> if (state.notesSyncConfig.mode != NotesSyncMode.DISABLED) state.isNotesSyncing to viewModel::syncNotesNow else null
+            AppDestination.SETTINGS -> null
+            AppDestination.COURSES -> {
+                val openCourse = state.selectedCourseKey?.let { key ->
+                    state.moodleCourses.firstOrNull { PolslHubViewModel.courseKey(it.instanceId, it.courseId) == key }
+                }
+                if (openCourse != null) {
+                    val key = PolslHubViewModel.courseKey(openCourse.instanceId, openCourse.courseId)
+                    (key in state.loadingCourseKeys) to { viewModel.refreshCourseContents(openCourse.instanceId, openCourse.courseId) }
+                } else {
+                    state.isSyncing to viewModel::syncAllNow
+                }
+            }
+            else -> state.isSyncing to viewModel::syncAllNow
+        }
+        CompositionLocalProvider(
+            LocalCompactTopEndReserve provides compactTopEndReserveFor(destination, isWide),
+        ) {
+        PullToRefreshWrapper(
+            enabled = !isWide && refresh != null,
+            isRefreshing = refresh?.first == true,
+            onRefresh = { refresh?.second?.invoke() },
+        ) {
+            when (destination) {
+                AppDestination.TIMETABLE -> ScheduleScreen(
+                    state = state,
+                    isWide = isWide,
+                    useDockedInspector = useDockedLessonInspector,
+                    contentBottomPadding = contentBottomPadding,
+                    onRefresh = viewModel::syncAllNow,
+                    onSelectMode = viewModel::selectScheduleMode,
+                    onSelectDate = viewModel::selectDate,
+                    onShiftDays = viewModel::shiftDate,
+                    onJumpToday = viewModel::jumpToToday,
+                    onSelectPlan = viewModel::selectActivePlan,
+                    onOpenAddPlan = viewModel::openAddPlanDialog,
+                    onOpenManagePlans = { viewModel.selectDestination(AppDestination.SETTINGS) },
+                    onStartUsosLogin = { viewModel.startUsosLogin() },
+                    onInspectLesson = viewModel::inspectLesson,
+                    onInspectAssignment = viewModel::inspectAssignment,
+                    onCheckLecturerPlan = viewModel::openLecturerPlanLookup,
+                    onCheckRoomPlan = viewModel::openRoomPlanLookup,
+                    onSaveNote = viewModel::saveNote,
+                    onSavePreview = viewModel::savePreviewedPlan,
+                    onClosePreview = viewModel::closePlanPreview,
+                    onOpenCourses = if (state.moodleCourses.isNotEmpty()) {
+                        {
+                            viewModel.inspectLesson(null)
+                            viewModel.selectDestination(AppDestination.COURSES)
+                        }
+                    } else {
+                        null
+                    },
+                )
+
+                AppDestination.CHANGES -> ChangesScreen(
+                    state = state,
+                    isWide = isWide,
+                    contentBottomPadding = contentBottomPadding,
+                    onMarkAllSeen = viewModel::markAllChangesSeen,
+                    onMarkChangeSeen = viewModel::markChangeSeen,
+                    onRefresh = viewModel::syncAllNow,
+                    onClearHistory = viewModel::clearNotificationHistory,
+                    onOpenGrades = { viewModel.selectDestination(AppDestination.GRADES) },
+                    onOpenTimetable = { viewModel.selectDestination(AppDestination.TIMETABLE) },
+                    onOpenDeadlines = { viewModel.selectDestination(AppDestination.DEADLINES) },
+                    onOpenMail = { viewModel.selectDestination(AppDestination.MAIL) },
+                )
+
+                AppDestination.DEADLINES -> DeadlinesScreen(
+                    state = state,
+                    isWide = isWide,
+                    contentBottomPadding = contentBottomPadding,
+                    onSelectFilter = viewModel::selectDeadlineFilter,
+                    onSelectInstance = viewModel::selectDeadlineInstance,
+                    onRefresh = viewModel::syncAllNow,
+                    onOpenMoodleLogin = { viewModel.openMoodleLoginDialog() },
+                    onInspectAssignment = viewModel::inspectAssignment,
+                    onOpenCourses = { viewModel.selectDestination(AppDestination.COURSES) },
+                )
+
+                AppDestination.GRADES -> GradesScreen(
+                    state = state,
+                    isWide = isWide,
+                    contentBottomPadding = contentBottomPadding,
+                    onSelectTab = viewModel::selectGradesTab,
+                    onMarkUsosGradesSeen = viewModel::markAllUsosGradesSeen,
+                    onRefresh = viewModel::refreshGrades,
+                    onStartUsosLogin = { viewModel.startUsosLogin() },
+                    onReauthorizeUsosForCrstests = viewModel::reauthorizeUsosForCrstests,
+                    onOpenMoodleLogin = { viewModel.openMoodleLoginDialog() },
+                )
+
+                AppDestination.COURSES -> CoursesScreen(
+                    state = state,
+                    isWide = isWide,
+                    contentBottomPadding = contentBottomPadding,
+                    onSearchQueryChange = viewModel::updateCourseSearchQuery,
+                    onSelectCourse = viewModel::selectCourse,
+                    onRefreshCourse = viewModel::refreshCourseContents,
+                    onDownloadFile = viewModel::downloadAndOpenModuleFile,
+                    onOpenUrl = viewModel::openMoodleUrl,
+                    onOpenMoodleLogin = { viewModel.openMoodleLoginDialog() },
+                    onRefreshAll = viewModel::syncAllNow,
+                    onOpenDeadlines = { viewModel.selectDestination(AppDestination.DEADLINES) },
+                )
+
+                AppDestination.NOTES -> NotesScreen(
+                    state = state,
+                    isWide = isWide,
+                    contentBottomPadding = contentBottomPadding,
+                    onBack = null,
+                    onSelectNote = viewModel::selectNote,
+                    onSaveNote = viewModel::saveNote,
+                    onTogglePin = viewModel::toggleNotePin,
+                    onDeleteNote = viewModel::deleteNote,
+                    onSyncNow = viewModel::syncNotesNow,
+                )
+
+                AppDestination.MAIL -> MailScreen(
+                    state = state,
+                    isWide = isWide,
+                    contentBottomPadding = contentBottomPadding,
+                    onStartOutlookLogin = viewModel::startOutlookLogin,
+                    onRefreshMail = viewModel::refreshMail,
+                    onSelectMessage = viewModel::selectMailMessage,
+                    onUnreadOnlyChange = viewModel::setMailUnreadOnlyFilter,
+                    onSearchQueryChange = viewModel::updateMailSearchQuery,
+                    onOpenOutlookWeb = viewModel::openOutlookWeb,
+                    onOpenMailInBrowser = viewModel::openMailInBrowser,
+                )
+
+                AppDestination.SETTINGS -> SettingsScreen(
+                    state = state,
+                    isWide = isWide,
+                    contentBottomPadding = contentBottomPadding,
+                    onBack = if (!isWide) onSettingsBack else null,
+                    onStartUsosLogin = { viewModel.startUsosLogin() },
+                    onLogoutUsos = viewModel::logoutUsos,
+                    onSaveConsumerKeys = viewModel::saveConsumerCredentials,
+                    onClearConsumerOverride = viewModel::clearConsumerCredentialsOverride,
+                    onSelectPlan = viewModel::selectActivePlan,
+                    onDeletePlan = viewModel::deletePlan,
+                    onOpenAddPlan = viewModel::openAddPlanDialog,
+                    onOpenMoodleLogin = { slug -> viewModel.openMoodleLoginDialog(slug) },
+                    onSyncMoodleInstance = viewModel::syncMoodleInstance,
+                    onLogoutMoodleInstance = viewModel::logoutMoodleInstance,
+                    onOpenMailSetup = { viewModel.selectDestination(AppDestination.MAIL) },
+                    onLogoutOutlook = viewModel::logoutOutlook,
+                    onOpenOutlookWeb = viewModel::openOutlookWeb,
+                    onSelectTheme = viewModel::setThemePreset,
+                    onSelectSyncIntervalDays = viewModel::setSyncIntervalDays,
+                    onSyncAllNow = viewModel::syncAllNow,
+                    onExportIcs = viewModel::exportActivePlanToIcs,
+                    onUpdateNotificationPrefs = viewModel::updateNotificationPreferences,
+                    onSetCloseToTray = viewModel::setCloseToTray,
+                    onSendTestNotification = viewModel::sendTestNotification,
+                    onSetAutostartEnabled = viewModel::setAutostartEnabled,
+                    onSaveNotesSyncConfig = viewModel::saveNotesSyncConfig,
+                    onClearNotesSyncToken = viewModel::clearNotesSyncToken,
+                    onReopenOnboarding = viewModel::reopenOnboarding,
+                )
+            }
+        }
+        }
+    }
+}
+
+@Composable
+private fun FloatingGlassPillBottomBar(
+    state: PolslHubUiState,
+    onSelectDestination: (AppDestination) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalPolslColors.current
+    val chromeHaze = LocalChromeHazeState.current
+    val haptics = LocalHapticFeedback.current
+
+    Row(
+        modifier = modifier
+            .frostedGlass(
+                hazeState = chromeHaze,
+                shape = CircleShape,
+                tint = colors.glassPillTint,
+                bevelBrush = colors.strongBevelBrush,
+                blurRadius = 26.dp,
+                enableLiveBlur = true,
+            )
+            .padding(horizontal = 5.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppDestination.primaryTabs.forEach { destination ->
+            val selected = destination.isNavSelected(state.currentDestination)
+            val badgeCount = navBadgeCountFor(destination, state)
+            val activeBg = if (colors.isLight) colors.accent else colors.glassActivePillTint
+            val activeFg = if (colors.isLight) colors.onAccent else colors.textPrimary
+
+            Box(
+                modifier = Modifier
+                    .weight(if (selected) 1.06f else 0.988f)
+                    .clip(CircleShape)
+                    .then(
+                        if (selected) {
+                            Modifier
+                                .background(activeBg, CircleShape)
+                                .then(
+                                    if (!colors.isLight) {
+                                        Modifier.border(0.75.dp, colors.borderTop, CircleShape)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .interactiveClick {
+                        if (!selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelectDestination(destination)
+                    }
+                    .padding(horizontal = 2.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box {
+                        Icon(
+                            imageVector = destination.icon,
+                            contentDescription = destination.label,
+                            tint = if (selected) activeFg else colors.textSecondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        if (badgeCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.accentCoral)
+                                    .border(1.dp, Color.White, CircleShape),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = destination.shortLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.5.sp,
+                            color = if (selected) activeFg else colors.textSecondary,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingGlassNavigationRail(
+    state: PolslHubUiState,
+    onSelectDestination: (AppDestination) -> Unit,
+    onOpenCommandPalette: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalPolslColors.current
+    val chromeHaze = LocalChromeHazeState.current
+    val brandSubtitle = state.usosUserDisplayName?.takeIf { it.isNotBlank() } ?: "USOS · Moodle"
+
+    Column(
+        modifier = modifier
+            .frostedGlass(
+                hazeState = chromeHaze,
+                shape = PolslShapes.Rail,
+                tint = colors.glassPillTint,
+                bevelBrush = colors.bevelBrush,
+                blurRadius = 26.dp,
+            )
+            .padding(horizontal = 12.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+            ) {
+                PolslHubGeometricEmblem(size = 34.dp)
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "PolslHub",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = brandSubtitle,
+                        style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(CircleShape)
+                    .background(colors.glassSubtleTint, CircleShape)
+                    .border(0.75.dp, colors.borderTop, CircleShape)
+                    .interactiveClick(onClick = onOpenCommandPalette)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = "Szukaj",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "Szukaj…",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = colors.textSecondary,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                    )
+                }
+                Text(
+                    text = "Ctrl+K",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = colors.textTertiary,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                AppDestination.desktopTabs.forEach { destination ->
+                    val selected = destination.isNavSelected(state.currentDestination)
+                    val badgeCount = navBadgeCountFor(destination, state)
+                    val activeBg = if (colors.isLight) colors.accent else colors.glassActivePillTint
+                    val activeFg = if (colors.isLight) colors.onAccent else colors.textPrimary
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CircleShape)
+                            .then(
+                                if (selected) {
+                                    Modifier
+                                        .background(activeBg, CircleShape)
+                                        .then(
+                                            if (!colors.isLight) {
+                                                Modifier.border(0.75.dp, colors.borderTop, CircleShape)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .interactiveClick { onSelectDestination(destination) }
+                            .padding(horizontal = 13.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = destination.icon,
+                            contentDescription = destination.label,
+                            tint = if (selected) activeFg else colors.textSecondary,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Spacer(modifier = Modifier.width(11.dp))
+                        Text(
+                            text = destination.label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                color = if (selected) activeFg else colors.textSecondary,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (badgeCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(colors.accentCoral)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = badgeCount.toString(),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            HairlineDivider()
+
+            val settingsSelected = state.currentDestination == AppDestination.SETTINGS
+            val settingsActiveBg = if (colors.isLight) colors.accent else colors.glassActivePillTint
+            val settingsActiveFg = if (colors.isLight) colors.onAccent else colors.textPrimary
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(CircleShape)
+                    .then(
+                        if (settingsSelected) {
+                            Modifier
+                                .background(settingsActiveBg, CircleShape)
+                                .then(
+                                    if (!colors.isLight) {
+                                        Modifier.border(0.75.dp, colors.borderTop, CircleShape)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .interactiveClick { onSelectDestination(AppDestination.SETTINGS) }
+                    .padding(horizontal = 13.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = AppDestination.SETTINGS.icon,
+                    contentDescription = AppDestination.SETTINGS.label,
+                    tint = if (settingsSelected) settingsActiveFg else colors.textSecondary,
+                    modifier = Modifier.size(19.dp),
+                )
+                Spacer(modifier = Modifier.width(11.dp))
+                Text(
+                    text = AppDestination.SETTINGS.label,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        color = if (settingsSelected) settingsActiveFg else colors.textSecondary,
+                        fontWeight = if (settingsSelected) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingStatusBanner(
+    banner: UiBannerMessage,
+    hazeState: HazeState?,
+    onDismiss: () -> Unit,
+    onAuthAction: () -> Unit,
+) {
+    val colors = LocalPolslColors.current
+    val chromeHaze = hazeState
+    val focusManager = LocalFocusManager.current
+
+    Row(
+        modifier = Modifier
+            .frostedGlass(
+                hazeState = chromeHaze,
+                shape = CircleShape,
+                tint = when {
+                    banner.isError -> colors.urgentTint.compositeOver(colors.dialogSurface)
+                    chromeHaze != null -> colors.surfaceElevated
+                    else -> colors.dialogSurface
+                },
+                bevelBrush = colors.strongBevelBrush,
+                blurRadius = 24.dp,
+                enableLiveBlur = chromeHaze != null,
+            )
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = banner.text,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                color = colors.textPrimary,
+                fontWeight = FontWeight.Medium,
+            ),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (banner.authRequiredProvider != null) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(colors.accent)
+                    .interactiveClick(onClick = onAuthAction)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Text(
+                    text = "Zaloguj",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        color = colors.onAccent,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.Outlined.Close,
+            contentDescription = "Zamknij komunikat",
+            tint = colors.textSecondary,
+            modifier = Modifier
+                .size(18.dp)
+                .clip(CircleShape)
+                .focusProperties { canFocus = false }
+                .interactiveClick {
+                    focusManager.clearFocus(force = true)
+                    onDismiss()
+                },
+        )
+    }
+}
+
+private fun AppDestination.isCoursesGroup(): Boolean =
+    this == AppDestination.COURSES || this == AppDestination.DEADLINES
+
+/** Terminy lives under the Kursy tab, so Kursy stays highlighted for both. */
+private fun AppDestination.isNavSelected(current: AppDestination): Boolean =
+    this == current || (this == AppDestination.COURSES && current == AppDestination.DEADLINES)
+
+private fun navBadgeCountFor(destination: AppDestination, state: PolslHubUiState): Int =
+    badgeCountFor(destination, state) +
+        if (destination == AppDestination.COURSES) badgeCountFor(AppDestination.DEADLINES, state) else 0
+
+/** Space reserved at the end of screen headers for the floating top-right cluster (phone only). */
+private fun compactTopEndReserveFor(destination: AppDestination, isWide: Boolean): Dp = when {
+    isWide -> 0.dp
+    destination == AppDestination.SETTINGS -> 0.dp
+    else -> {
+        val buttons = if (destination != AppDestination.CHANGES) 2 else 1
+        (34 * buttons + 6 * (buttons - 1) + 6).dp
+    }
+}
+
+@Composable
+private fun ExitHintPill(hazeState: HazeState?) {
+    val colors = LocalPolslColors.current
+    Row(
+        modifier = Modifier
+            .frostedGlass(
+                hazeState = hazeState,
+                shape = CircleShape,
+                tint = if (hazeState != null) colors.glassPillTint else colors.dialogSurface,
+                bevelBrush = colors.strongBevelBrush,
+                blurRadius = 24.dp,
+                enableLiveBlur = hazeState != null,
+            )
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "Naciśnij ponownie, aby wyjść",
+            style = MaterialTheme.typography.labelLarge.copy(
+                color = colors.textPrimary,
+                fontWeight = FontWeight.Medium,
+            ),
+            maxLines = 1,
+        )
+    }
+}
+
+private fun badgeCountFor(destination: AppDestination, state: PolslHubUiState): Int = when (destination) {
+    AppDestination.CHANGES -> state.unseenNotificationsCount
+    AppDestination.GRADES -> state.newUsosGradesCount
+    AppDestination.MAIL -> state.unreadMailCount
+    else -> 0
+}

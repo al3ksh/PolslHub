@@ -1,0 +1,633 @@
+package pl.polslhub.app
+
+import pl.polslhub.platform.LessonReminderScheduler
+import pl.polslhub.platform.LessonReminderPlanner
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.Instant
+import pl.polslhub.ui.util.DateTimeFormatters
+import pl.polslhub.platform.NotificationPreferences
+import io.ktor.client.HttpClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.Clock
+import pl.polslhub.db.DatabaseDriverFactory
+import pl.polslhub.db.PolslHubDatabase
+import pl.polslhub.db.createPolslHubDatabase
+import pl.polslhub.mail.OutlookAuthClient
+import pl.polslhub.mail.OutlookGraphClient
+import pl.polslhub.mail.OutlookRepository
+import pl.polslhub.model.NotificationHistoryStore
+import pl.polslhub.model.SyncResult
+import pl.polslhub.moodle.MoodleApiClient
+import pl.polslhub.moodle.MoodleRepository
+import pl.polslhub.notes.NotesRepository
+import pl.polslhub.notes.NotesSyncClient
+import pl.polslhub.notes.NotesSyncMode
+import pl.polslhub.platform.BackgroundSyncRegistry
+import pl.polslhub.platform.FileSaver
+import pl.polslhub.platform.NotificationBridge
+import pl.polslhub.platform.NotificationChannelKind
+import pl.polslhub.platform.OAuthCallbackProvider
+import pl.polslhub.platform.PlatformBridge
+import pl.polslhub.platform.SecretStore
+import pl.polslhub.platform.SyncTrigger
+import pl.polslhub.platform.createPolslHttpClient
+import pl.polslhub.ui.PolslHubViewModel
+import pl.polslhub.usos.UsosApiClient
+import pl.polslhub.usos.UsosGradesSyncResult
+import pl.polslhub.usos.UsosOAuthClient
+import pl.polslhub.usos.UsosRepository
+import pl.polslhub.usos.UsosTestsSyncResult
+
+enum class OneUiThemePreset(
+    val dbValue: String,
+    val displayName: String,
+    val subtitle: String,
+    val isLight: Boolean,
+) {
+    // 5 Jasnych
+    LIGHT(
+        dbValue = "light",
+        displayName = "Jasny",
+        subtitle = "Chłodny błękit i czyste szkło",
+        isLight = true,
+    ),
+    LIGHT_PEACH(
+        dbValue = "light_peach",
+        displayName = "Brzoskwinia",
+        subtitle = "Błękit nieba i ciepły pastel",
+        isLight = true,
+    ),
+    LIGHT_MINT(
+        dbValue = "light_mint",
+        displayName = "Szałwia",
+        subtitle = "Świeża mięta i spokojna zieleń",
+        isLight = true,
+    ),
+    LIGHT_LAVENDER(
+        dbValue = "light_lavender",
+        displayName = "Lawenda",
+        subtitle = "Delikatny perłowy fiolet",
+        isLight = true,
+    ),
+    LIGHT_PAPER(
+        dbValue = "light_paper",
+        displayName = "Papier",
+        subtitle = "Ciepły krem bez męczenia oczu",
+        isLight = true,
+    ),
+
+    // 5 Ciemnych
+    OBSIDIAN(
+        dbValue = "obsidian",
+        displayName = "Obsydian",
+        subtitle = "Głęboka czerń OLED bez odblasków",
+        isLight = false,
+    ),
+    GRAPHITE(
+        dbValue = "graphite",
+        displayName = "Grafit",
+        subtitle = "Matowy antracyt o wysokim kontraście",
+        isLight = false,
+    ),
+    MIDNIGHT(
+        dbValue = "midnight",
+        displayName = "Granat",
+        subtitle = "Głęboki granat do nocnego czytania",
+        isLight = false,
+    ),
+    EMERALD(
+        dbValue = "emerald",
+        displayName = "Szmaragd",
+        subtitle = "Ciemna leśna zieleń nocą",
+        isLight = false,
+    ),
+    AMETHYST(
+        dbValue = "amethyst",
+        displayName = "Ametyst",
+        subtitle = "Głęboki fiolet do pracy nocą",
+        isLight = false,
+    );
+
+    companion object {
+        fun fromDb(value: String?): OneUiThemePreset = when (value) {
+            "sunset" -> LIGHT_PEACH
+            "aurora" -> MIDNIGHT
+            else -> entries.firstOrNull { it.dbValue == value } ?: OBSIDIAN
+        }
+    }
+}
+
+data class FullSyncReport(
+    val scheduleResult: SyncResult,
+    val gradesResult: UsosGradesSyncResult?,
+    val moodleResult: SyncResult?,
+    val newChangesCount: Int,
+    val newGradesCount: Int,
+    val upcoming24hCount: Int,
+    val mailResult: SyncResult? = null,
+    val newUnreadMailCount: Int = 0,
+    val crstestsResult: UsosTestsSyncResult? = null,
+    val notesResult: SyncResult? = null,
+)
+
+/**
+ * Coordinates sequential USOS + Moodle + Outlook + Notes syncs, emits platform notifications on schedule
+ * changes / new USOS grades / 24h Moodle deadlines / new unread mail, and invokes [onAfterSync] (e.g. Glance refresh).
+ */
+class SyncCoordinator(
+    private val database: PolslHubDatabase,
+    private val usosRepository: UsosRepository,
+    private val moodleRepository: MoodleRepository,
+    private val oauthClient: UsosOAuthClient,
+    private val platformBridge: PlatformBridge,
+    private val outlookRepository: OutlookRepository? = null,
+    private val notesRepository: NotesRepository? = null,
+    private val onAfterSync: suspend () -> Unit = {},
+    private val clockMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val notificationPreferences: () -> NotificationPreferences = { NotificationPreferences() },
+    private val notificationHistory: NotificationHistoryStore? = null,
+) {
+    private val syncMutex = Mutex()
+    private val notificationBridge: NotificationBridge? = platformBridge as? NotificationBridge
+
+    suspend fun syncAll(trigger: SyncTrigger): FullSyncReport = syncMutex.withLock {
+        val activePlan = usosRepository.getActivePlan() ?: usosRepository.ensureDefaultPlan()
+        val usosLoggedIn = oauthClient.isLoggedIn()
+
+        var newChangesCount = 0
+        val scheduleResult: SyncResult = when (trigger) {
+            SyncTrigger.MANUAL,
+            SyncTrigger.PERIODIC_SCHEDULE,
+            -> {
+                val maxChangeIdBefore = usosRepository.getAllChanges().maxOfOrNull { it.id } ?: 0L
+                val result = usosRepository.syncPlan(activePlan.id)
+                val newChanges = usosRepository.getChangesByPlan(activePlan.id)
+                    .filter { it.id > maxChangeIdBefore }
+                newChangesCount = newChanges.size
+                if (newChanges.isNotEmpty()) {
+                    val body = if (newChanges.size == 1) {
+                        newChanges.first().summary
+                    } else {
+                        "Wykryto ${newChanges.size} zmian w planie. ${newChanges.first().summary}"
+                    }
+                    sendNotification(
+                        title = "Zmiana w planie: ${activePlan.name}",
+                        body = body,
+                        notificationId = NOTIF_ID_PLAN_CHANGES,
+                        channel = NotificationChannelKind.PLAN_CHANGES,
+                    )
+                }
+                result
+            }
+            SyncTrigger.PERIODIC_DAILY -> SyncResult.Success(
+                syncedAtEpochMs = clockMillis(),
+                itemsUpdated = 0,
+            )
+        }
+
+        val gradesResult = if (usosLoggedIn) {
+            usosRepository.syncGrades().also { result ->
+                if (result.newGradesCount > 0) {
+                    sendNotification(
+                        title = "Nowa ocena w USOS",
+                        body = if (result.newGradesCount == 1) {
+                            "Pojawiła się 1 nowa ocena w USOS. Sprawdź zakładkę Oceny."
+                        } else {
+                            "Pojawiło się ${result.newGradesCount} nowych ocen w USOS."
+                        },
+                        notificationId = NOTIF_ID_GRADES,
+                        channel = NotificationChannelKind.GRADES,
+                    )
+                }
+            }
+        } else {
+            null
+        }
+
+        val crstestsResult = if (
+            usosLoggedIn &&
+            (trigger == SyncTrigger.MANUAL || trigger == SyncTrigger.PERIODIC_DAILY)
+        ) {
+            val result = usosRepository.syncCrstests()
+            runCatching {
+                database.settingQueries.upsertSetting(
+                    AppContainer.KEY_CRSTESTS_SCOPE_MISSING,
+                    result.missingScope.toString(),
+                )
+            }
+            result
+        } else {
+            null
+        }
+
+        val moodleInstances = moodleRepository.getInstances()
+        val moodleResult = if (moodleInstances.isNotEmpty()) {
+            moodleRepository.syncAllInstances(includeCourseContents = false)
+        } else {
+            null
+        }
+
+        val upcoming24hCount = notifyUpcomingDeadlines()
+
+        var newUnreadMailCount = 0
+        val mailResult = if (
+            (trigger == SyncTrigger.MANUAL || trigger == SyncTrigger.PERIODIC_DAILY) &&
+            outlookRepository != null &&
+            outlookRepository.isLoggedIn()
+        ) {
+            val unreadBefore = outlookRepository.getInboxMessages().count { !it.isRead }
+            val result = outlookRepository.syncInbox()
+            if (result is SyncResult.Success) {
+                val inbox = outlookRepository.getInboxMessages()
+                val unreadAfter = inbox.count { !it.isRead }
+                if (unreadAfter > unreadBefore) {
+                    newUnreadMailCount = unreadAfter - unreadBefore
+                    val newestUnread = inbox.firstOrNull { !it.isRead }
+                    val title = if (newUnreadMailCount == 1) {
+                        "Nowa wiadomość w poczcie"
+                    } else {
+                        "Nowe wiadomości w poczcie ($newUnreadMailCount)"
+                    }
+                    val body = newestUnread?.let { "${it.senderName}: ${it.subject}" }
+                        ?: "Sprawdź skrzynkę @student.polsl.pl."
+                    sendNotification(
+                        title = title,
+                        body = body,
+                        notificationId = NOTIF_ID_MAIL,
+                        channel = NotificationChannelKind.MAIL,
+                    )
+                }
+            }
+            result
+        } else {
+            null
+        }
+
+        val notesRepo = notesRepository
+        val notesResult = if (notesRepo != null) {
+            val notesConfig = runCatching { notesRepo.getSyncConfig() }.getOrNull()
+            if (notesConfig != null && notesConfig.mode != NotesSyncMode.DISABLED) {
+                notesRepo.syncWithServer()
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+
+        if (trigger != SyncTrigger.PERIODIC_DAILY || newChangesCount > 0 || moodleInstances.isNotEmpty() || newUnreadMailCount > 0) {
+            try {
+                onAfterSync()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Widget refresh errors must never abort sync completion.
+            }
+        }
+
+        FullSyncReport(
+            scheduleResult = scheduleResult,
+            gradesResult = gradesResult,
+            moodleResult = moodleResult,
+            newChangesCount = newChangesCount,
+            newGradesCount = gradesResult?.newGradesCount ?: 0,
+            upcoming24hCount = upcoming24hCount,
+            mailResult = mailResult,
+            newUnreadMailCount = newUnreadMailCount,
+            crstestsResult = crstestsResult,
+            notesResult = notesResult,
+        )
+    }
+
+    private fun notifyUpcomingDeadlines(): Int {
+        val nowMs = clockMillis()
+        val leadHours = notificationPreferences().deadlineLeadHours
+        val dueSoon = moodleRepository.getAssignmentsDueWithin(nowMs, leadHours)
+        if (dueSoon.isEmpty()) return 0
+
+        val alreadyNotified = loadNotifiedDeadlines(nowMs)
+        val freshDue = dueSoon.filter { it.id !in alreadyNotified }
+        if (freshDue.isNotEmpty()) {
+            val title = if (freshDue.size == 1) {
+                "Zbliża się termin (${leadHours}h): ${freshDue.first().name}"
+            } else {
+                "Zbliżają się terminy (${leadHours}h): ${freshDue.size} zadań"
+            }
+            val body = if (freshDue.size == 1) {
+                val item = freshDue.first()
+                item.courseName?.let { "$it — termin oddania w ciągu najbliższych $leadHours godzin." }
+                    ?: "Termin oddania zadania upływa w ciągu najbliższych $leadHours godzin."
+            } else {
+                freshDue.take(3).joinToString(" • ") { item ->
+                    val course = item.courseName?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                    "${item.name}$course"
+                }
+            }
+            sendNotification(
+                title = title,
+                body = body,
+                notificationId = NOTIF_ID_DEADLINES,
+                channel = NotificationChannelKind.DEADLINES,
+            )
+
+            val updated = LinkedHashMap(alreadyNotified)
+            for (item in freshDue) {
+                updated[item.id] = nowMs
+            }
+            saveNotifiedDeadlines(updated)
+        }
+        return dueSoon.size
+    }
+
+    private fun loadNotifiedDeadlines(nowMs: Long): Map<String, Long> {
+        val raw = runCatching {
+            database.settingQueries.selectSetting(KEY_NOTIFIED_DEADLINES).executeAsOneOrNull()
+        }.getOrNull().orEmpty()
+        if (raw.isBlank()) return emptyMap()
+        val cutoff = nowMs - DEADLINE_DEDUP_WINDOW_MS
+        val result = LinkedHashMap<String, Long>()
+        for (entry in raw.split(';')) {
+            val idx = entry.lastIndexOf('@')
+            if (idx <= 0) continue
+            val id = entry.substring(0, idx)
+            val ts = entry.substring(idx + 1).toLongOrNull() ?: continue
+            if (ts >= cutoff) {
+                result[id] = ts
+            }
+        }
+        return result
+    }
+
+    private fun saveNotifiedDeadlines(entries: Map<String, Long>) {
+        val serialized = entries.entries
+            .take(50)
+            .joinToString(";") { (id, ts) -> "$id@$ts" }
+        runCatching {
+            database.settingQueries.upsertSetting(KEY_NOTIFIED_DEADLINES, serialized)
+        }
+    }
+
+    private fun sendNotification(
+        title: String,
+        body: String,
+        notificationId: Int,
+        channel: NotificationChannelKind,
+    ) {
+        // History is recorded even when the OS notification is disabled or muted by quiet hours.
+        runCatching {
+            notificationHistory?.record(
+                channel = channel,
+                title = title,
+                body = body,
+                timestampMs = clockMillis(),
+                target = when (channel) {
+                    NotificationChannelKind.PLAN_CHANGES, NotificationChannelKind.LESSONS -> "timetable"
+                    NotificationChannelKind.GRADES -> "grades"
+                    NotificationChannelKind.DEADLINES -> "deadlines"
+                    NotificationChannelKind.MAIL -> "mail"
+                },
+            )
+        }
+        val prefs = notificationPreferences()
+        if (!prefs.isEnabled(channel)) return
+        val localHour = Instant.fromEpochMilliseconds(clockMillis())
+            .toLocalDateTime(DateTimeFormatters.WARSAW_TZ).hour
+        if (prefs.isQuietAt(localHour)) return
+        if (notificationBridge != null) {
+            notificationBridge.showNotification(
+                title = title,
+                body = body,
+                notificationId = notificationId,
+                channel = channel,
+            )
+        } else {
+            platformBridge.showNotification(
+                title = title,
+                body = body,
+                notificationId = notificationId,
+            )
+        }
+    }
+
+    private companion object {
+        const val KEY_NOTIFIED_DEADLINES = "notified_deadline_ids"
+        const val DEADLINE_DEDUP_WINDOW_MS = 48L * 3_600_000L
+        const val NOTIF_ID_PLAN_CHANGES = 1001
+        const val NOTIF_ID_GRADES = 1002
+        const val NOTIF_ID_DEADLINES = 1003
+        const val NOTIF_ID_MAIL = 1004
+    }
+}
+
+/**
+ * Dependency container shared across Android and Desktop entry points.
+ *
+ * Security: uses a shared Ktor [HttpClient] with timeouts and zero HTTP logging so secrets
+ * (Consumer Secret, OAuth tokens, Moodle tokens, passwords) are never logged.
+ */
+class AppContainer(
+    driverFactory: DatabaseDriverFactory,
+    val secretStore: SecretStore,
+    val platformBridge: PlatformBridge,
+    val fileSaver: FileSaver,
+    val oauthCallbackProvider: OAuthCallbackProvider,
+    private val onAfterSync: suspend () -> Unit = {},
+    customHttpClient: HttpClient? = null,
+) : AutoCloseable {
+
+    val database: PolslHubDatabase = createPolslHubDatabase(driverFactory)
+    private val ownsHttpClient: Boolean = customHttpClient == null
+    val httpClient: HttpClient = customHttpClient ?: createDefaultHttpClient()
+
+    val oauthClient: UsosOAuthClient = UsosOAuthClient(
+        httpClient = httpClient,
+        secretStore = secretStore,
+    )
+    val usosApiClient: UsosApiClient = UsosApiClient(
+        httpClient = httpClient,
+        oauthClient = oauthClient,
+    )
+    val usosRepository: UsosRepository = UsosRepository(
+        database = database,
+        apiClient = usosApiClient,
+        oauthClient = oauthClient,
+    )
+    val moodleApiClient: MoodleApiClient = MoodleApiClient(
+        httpClient = httpClient,
+    )
+    val moodleRepository: MoodleRepository = MoodleRepository(
+        database = database,
+        apiClient = moodleApiClient,
+        secretStore = secretStore,
+    )
+    val outlookAuthClient: OutlookAuthClient = OutlookAuthClient(
+        httpClient = httpClient,
+        secretStore = secretStore,
+    )
+    val outlookGraphClient: OutlookGraphClient = OutlookGraphClient(
+        httpClient = httpClient,
+    )
+    val outlookRepository: OutlookRepository = OutlookRepository(
+        database = database,
+        authClient = outlookAuthClient,
+        graphClient = outlookGraphClient,
+    )
+    val notesSyncClient: NotesSyncClient = NotesSyncClient(
+        httpClient = httpClient,
+    )
+    val notesRepository: NotesRepository = NotesRepository(
+        database = database,
+        secretStore = secretStore,
+        syncClient = notesSyncClient,
+    )
+
+    val notificationHistory: NotificationHistoryStore = NotificationHistoryStore(database)
+
+    val syncCoordinator: SyncCoordinator = SyncCoordinator(
+        database = database,
+        usosRepository = usosRepository,
+        moodleRepository = moodleRepository,
+        oauthClient = oauthClient,
+        platformBridge = platformBridge,
+        outlookRepository = outlookRepository,
+        notesRepository = notesRepository,
+        onAfterSync = {
+            onAfterSync()
+            rescheduleLessonReminders()
+        },
+        notificationPreferences = { getNotificationPreferences() },
+        notificationHistory = notificationHistory,
+    )
+
+    private val backgroundSyncHandler: suspend (SyncTrigger) -> Unit = { trigger ->
+        syncCoordinator.syncAll(trigger)
+    }
+
+    init {
+        usosRepository.ensureDefaultPlan()
+        BackgroundSyncRegistry.onBackgroundSync = backgroundSyncHandler
+    }
+
+    fun getThemePreset(): OneUiThemePreset {
+        val raw = runCatching {
+            database.settingQueries.selectSetting(KEY_THEME_PRESET).executeAsOneOrNull()
+        }.getOrNull()
+        return OneUiThemePreset.fromDb(raw)
+    }
+
+    fun setThemePreset(preset: OneUiThemePreset) {
+        database.settingQueries.upsertSetting(KEY_THEME_PRESET, preset.dbValue)
+    }
+
+    fun getNotificationPreferences(): NotificationPreferences = NotificationPreferences.parse(
+        runCatching {
+            database.settingQueries.selectSetting(KEY_NOTIFICATION_PREFS).executeAsOneOrNull()
+        }.getOrNull(),
+    )
+
+    fun setNotificationPreferences(prefs: NotificationPreferences) {
+        database.settingQueries.upsertSetting(KEY_NOTIFICATION_PREFS, prefs.serialize())
+        rescheduleLessonReminders()
+    }
+
+    /**
+     * Re-plans "class starts soon" reminders for the active plan's next 8 days. Called on start,
+     * after every sync, and when the active plan or notification preferences change.
+     */
+    fun rescheduleLessonReminders() {
+        val scheduler = platformBridge as? LessonReminderScheduler ?: return
+        runCatching {
+            val prefs = getNotificationPreferences()
+            val plan = usosRepository.getActivePlan()
+            if (prefs.lessonReminderMinutes <= 0 || plan == null) {
+                scheduler.replaceLessonReminders(emptyList())
+                return
+            }
+            val nowMs = DateTimeFormatters.nowMs()
+            val lessons = usosRepository.getLessonsInRange(plan.id, nowMs, nowMs + 8L * 24 * 3_600_000L)
+            val reminders = LessonReminderPlanner.plan(lessons, prefs.lessonReminderMinutes, nowMs)
+                .filterNot { reminder ->
+                    val hour = Instant.fromEpochMilliseconds(reminder.fireAtEpochMs)
+                        .toLocalDateTime(DateTimeFormatters.WARSAW_TZ).hour
+                    prefs.isQuietAt(hour)
+                }
+            scheduler.replaceLessonReminders(reminders)
+        }
+    }
+
+    fun getCloseToTray(): Boolean = runCatching {
+        database.settingQueries.selectSetting(KEY_CLOSE_TO_TRAY).executeAsOneOrNull()
+    }.getOrNull()?.toBooleanStrictOrNull() ?: true
+
+    fun setCloseToTray(enabled: Boolean) {
+        database.settingQueries.upsertSetting(KEY_CLOSE_TO_TRAY, enabled.toString())
+    }
+
+    /** null = never decided (fresh install or install from before onboarding existed). */
+    fun getOnboardingCompleted(): Boolean? = runCatching {
+        database.settingQueries.selectSetting(KEY_ONBOARDING_COMPLETED).executeAsOneOrNull()
+    }.getOrNull()?.toBooleanStrictOrNull()
+
+    fun setOnboardingCompleted(completed: Boolean) {
+        runCatching {
+            database.settingQueries.upsertSetting(KEY_ONBOARDING_COMPLETED, completed.toString())
+        }
+    }
+
+    fun getCrstestsScopeMissing(): Boolean = runCatching {
+        database.settingQueries.selectSetting(KEY_CRSTESTS_SCOPE_MISSING).executeAsOneOrNull()
+    }.getOrNull()?.toBooleanStrictOrNull() ?: false
+
+    fun setCrstestsScopeMissing(missing: Boolean) {
+        runCatching {
+            database.settingQueries.upsertSetting(KEY_CRSTESTS_SCOPE_MISSING, missing.toString())
+        }
+    }
+
+    fun getSyncIntervalDays(): Int {
+        val raw = runCatching {
+            database.settingQueries.selectSetting(KEY_SYNC_INTERVAL_DAYS).executeAsOneOrNull()
+        }.getOrNull()
+        return raw?.toIntOrNull()?.takeIf { it in ALLOWED_SYNC_INTERVAL_DAYS } ?: DEFAULT_SYNC_INTERVAL_DAYS
+    }
+
+    fun setSyncIntervalDays(days: Int) {
+        val safeDays = if (days in ALLOWED_SYNC_INTERVAL_DAYS) days else DEFAULT_SYNC_INTERVAL_DAYS
+        database.settingQueries.upsertSetting(KEY_SYNC_INTERVAL_DAYS, safeDays.toString())
+        platformBridge.scheduleBackgroundSync(safeDays * 24L)
+    }
+
+    fun scheduleConfiguredBackgroundSync() {
+        val days = getSyncIntervalDays()
+        platformBridge.scheduleBackgroundSync(days * 24L)
+        rescheduleLessonReminders()
+    }
+
+    fun createViewModel(): PolslHubViewModel = PolslHubViewModel(
+        container = this,
+    )
+
+    override fun close() {
+        if (BackgroundSyncRegistry.onBackgroundSync === backgroundSyncHandler) {
+            BackgroundSyncRegistry.onBackgroundSync = null
+        }
+        if (ownsHttpClient) {
+            httpClient.close()
+        }
+    }
+
+    companion object {
+        const val KEY_THEME_PRESET = "theme_preset"
+        const val KEY_SYNC_INTERVAL_DAYS = "sync_interval_days"
+        const val KEY_NOTIFICATION_PREFS = "notification_prefs"
+        const val KEY_CLOSE_TO_TRAY = "close_to_tray"
+        const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+        const val KEY_CRSTESTS_SCOPE_MISSING = "crstests_scope_missing"
+        const val DEFAULT_SYNC_INTERVAL_DAYS = 7
+        val ALLOWED_SYNC_INTERVAL_DAYS: List<Int> = listOf(1, 3, 7, 14)
+
+        fun createDefaultHttpClient(): HttpClient = createPolslHttpClient()
+    }
+}

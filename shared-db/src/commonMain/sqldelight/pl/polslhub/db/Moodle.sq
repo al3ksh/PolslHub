@@ -1,0 +1,172 @@
+-- Moodle instances (faculty portals at platforma.polsl.pl/<slug>/)
+CREATE TABLE moodle_instance (
+    id TEXT NOT NULL PRIMARY KEY,
+    slug TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    base_url TEXT NOT NULL,
+    user_id INTEGER,
+    full_name TEXT,
+    username TEXT,
+    last_synced_at INTEGER
+);
+
+selectAllMoodleInstances:
+SELECT * FROM moodle_instance ORDER BY display_name ASC;
+
+selectMoodleInstanceById:
+SELECT * FROM moodle_instance WHERE id = ?;
+
+upsertMoodleInstance:
+INSERT OR REPLACE INTO moodle_instance(
+    id, slug, display_name, base_url, user_id, full_name, username, last_synced_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteMoodleInstanceById:
+DELETE FROM moodle_instance WHERE id = ?;
+
+-- Moodle enrolled courses
+CREATE TABLE moodle_course (
+    id TEXT NOT NULL PRIMARY KEY,
+    instance_id TEXT NOT NULL,
+    course_id INTEGER NOT NULL,
+    short_name TEXT NOT NULL,
+    full_name TEXT NOT NULL,
+    visible INTEGER NOT NULL DEFAULT 1,
+    fetched_at INTEGER NOT NULL
+);
+
+CREATE INDEX idx_moodle_course_instance ON moodle_course(instance_id, full_name);
+
+selectAllMoodleCourses:
+SELECT * FROM moodle_course ORDER BY full_name ASC;
+
+selectMoodleCoursesByInstance:
+SELECT * FROM moodle_course WHERE instance_id = ? ORDER BY full_name ASC;
+
+upsertMoodleCourse:
+INSERT OR REPLACE INTO moodle_course(
+    id, instance_id, course_id, short_name, full_name, visible, fetched_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+deleteMoodleCoursesByInstance:
+DELETE FROM moodle_course WHERE instance_id = ?;
+
+-- Moodle assignments / calendar deadlines
+CREATE TABLE moodle_assignment (
+    id TEXT NOT NULL PRIMARY KEY,
+    instance_id TEXT NOT NULL,
+    course_id INTEGER NOT NULL,
+    course_name TEXT,
+    assignment_id INTEGER,
+    name TEXT NOT NULL,
+    description TEXT,
+    due_epoch_ms INTEGER NOT NULL,
+    cutoff_epoch_ms INTEGER,
+    submitted INTEGER NOT NULL DEFAULT 0,
+    url TEXT,
+    source TEXT NOT NULL, -- calendar | assign
+    fetched_at INTEGER NOT NULL
+);
+
+CREATE INDEX idx_moodle_assignment_due ON moodle_assignment(due_epoch_ms ASC);
+
+selectAllMoodleAssignments:
+SELECT * FROM moodle_assignment ORDER BY due_epoch_ms ASC;
+
+selectUpcomingMoodleAssignments:
+SELECT * FROM moodle_assignment
+WHERE due_epoch_ms >= ?
+ORDER BY due_epoch_ms ASC;
+
+selectMoodleAssignmentsInRange:
+SELECT * FROM moodle_assignment
+WHERE due_epoch_ms >= ? AND due_epoch_ms < ?
+ORDER BY due_epoch_ms ASC;
+
+upsertMoodleAssignment:
+INSERT OR REPLACE INTO moodle_assignment(
+    id, instance_id, course_id, course_name, assignment_id, name, description,
+    due_epoch_ms, cutoff_epoch_ms, submitted, url, source, fetched_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteMoodleAssignmentsByInstance:
+DELETE FROM moodle_assignment WHERE instance_id = ?;
+
+-- Moodle grade items
+CREATE TABLE moodle_grade (
+    id TEXT NOT NULL PRIMARY KEY,
+    instance_id TEXT NOT NULL,
+    course_id INTEGER NOT NULL,
+    course_name TEXT,
+    item_name TEXT NOT NULL,
+    grade_formatted TEXT,
+    grade_raw REAL,
+    grade_max REAL,
+    percentage TEXT,
+    feedback TEXT,
+    fetched_at INTEGER NOT NULL
+);
+
+CREATE INDEX idx_moodle_grade_course ON moodle_grade(instance_id, course_id);
+
+selectAllMoodleGrades:
+SELECT * FROM moodle_grade ORDER BY course_name ASC, item_name ASC;
+
+selectMoodleGradesByCourse:
+SELECT * FROM moodle_grade
+WHERE instance_id = ? AND course_id = ?
+ORDER BY item_name ASC;
+
+upsertMoodleGrade:
+INSERT OR REPLACE INTO moodle_grade(
+    id, instance_id, course_id, course_name, item_name,
+    grade_formatted, grade_raw, grade_max, percentage, feedback, fetched_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteMoodleGradesByInstance:
+DELETE FROM moodle_grade WHERE instance_id = ?;
+
+-- Moodle course sections and modules/files
+CREATE TABLE moodle_course_module (
+    id TEXT NOT NULL PRIMARY KEY,
+    instance_id TEXT NOT NULL,
+    course_id INTEGER NOT NULL,
+    section_id INTEGER NOT NULL,
+    section_name TEXT NOT NULL,
+    section_position INTEGER NOT NULL,
+    module_id INTEGER NOT NULL,
+    module_name TEXT NOT NULL,
+    mod_type TEXT NOT NULL,
+    description TEXT,
+    url TEXT,
+    file_name TEXT,
+    file_url TEXT,
+    file_size INTEGER,
+    mime_type TEXT,
+    fetched_at INTEGER NOT NULL
+);
+
+CREATE INDEX idx_moodle_module_course ON moodle_course_module(instance_id, course_id, section_position, module_id);
+
+selectMoodleModulesByCourse:
+SELECT * FROM moodle_course_module
+WHERE instance_id = ? AND course_id = ?
+ORDER BY section_position ASC, module_id ASC;
+
+upsertMoodleCourseModule:
+INSERT OR REPLACE INTO moodle_course_module(
+    id, instance_id, course_id, section_id, section_name, section_position,
+    module_id, module_name, mod_type, description, url, file_name, file_url,
+    file_size, mime_type, fetched_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteMoodleModulesByCourse:
+DELETE FROM moodle_course_module WHERE instance_id = ? AND course_id = ?;
+
+deleteMoodleModulesByInstance:
+DELETE FROM moodle_course_module WHERE instance_id = ?;

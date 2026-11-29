@@ -1,0 +1,1425 @@
+package pl.polslhub.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Apartment
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.MeetingRoom
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.StickyNote2
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import pl.polslhub.ui.PolslHubViewModel
+import pl.polslhub.model.Lesson
+import pl.polslhub.model.MoodleAssignment
+import pl.polslhub.model.StudentNote
+import pl.polslhub.moodle.PolslMoodleCatalog
+import pl.polslhub.ui.AddPlanTab
+import pl.polslhub.ui.PolslHubUiState
+import pl.polslhub.ui.UsosOAuthDialogState
+import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.util.DateTimeFormatters
+
+@Composable
+fun LessonDetailDialog(
+    lesson: Lesson,
+    onDismiss: () -> Unit,
+    onCheckLecturerPlan: ((String) -> Unit)? = null,
+    onCheckRoomPlan: ((roomNumber: String, buildingName: String?) -> Unit)? = null,
+    onGoToCourses: (() -> Unit)? = null,
+    linkedNote: StudentNote? = null,
+    onSaveNote: ((
+        id: String?,
+        title: String,
+        body: String,
+        lessonId: String?,
+        courseId: String?,
+        courseName: String?,
+        pinned: Boolean,
+    ) -> Unit)? = null,
+) {
+    val colors = LocalPolslColors.current
+    val focusManager = LocalFocusManager.current
+    val style = lessonStyleFor(lesson.classType, colors.isLight)
+    val date = DateTimeFormatters.toLocalDate(lesson.startEpochMs)
+    val dateLabel = DateTimeFormatters.formatFullDate(date)
+    val timeLabel = "${DateTimeFormatters.formatTimeRange(lesson.startEpochMs, lesson.endEpochMs)} · ${DateTimeFormatters.formatDuration(lesson.startEpochMs, lesson.endEpochMs)}"
+
+    val lecturersText = lesson.lecturers?.takeIf { it.isNotBlank() }
+    val lecturerList = remember(lecturersText) {
+        lecturersText?.let { PolslHubViewModel.splitLecturers(it) }.orEmpty()
+    }
+    val roomNumber = lesson.room?.trim()?.takeIf { it.isNotEmpty() }
+    val locationParts = remember(lesson.room, lesson.building) {
+        buildList {
+            cleanDetailText(lesson.room)?.let { add("Sala $it") }
+            lesson.building?.split('/', '\n')?.mapNotNull { cleanDetailText(it) }?.let { addAll(it) }
+        }
+    }
+    val lecturersDisplay = remember(lecturersText, lecturerList) {
+        val parts = lecturerList.mapNotNull { cleanDetailText(it) }
+        if (parts.isNotEmpty()) parts.joinToString("\n") else cleanDetailText(lecturersText).orEmpty()
+    }
+    val showPlanSection = (onCheckLecturerPlan != null && lecturerList.isNotEmpty()) ||
+        (onCheckRoomPlan != null && roomNumber != null)
+
+    LessonSheetDialog(
+        onDismiss = onDismiss,
+        title = lesson.courseName,
+        subtitle = dateLabel,
+        footer = if (onGoToCourses != null) {
+            {
+                GlassActionButton(
+                    text = "Otwórz kursy Moodle",
+                    icon = Icons.Outlined.School,
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        onDismiss()
+                        onGoToCourses()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusProperties { canFocus = false },
+                    accent = if (colors.isLight) colors.accentCoral else colors.accentCoral.copy(alpha = 0.42f),
+                )
+            }
+        } else null,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            lesson.classType?.takeIf { it.isNotBlank() }?.let { type ->
+                GlassBadge(
+                    text = type,
+                    backgroundColor = style.color.copy(alpha = if (colors.isLight) 0.14f else 0.28f),
+                    textColor = if (colors.isLight) style.color else colors.textPrimary,
+                )
+            }
+            lesson.groupNo?.let { group ->
+                GlassBadge(text = "Grupa $group")
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        DetailInfoRow(
+            icon = Icons.Outlined.Schedule,
+            label = "Godziny",
+            value = timeLabel,
+        )
+
+        if (locationParts.isNotEmpty()) {
+            DetailInfoRow(
+                icon = Icons.Outlined.MeetingRoom,
+                label = "Miejsce",
+                value = locationParts.joinToString(" · "),
+            )
+        }
+
+        if (lecturersDisplay.isNotEmpty()) {
+            DetailInfoRow(
+                icon = Icons.Outlined.Person,
+                label = "Prowadzący",
+                value = lecturersDisplay,
+            )
+        }
+
+        cleanDetailText(lesson.courseId)?.let { cid ->
+            DetailInfoRow(
+                icon = Icons.Outlined.School,
+                label = "Kod przedmiotu",
+                value = cid,
+            )
+        }
+
+        if (onSaveNote != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            InlineLessonNoteCard(
+                lesson = lesson,
+                linkedNote = linkedNote,
+                onSaveNote = onSaveNote,
+            )
+        }
+
+        if (showPlanSection) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = "Sprawdź plan",
+                style = MaterialTheme.typography.labelMedium.copy(color = colors.textTertiary),
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (onCheckLecturerPlan != null) {
+                    lecturerList.forEach { lecturer ->
+                        val label = cleanDetailText(PolslHubViewModel.lecturerPlainName(lecturer)) ?: lecturer
+                        PlanChip(
+                            text = label,
+                            icon = Icons.Outlined.Person,
+                            onClick = {
+                                focusManager.clearFocus(force = true)
+                                onDismiss()
+                                onCheckLecturerPlan(lecturer)
+                            },
+                        )
+                    }
+                }
+                if (roomNumber != null && onCheckRoomPlan != null) {
+                    PlanChip(
+                        text = "Sala ${cleanDetailText(roomNumber) ?: roomNumber}",
+                        icon = Icons.Outlined.MeetingRoom,
+                        onClick = {
+                            focusManager.clearFocus(force = true)
+                            onDismiss()
+                            onCheckRoomPlan(roomNumber, lesson.building)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun cleanDetailText(raw: String?): String? =
+    raw?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() }
+
+@Composable
+private fun PlanChip(
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
+    val colors = LocalPolslColors.current
+    GlassPill(
+        modifier = Modifier.focusProperties { canFocus = false },
+        onClick = onClick,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.accent,
+            modifier = Modifier.size(15.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge.copy(
+                color = colors.textPrimary,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 220.dp),
+        )
+    }
+}
+
+/**
+ * Height-bounded dialog: fixed header, scrollable body, pinned footer.
+ * On narrow screens it is a bottom sheet; on wide ones a centered card.
+ */
+@Composable
+private fun LessonSheetDialog(
+    onDismiss: () -> Unit,
+    title: String,
+    subtitle: String?,
+    footer: (@Composable ColumnScope.() -> Unit)?,
+    body: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = LocalPolslColors.current
+    val focusManager = LocalFocusManager.current
+    val dismissSafely = {
+        focusManager.clearFocus(force = true)
+        onDismiss()
+    }
+    Dialog(
+        onDismissRequest = dismissSafely,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { dismissSafely() },
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            val isSheet = maxWidth < 600.dp
+            val shape = if (isSheet) {
+                RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            } else {
+                RoundedCornerShape(28.dp)
+            }
+            val scrollState = rememberScrollState()
+            Column(
+                modifier = Modifier
+                    .then(if (isSheet) Modifier else Modifier.padding(horizontal = 20.dp, vertical = 24.dp))
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = maxHeight * 0.92f)
+                    .align(if (isSheet) Alignment.BottomCenter else Alignment.Center)
+                    .clip(shape)
+                    .background(colors.dialogSurface, shape)
+                    .border(1.dp, colors.strongBevelBrush, shape)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                    .imePadding(),
+            ) {
+                if (isSheet) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 10.dp, bottom = 2.dp)
+                            .align(Alignment.CenterHorizontally)
+                            .size(width = 40.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(colors.textTertiary.copy(alpha = 0.45f)),
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 22.dp, end = 22.dp, top = if (isSheet) 10.dp else 22.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.headlineMedium.copy(color = colors.textPrimary),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!subtitle.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(colors.glassSubtleTint)
+                            .border(0.75.dp, colors.borderTop, CircleShape)
+                            .focusProperties { canFocus = false }
+                            .interactiveClick(onClick = dismissSafely),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "Zamknij",
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(colors.borderTop.copy(alpha = if (scrollState.canScrollBackward) 1f else 0f)),
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = 22.dp, vertical = 12.dp),
+                    content = body,
+                )
+                if (footer != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(colors.borderTop.copy(alpha = if (scrollState.canScrollForward) 1f else 0.5f)),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (isSheet) Modifier.navigationBarsPadding() else Modifier)
+                            .padding(horizontal = 22.dp, vertical = 14.dp),
+                        content = footer,
+                    )
+                } else if (isSheet) {
+                    Spacer(modifier = Modifier.navigationBarsPadding().height(10.dp))
+                } else {
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun InlineLessonNoteCard(
+    lesson: Lesson,
+    linkedNote: StudentNote?,
+    onSaveNote: (
+        id: String?,
+        title: String,
+        body: String,
+        lessonId: String?,
+        courseId: String?,
+        courseName: String?,
+        pinned: Boolean,
+    ) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalPolslColors.current
+    val focusManager = LocalFocusManager.current
+    var editing by remember(lesson.id, linkedNote?.id) { mutableStateOf(false) }
+    var draftTitle by remember(lesson.id, linkedNote?.id, linkedNote?.title) {
+        mutableStateOf(linkedNote?.title ?: lesson.courseName)
+    }
+    var draftBody by remember(lesson.id, linkedNote?.id, linkedNote?.body) {
+        mutableStateOf(linkedNote?.body.orEmpty())
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.glassSubtleTint)
+            .border(0.75.dp, colors.borderTop, RoundedCornerShape(14.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.StickyNote2,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = "Notatka do zajęć",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                )
+            }
+            if (!editing) {
+                GlassPill(
+                    onClick = { editing = true },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = if (linkedNote == null) "Dodaj" else "Edytuj",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = colors.accent,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
+                }
+            }
+        }
+
+        if (!editing) {
+            if (linkedNote != null) {
+                if (linkedNote.title.isNotBlank() && linkedNote.title != lesson.courseName) {
+                    Text(
+                        text = linkedNote.title,
+                        style = MaterialTheme.typography.labelLarge.copy(color = colors.textPrimary),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (linkedNote.body.isNotBlank()) {
+                    Text(
+                        text = linkedNote.body,
+                        style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
+                Text(
+                    text = "Dodaj notatkę do tych zajęć",
+                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textTertiary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .interactiveClick { editing = true },
+                )
+            }
+        } else {
+            GlassTextField(
+                value = draftTitle,
+                onValueChange = { draftTitle = it },
+                label = "Tytuł",
+                placeholder = lesson.courseName,
+            )
+            GlassTextField(
+                value = draftBody,
+                onValueChange = { draftBody = it },
+                label = "Treść",
+                placeholder = "Wpisz notatkę do zajęć...",
+                singleLine = false,
+                minLines = 3,
+                maxLines = 6,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                GlassActionButton(
+                    text = "Anuluj",
+                    compact = true,
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        draftTitle = linkedNote?.title ?: lesson.courseName
+                        draftBody = linkedNote?.body.orEmpty()
+                        editing = false
+                    },
+                    modifier = Modifier.focusProperties { canFocus = false },
+                )
+                GlassActionButton(
+                    text = "Zapisz",
+                    icon = Icons.Outlined.Check,
+                    compact = true,
+                    enabled = draftTitle.isNotBlank() || draftBody.isNotBlank(),
+                    accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.45f),
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        onSaveNote(
+                            linkedNote?.id,
+                            draftTitle,
+                            draftBody,
+                            linkedNote?.lessonId ?: lesson.id,
+                            linkedNote?.courseId ?: lesson.courseId,
+                            linkedNote?.courseName ?: lesson.courseName,
+                            linkedNote?.pinned ?: false,
+                        )
+                        editing = false
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusProperties { canFocus = false },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AssignmentDetailDialog(
+    assignment: MoodleAssignment,
+    instanceDisplayName: String?,
+    onDismiss: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    val colors = LocalPolslColors.current
+    val countdown = DateTimeFormatters.countdown(assignment.dueEpochMs)
+
+    GlassDialog(
+        onDismissRequest = onDismiss,
+        title = assignment.name,
+        subtitle = assignment.courseName ?: instanceDisplayName,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlassBadge(
+                text = countdown.compactLabel,
+                backgroundColor = if (countdown.isUrgent24h) colors.urgentTint else colors.moodleTint,
+            )
+            instanceDisplayName?.let { GlassBadge(text = it) }
+            if (assignment.submitted) {
+                GlassBadge(
+                    text = "Wysłano",
+                    backgroundColor = colors.accentEmerald.copy(alpha = if (colors.isLight) 0.14f else 0.28f),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        DetailInfoRow(
+            icon = Icons.Outlined.Schedule,
+            label = "Termin oddania",
+            value = DateTimeFormatters.formatShortDateTime(assignment.dueEpochMs),
+        )
+
+        assignment.cutoffEpochMs?.let { cutoff ->
+            DetailInfoRow(
+                icon = Icons.Outlined.Schedule,
+                label = "Ostateczne zamknięcie",
+                value = DateTimeFormatters.formatShortDateTime(cutoff),
+            )
+        }
+
+        assignment.description?.takeIf { it.isNotBlank() }?.let { desc ->
+            Spacer(modifier = Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.glassSubtleTint)
+                    .border(0.75.dp, colors.borderTop, RoundedCornerShape(14.dp))
+                    .padding(14.dp),
+            ) {
+                Text(
+                    text = desc,
+                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+                )
+            }
+        }
+
+        val url = assignment.url?.takeIf { it.startsWith("https://platforma.polsl.pl/") }
+        if (url != null) {
+            Spacer(modifier = Modifier.height(16.dp))
+            GlassActionButton(
+                text = "Otwórz w Moodle",
+                icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                onClick = { onOpenUrl(url) },
+                modifier = Modifier.fillMaxWidth(),
+                accent = if (colors.isLight) colors.accentCoral else colors.accentCoral.copy(alpha = 0.45f),
+            )
+        }
+    }
+}
+
+@Composable
+fun UsosOAuthDialog(
+    dialogState: UsosOAuthDialogState,
+    hasConsumerCredentials: Boolean,
+    onStartLogin: (forcePinMode: Boolean) -> Unit,
+    onSubmitPin: (String) -> Unit,
+    onReopenBrowser: () -> Unit,
+    onSaveConsumerKeys: (String, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (dialogState is UsosOAuthDialogState.Hidden) return
+
+    val colors = LocalPolslColors.current
+    var pinInput by remember { mutableStateOf("") }
+    var consumerKeyInput by remember { mutableStateOf("") }
+    var consumerSecretInput by remember { mutableStateOf("") }
+    var showKeysForm by remember(hasConsumerCredentials) { mutableStateOf(!hasConsumerCredentials) }
+
+    GlassDialog(
+        onDismissRequest = onDismiss,
+        title = "Logowanie do USOS",
+        subtitle = "Logowanie odbywa się przez stronę CAS Politechniki Śląskiej. Aplikacja nie poznaje Twojego hasła.",
+    ) {
+        when (dialogState) {
+            UsosOAuthDialogState.Hidden -> Unit
+            UsosOAuthDialogState.Starting -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        color = colors.accent,
+                        strokeWidth = 2.5.dp,
+                    )
+                    Text(
+                        text = "Przygotowuję połączenie z USOS...",
+                        style = MaterialTheme.typography.bodyLarge.copy(color = colors.textPrimary),
+                    )
+                }
+            }
+
+            is UsosOAuthDialogState.AwaitingVerification -> {
+                Text(
+                    text = if (dialogState.isLoopbackMode) {
+                        "Otwarto przeglądarkę. Zaloguj się przez CAS PŚ i kliknij „Zezwól” — powrót do PolslHub nastąpi automatycznie."
+                    } else {
+                        "Zaloguj się w otwartej przeglądarce przez CAS PŚ i potwierdź zgodę."
+                    },
+                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                GlassActionButton(
+                    text = "Otwórz stronę logowania ponownie",
+                    icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                    onClick = onReopenBrowser,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (dialogState.allowManualPin) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    GlassTextField(
+                        value = pinInput,
+                        onValueChange = { pinInput = it },
+                        label = "Kod weryfikacyjny (PIN) — jeśli USOS wyświetlił PIN",
+                        placeholder = "np. 12345678",
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { onSubmitPin(pinInput) }),
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        GlassActionButton(
+                            text = "Zatwierdź PIN",
+                            icon = Icons.Outlined.Check,
+                            onClick = { onSubmitPin(pinInput) },
+                            enabled = pinInput.isNotBlank(),
+                            accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.45f),
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (dialogState.isLoopbackMode) {
+                            GlassActionButton(
+                                text = "Tryb PIN",
+                                onClick = { onStartLogin(true) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            UsosOAuthDialogState.Exchanging -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        color = colors.accentEmerald,
+                        strokeWidth = 2.5.dp,
+                    )
+                    Text(
+                        text = "Zapisuję sesję USOS...",
+                        style = MaterialTheme.typography.bodyLarge.copy(color = colors.textPrimary),
+                    )
+                }
+            }
+
+            is UsosOAuthDialogState.Error -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.urgentTint)
+                        .border(1.dp, colors.accentRose.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        .padding(14.dp),
+                ) {
+                    Text(
+                        text = dialogState.message,
+                        style = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
+                    )
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+
+                if (showKeysForm || !hasConsumerCredentials) {
+                    GlassTextField(
+                        value = consumerKeyInput,
+                        onValueChange = { consumerKeyInput = it },
+                        label = "USOS Consumer Key (z usosapi.polsl.pl/developers/)",
+                        placeholder = "Wklej Consumer Key",
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    GlassTextField(
+                        value = consumerSecretInput,
+                        onValueChange = { consumerSecretInput = it },
+                        label = "USOS Consumer Secret",
+                        placeholder = "Wklej Consumer Secret",
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    GlassActionButton(
+                        text = "Zapisz klucze i zaloguj",
+                        icon = Icons.Outlined.Key,
+                        onClick = {
+                            onSaveConsumerKeys(consumerKeyInput, consumerSecretInput)
+                            onStartLogin(false)
+                        },
+                        enabled = consumerKeyInput.isNotBlank() && consumerSecretInput.isNotBlank(),
+                        accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        GlassActionButton(
+                            text = "Spróbuj ponownie",
+                            onClick = { onStartLogin(false) },
+                            accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.45f),
+                            modifier = Modifier.weight(1f),
+                        )
+                        GlassActionButton(
+                            text = "Klucze API",
+                            onClick = { showKeysForm = true },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AddPlanDialog(
+    state: PolslHubUiState,
+    onDismiss: () -> Unit,
+    onSelectTab: (AddPlanTab) -> Unit,
+    onTeacherQueryChange: (String) -> Unit,
+    onSearchTeachers: () -> Unit,
+    onAddLecturer: (pl.polslhub.usos.UsosTeacherSearchItem) -> Unit,
+    onSelectBuilding: (String) -> Unit,
+    onAddRoom: (pl.polslhub.usos.UsosRoomDto, String?) -> Unit,
+    onAddGroup: (unitId: String, groupNumber: String, displayName: String) -> Unit,
+) {
+    if (!state.showAddPlanDialog) return
+
+    val colors = LocalPolslColors.current
+    val focusManager = LocalFocusManager.current
+    var unitIdInput by remember { mutableStateOf("") }
+    var groupNumberInput by remember { mutableStateOf("") }
+    var groupNameInput by remember { mutableStateOf("") }
+
+    GlassDialog(
+        onDismissRequest = onDismiss,
+        title = "Dodaj dodatkowy plan",
+        subtitle = "Pobierz plan prowadzącego, sali lub grupy zajęciowej z USOS.",
+    ) {
+        SegmentedPillBar(
+            options = AddPlanTab.entries.map { it to it.label },
+            selected = state.addPlanTab,
+            onSelect = {
+                focusManager.clearFocus(force = true)
+                onSelectTab(it)
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        when (state.addPlanTab) {
+            AddPlanTab.LECTURER -> {
+                GlassTextField(
+                    value = state.teacherQuery,
+                    onValueChange = onTeacherQueryChange,
+                    label = "Nazwisko lub imię prowadzącego",
+                    placeholder = "np. Kowalski",
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = {
+                        focusManager.clearFocus(force = true)
+                        onSearchTeachers()
+                    }),
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                GlassActionButton(
+                    text = "Szukaj w USOS",
+                    icon = Icons.Outlined.Search,
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        onSearchTeachers()
+                    },
+                    isLoading = state.isSearchingTeachers,
+                    accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.42f),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                state.teacherSearchError?.let { err ->
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(text = err, style = MaterialTheme.typography.bodyMedium.copy(color = colors.accentAmber))
+                }
+                if (state.teacherResults.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 260.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(colors.glassSubtleTint)
+                            .border(0.75.dp, colors.borderTop, RoundedCornerShape(16.dp))
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        state.teacherResults.forEachIndexed { idx, teacher ->
+                            if (idx > 0) HairlineDivider()
+                            FlatSettingsRow(
+                                title = teacher.displayName,
+                                subtitle = "ID: ${teacher.userId}",
+                                leadingIcon = Icons.Outlined.Person,
+                                onClick = {
+                                    focusManager.clearFocus(force = true)
+                                    onAddLecturer(teacher)
+                                },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            AddPlanTab.ROOM -> {
+                var roomFilter by remember(state.showAddPlanDialog, state.initialRoomSearchQuery) {
+                    mutableStateOf(state.initialRoomSearchQuery.orEmpty())
+                }
+                GlassFinderField(
+                    query = roomFilter,
+                    onQueryChange = { roomFilter = it },
+                    placeholder = "Szukaj numeru sali (np. 102, 412)...",
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (state.isLoadingBuildings) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = colors.accent, strokeWidth = 2.dp)
+                        Text("Pobieram listę budynków...", style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary))
+                    }
+                }
+                state.roomSearchError?.let { err ->
+                    Text(text = err, style = MaterialTheme.typography.bodyMedium.copy(color = colors.accentAmber))
+                }
+                if (state.buildings.isNotEmpty()) {
+                    Text("Wybierz budynek:", style = MaterialTheme.typography.labelMedium.copy(color = colors.textSecondary))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 150.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(colors.glassSubtleTint)
+                            .border(0.75.dp, colors.borderTop, RoundedCornerShape(16.dp))
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        state.buildings.forEachIndexed { idx, building ->
+                            if (idx > 0) HairlineDivider()
+                            val selected = building.id == state.selectedBuildingId
+                            val buildingName = building.name?.localized() ?: building.id
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(if (selected) Modifier.background(colors.glassActivePillTint) else Modifier)
+                                    .interactiveClick { onSelectBuilding(building.id) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Outlined.Apartment, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(buildingName, style = MaterialTheme.typography.bodyLarge.copy(color = colors.textPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+
+                if (state.selectedBuildingId != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    val selectedBuildingName = state.buildings.firstOrNull { it.id == state.selectedBuildingId }?.name?.localized()
+                    if (state.isLoadingRooms) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = colors.accent, strokeWidth = 2.dp)
+                            Text("Pobieram sale...", style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary))
+                        }
+                    } else if (state.buildingRooms.isNotEmpty()) {
+                        val filteredRooms = remember(state.buildingRooms, roomFilter) {
+                            val q = roomFilter.trim().lowercase()
+                            if (q.isEmpty()) {
+                                state.buildingRooms
+                            } else {
+                                state.buildingRooms.filter { r ->
+                                    r.number.lowercase().contains(q) ||
+                                        r.type?.lowercase()?.contains(q) == true
+                                }
+                            }
+                        }
+                        Text("Wybierz salę (${filteredRooms.size}):", style = MaterialTheme.typography.labelMedium.copy(color = colors.textSecondary))
+                        Spacer(modifier = Modifier.height(8.dp))
+                        if (filteredRooms.isEmpty()) {
+                            Text(
+                                text = "Brak sal pasujących do „${roomFilter.trim()}” w tym budynku.",
+                                style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .heightIn(max = 180.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(colors.glassSubtleTint)
+                                    .border(0.75.dp, colors.borderTop, RoundedCornerShape(16.dp))
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                filteredRooms.forEachIndexed { idx, room ->
+                                    if (idx > 0) HairlineDivider()
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .interactiveClick {
+                                                focusManager.clearFocus(force = true)
+                                                onAddRoom(room, selectedBuildingName)
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Outlined.MeetingRoom, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("Sala ${room.number}", style = MaterialTheme.typography.titleMedium.copy(color = colors.textPrimary))
+                                        }
+                                        room.capacity?.let { cap ->
+                                            Text("$cap miejsc", style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (roomFilter.isNotBlank() && state.buildings.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Wybierz budynek powyżej, aby przefiltrować sale dla „${roomFilter.trim()}”.",
+                        style = MaterialTheme.typography.labelMedium.copy(color = colors.textSecondary),
+                    )
+                }
+            }
+
+            AddPlanTab.GROUP -> {
+                GlassTextField(
+                    value = unitIdInput,
+                    onValueChange = { unitIdInput = it },
+                    label = "ID jednostki zajęć (unit_id z USOS)",
+                    placeholder = "np. 123456",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                GlassTextField(
+                    value = groupNumberInput,
+                    onValueChange = { groupNumberInput = it },
+                    label = "Numer grupy",
+                    placeholder = "np. 1",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                GlassTextField(
+                    value = groupNameInput,
+                    onValueChange = { groupNameInput = it },
+                    label = "Nazwa planu (opcjonalnie)",
+                    placeholder = "np. Algorytmy - gr. 1",
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                GlassActionButton(
+                    text = "Dodaj plan grupy",
+                    icon = Icons.Outlined.Groups,
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        onAddGroup(unitIdInput, groupNumberInput, groupNameInput)
+                    },
+                    enabled = unitIdInput.isNotBlank() && groupNumberInput.toIntOrNull() != null,
+                    accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun MoodleLoginDialog(
+    visible: Boolean,
+    preselectedSlug: String?,
+    isSubmitting: Boolean,
+    errorMessage: String?,
+    onDismiss: () -> Unit,
+    onLogin: (slugOrUrl: String, displayName: String, username: String, password: String) -> Unit,
+) {
+    if (!visible) return
+
+    val colors = LocalPolslColors.current
+    var filter by remember { mutableStateOf("") }
+    var selectedPreset by remember(preselectedSlug) {
+        mutableStateOf(
+            preselectedSlug?.let { PolslMoodleCatalog.findBySlug(it) }
+                ?: PolslMoodleCatalog.presets.firstOrNull { it.slug == "rau" }
+                ?: PolslMoodleCatalog.presets.first(),
+        )
+    }
+    var customSlug by remember(preselectedSlug) {
+        mutableStateOf(preselectedSlug ?: selectedPreset.slug)
+    }
+    var useCustom by remember { mutableStateOf(false) }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+
+    val filteredPresets = remember(filter) {
+        val q = filter.trim().lowercase()
+        if (q.isEmpty()) {
+            PolslMoodleCatalog.presets
+        } else {
+            PolslMoodleCatalog.presets.filter {
+                it.slug.contains(q) || it.displayName.lowercase().contains(q)
+            }
+        }
+    }
+
+    GlassDialog(
+        onDismissRequest = onDismiss,
+        title = "Połącz wydział Moodle",
+        subtitle = "platforma.polsl.pl · Zapisywany jest wyłącznie token mobilny (bez hasła).",
+    ) {
+        GlassFinderField(
+            query = filter,
+            onQueryChange = { filter = it },
+            placeholder = "Szukaj wydziału (np. rau, rm, sjo...)",
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Column(
+            modifier = Modifier
+                .heightIn(max = 170.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(colors.glassSubtleTint)
+                .border(0.75.dp, colors.borderTop, RoundedCornerShape(16.dp))
+                .verticalScroll(rememberScrollState()),
+        ) {
+            filteredPresets.forEachIndexed { idx, preset ->
+                if (idx > 0) HairlineDivider()
+                val isSelected = !useCustom && selectedPreset.slug == preset.slug
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (isSelected) Modifier.background(colors.glassActivePillTint) else Modifier)
+                        .interactiveClick {
+                            useCustom = false
+                            selectedPreset = preset
+                            customSlug = preset.slug
+                        }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GlassBadge(
+                        text = preset.slug.uppercase(),
+                        backgroundColor = if (isSelected) colors.accentCoral.copy(alpha = if (colors.isLight) 0.16f else 0.38f) else colors.glassSubtleTint,
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = preset.displayName,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            color = if (isSelected) colors.textPrimary else colors.textSecondary,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (useCustom) "Własny adres platforma.polsl.pl" else "Wybrany: ${selectedPreset.baseUrl}",
+                style = MaterialTheme.typography.labelMedium.copy(color = colors.textSecondary),
+                modifier = Modifier.weight(1f),
+            )
+            GlassPill(
+                onClick = { useCustom = !useCustom },
+            ) {
+                Text(
+                    text = if (useCustom) "Lista wydziałów" else "Własny slug",
+                    style = MaterialTheme.typography.labelMedium.copy(color = colors.textPrimary),
+                )
+            }
+        }
+
+        if (useCustom) {
+            Spacer(modifier = Modifier.height(8.dp))
+            GlassTextField(
+                value = customSlug,
+                onValueChange = { customSlug = it },
+                label = "Slug lub URL na platforma.polsl.pl",
+                placeholder = "np. rau lub https://platforma.polsl.pl/rau",
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        GlassTextField(
+            value = username,
+            onValueChange = { username = it },
+            label = "Login Moodle (PŚ)",
+            placeholder = "np. jkowalski",
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        GlassTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = "Hasło Moodle",
+            placeholder = "Hasło nie jest zapisywane",
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    val targetSlug = if (useCustom) customSlug else selectedPreset.slug
+                    val display = if (useCustom) "" else selectedPreset.displayName
+                    onLogin(targetSlug, display, username, password)
+                },
+            ),
+        )
+
+        if (!errorMessage.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.urgentTint)
+                    .border(1.dp, colors.accentRose.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                    .padding(12.dp),
+            ) {
+                Text(text = errorMessage, style = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary))
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        GlassActionButton(
+            text = "Zaloguj i połącz",
+            icon = Icons.Outlined.Check,
+            isLoading = isSubmitting,
+            enabled = username.isNotBlank() && password.isNotBlank() && (!useCustom || customSlug.isNotBlank()),
+            accent = if (colors.isLight) colors.accentCoral else colors.accentCoral.copy(alpha = 0.48f),
+            onClick = {
+                val targetSlug = if (useCustom) customSlug else selectedPreset.slug
+                val display = if (useCustom) "" else selectedPreset.displayName
+                onLogin(targetSlug, display, username, password)
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+fun ApiKeysDialog(
+    visible: Boolean,
+    hasConsumerCredentials: Boolean,
+    hasConsumerOverride: Boolean,
+    onSaveConsumerKeys: (String, String) -> Unit,
+    onClearConsumerOverride: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (!visible) return
+
+    val colors = LocalPolslColors.current
+    var keyInput by remember { mutableStateOf("") }
+    var secretInput by remember { mutableStateOf("") }
+
+    GlassDialog(
+        onDismissRequest = onDismiss,
+        title = "Klucze USOS API",
+        subtitle = when {
+            hasConsumerOverride -> "Własne klucze są zapisane bezpiecznie w magazynie systemu."
+            hasConsumerCredentials -> "Domyślne klucze aplikacji są skonfigurowane."
+            else -> "Wygeneruj parę Consumer Key / Secret na usosapi.polsl.pl/developers/."
+        },
+    ) {
+        GlassTextField(
+            value = keyInput,
+            onValueChange = { keyInput = it },
+            label = "Nowy Consumer Key",
+            placeholder = "Wpisz Consumer Key",
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        GlassTextField(
+            value = secretInput,
+            onValueChange = { secretInput = it },
+            label = "Nowy Consumer Secret",
+            placeholder = "Wpisz Consumer Secret",
+            visualTransformation = PasswordVisualTransformation(),
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            GlassActionButton(
+                text = "Zapisz klucze",
+                icon = Icons.Outlined.Check,
+                enabled = keyInput.isNotBlank() && secretInput.isNotBlank(),
+                accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.45f),
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    onSaveConsumerKeys(keyInput, secretInput)
+                    onDismiss()
+                },
+            )
+            if (hasConsumerOverride) {
+                GlassActionButton(
+                    text = "Przywróć domyślne",
+                    onClick = {
+                        onClearConsumerOverride()
+                        onDismiss()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AboutAppDialog(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+) {
+    if (!visible) return
+
+    val colors = LocalPolslColors.current
+    GlassDialog(
+        onDismissRequest = onDismiss,
+        title = "O aplikacji PolslHub",
+        subtitle = "Wersja 0.1.0 · Prywatny asystent USOS i Moodle",
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            PolslHubGeometricEmblem(size = 46.dp)
+            Column {
+                Text(
+                    text = "PolslHub",
+                    style = MaterialTheme.typography.titleLarge.copy(color = colors.textPrimary),
+                )
+                Text(
+                    text = "Dane przechowywane wyłącznie lokalnie na urządzeniu.",
+                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Security,
+                contentDescription = null,
+                tint = colors.accentEmerald,
+                modifier = Modifier.size(19.dp),
+            )
+            Text(
+                text = "Brak własnego serwera i telemetrii — połączenia sieciowe trafiają wyłącznie do oficjalnych serwerów PŚ (usosapi.polsl.pl, usoscas.polsl.pl oraz platforma.polsl.pl). Nie jest to oficjalna aplikacja Politechniki Śląskiej.",
+                style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailInfoRow(
+    icon: ImageVector,
+    label: String,
+    value: String,
+) {
+    val colors = LocalPolslColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(colors.glassSubtleTint),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.accent,
+                modifier = Modifier.size(17.dp),
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = label, style = MaterialTheme.typography.labelMedium.copy(color = colors.textTertiary))
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Medium,
+                ),
+            )
+        }
+    }
+}

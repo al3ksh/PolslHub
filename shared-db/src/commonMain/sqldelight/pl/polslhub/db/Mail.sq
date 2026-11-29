@@ -1,0 +1,50 @@
+-- Cached Microsoft 365 / Outlook messages
+CREATE TABLE mail_message (
+    id TEXT NOT NULL PRIMARY KEY,
+    folder TEXT NOT NULL DEFAULT 'inbox',
+    subject TEXT NOT NULL,
+    sender_name TEXT NOT NULL,
+    sender_email TEXT NOT NULL,
+    preview TEXT NOT NULL,
+    body_text TEXT,
+    received_epoch_ms INTEGER NOT NULL,
+    is_read INTEGER NOT NULL DEFAULT 0,
+    has_attachments INTEGER NOT NULL DEFAULT 0,
+    web_link TEXT,
+    importance TEXT NOT NULL DEFAULT 'normal',
+    fetched_at INTEGER NOT NULL
+);
+
+CREATE INDEX idx_mail_message_folder_received ON mail_message(folder, received_epoch_ms DESC);
+
+selectMessagesByFolder:
+SELECT * FROM mail_message
+WHERE folder = ?
+ORDER BY received_epoch_ms DESC;
+
+selectMessageById:
+SELECT * FROM mail_message
+WHERE id = ?;
+
+selectUnreadCount:
+SELECT COUNT(*) FROM mail_message
+WHERE folder = ? AND is_read = 0;
+
+upsertMailMessage:
+INSERT OR REPLACE INTO mail_message(
+    id, folder, subject, sender_name, sender_email, preview, body_text,
+    received_epoch_ms, is_read, has_attachments, web_link, importance, fetched_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateMessageBody:
+UPDATE mail_message
+SET body_text = ?, fetched_at = ?
+WHERE id = ?;
+
+deleteMessagesByFolder:
+DELETE FROM mail_message
+WHERE folder = ?;
+
+deleteAllMessages:
+DELETE FROM mail_message;
