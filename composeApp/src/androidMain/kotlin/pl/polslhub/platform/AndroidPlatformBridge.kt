@@ -34,9 +34,14 @@ import java.util.concurrent.TimeUnit
  */
 class AndroidPlatformBridge(
     private val context: Context,
-) : PlatformBridge, FileSaver, NotificationBridge, LessonReminderScheduler {
+) : PlatformBridge, FileSaver, NotificationBridge, LessonReminderScheduler, pl.polslhub.update.UpdateInstaller {
 
     private val appContext: Context = context.applicationContext
+
+    private val updateInstaller = AndroidUpdateInstaller(context)
+    override val installExtension: String? get() = updateInstaller.installExtension
+    override fun createSink(fileName: String) = updateInstaller.createSink(fileName)
+    override fun install(path: String) = updateInstaller.install(path)
 
     override fun replaceLessonReminders(reminders: List<LessonReminder>) {
         runCatching { AndroidLessonReminderScheduler(appContext).replace(reminders) }

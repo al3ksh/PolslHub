@@ -1,5 +1,6 @@
 package pl.polslhub.ui.screens
 
+import pl.polslhub.config.AppBuildConfig
 import pl.polslhub.platform.PlatformInfo
 import pl.polslhub.platform.NotificationPreferences
 import androidx.compose.foundation.background
@@ -85,6 +86,9 @@ fun SettingsScreen(
     isWide: Boolean,
     contentBottomPadding: PaddingValues,
     onBack: (() -> Unit)? = null,
+    onCheckUpdates: () -> Unit = {},
+    onShowUpdateDetails: () -> Unit = {},
+    onSetAutoCheckUpdates: (Boolean) -> Unit = {},
     onStartUsosLogin: () -> Unit,
     onLogoutUsos: () -> Unit,
     onSaveConsumerKeys: (String, String) -> Unit,
@@ -109,6 +113,7 @@ fun SettingsScreen(
     onSaveNotesSyncConfig: (NotesSyncMode, String, String?) -> Unit = { _, _, _ -> },
     onClearNotesSyncToken: () -> Unit = {},
     onReopenOnboarding: () -> Unit = {},
+    onOpenUrl: (String) -> Unit = {},
 ) {
     val colors = LocalPolslColors.current
     var showApiKeysDialog by remember { mutableStateOf(false) }
@@ -325,12 +330,14 @@ fun SettingsScreen(
                                         .clip(CircleShape)
                                         .background(colors.accentEmerald),
                                 )
-                                GlassActionButton(
-                                    text = if (isWide) "Otwórz Outlook" else "Outlook",
-                                    icon = Icons.AutoMirrored.Outlined.OpenInNew,
-                                    onClick = onOpenOutlookWeb,
-                                    compact = true,
-                                )
+                                if (isWide) {
+                                    GlassActionButton(
+                                        text = "Otwórz Outlook",
+                                        icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                                        onClick = onOpenOutlookWeb,
+                                        compact = true,
+                                    )
+                                }
                                 GlassActionButton(
                                     text = "Wyloguj",
                                     icon = Icons.AutoMirrored.Outlined.Logout,
@@ -346,12 +353,6 @@ fun SettingsScreen(
                             leadingIcon = Icons.Outlined.Mail,
                             leadingIconTint = colors.textSecondary,
                             trailing = {
-                                GlassActionButton(
-                                    text = if (isWide) "Otwórz w przeglądarce" else "WWW",
-                                    icon = Icons.AutoMirrored.Outlined.OpenInNew,
-                                    onClick = onOpenOutlookWeb,
-                                    compact = true,
-                                )
                                 GlassActionButton(
                                     text = "Konfiguruj",
                                     onClick = onOpenMailSetup,
@@ -715,10 +716,19 @@ fun SettingsScreen(
                             )
                         },
                     )
+                    if (state.update.supported) {
+                        HairlineDivider(startIndent = 52.dp)
+                        UpdateSettingsRows(
+                            update = state.update,
+                            onCheck = onCheckUpdates,
+                            onShowDetails = onShowUpdateDetails,
+                            onAutoCheckChange = onSetAutoCheckUpdates,
+                        )
+                    }
                     HairlineDivider(startIndent = 52.dp)
                     FlatSettingsRow(
                         title = "O aplikacji PolslHub",
-                        subtitle = "v0.1.0 · Dane wyłącznie lokalnie",
+                        subtitle = "v${AppBuildConfig.VERSION} · Dane wyłącznie lokalnie",
                         leadingIcon = Icons.Outlined.Info,
                         onClick = { showAboutDialog = true },
                         trailing = {
@@ -746,6 +756,7 @@ fun SettingsScreen(
 
     AboutAppDialog(
         visible = showAboutDialog,
+        onOpenUrl = onOpenUrl,
         onDismiss = { showAboutDialog = false },
     )
 }

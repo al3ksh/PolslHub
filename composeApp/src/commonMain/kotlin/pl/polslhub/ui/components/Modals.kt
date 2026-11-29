@@ -1,6 +1,31 @@
 package pl.polslhub.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -14,8 +39,16 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import pl.polslhub.platform.PlatformBackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -125,14 +158,14 @@ fun LessonDetailDialog(
         title = lesson.courseName,
         subtitle = dateLabel,
         footer = if (onGoToCourses != null) {
-            {
+            { closeThen ->
                 GlassActionButton(
                     text = "Otwórz kursy Moodle",
                     icon = Icons.Outlined.School,
                     onClick = {
                         focusManager.clearFocus(force = true)
-                        onDismiss()
-                        onGoToCourses()
+                        // Slide the sheet out, then switch destination + course in one state update.
+                        closeThen(onGoToCourses)
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -285,23 +318,91 @@ private fun LessonSheetDialog(
     onDismiss: () -> Unit,
     title: String,
     subtitle: String?,
-    footer: (@Composable ColumnScope.() -> Unit)?,
+    footer: (@Composable ColumnScope.(closeThen: (() -> Unit) -> Unit) -> Unit)?,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalPolslColors.current
     val focusManager = LocalFocusManager.current
-    val dismissSafely = {
-        focusManager.clearFocus(force = true)
-        onDismiss()
+    val scope = rememberCoroutineScope()
+    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+    var dragPx by remember { mutableFloatStateOf(0f) }
+    var shown by remember { mutableFloatStateOf(0f) }
+    var closing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        animate(0f, 1f, animationSpec = tween(260, easing = FastOutSlowInEasing)) { v, _ -> shown = v }
     }
-    Dialog(
-        onDismissRequest = dismissSafely,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+
+    // [then] replaces onDismiss once the slide-out finishes (it must clear the sheet state itself).
+    fun close(then: (() -> Unit)? = null) {
+        if (closing) return
+        closing = true
+        focusManager.clearFocus(force = true)
+        scope.launch {
+            val target = if (sheetHeightPx > 0f) sheetHeightPx else 2000f
+            animate(dragPx, target, animationSpec = tween(220, easing = FastOutLinearInEasing)) { v, _ -> dragPx = v }
+            if (then != null) then() else onDismiss()
+        }
+    }
+
+    fun settle(velocityY: Float) {
+        if (closing) return
+        if (dragPx > sheetHeightPx * 0.25f || velocityY > 1500f) {
+            close()
+        } else {
+            scope.launch {
+                animate(dragPx, 0f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ -> dragPx = v }
+            }
+        }
+    }
+
+    val nestedConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < 0f && dragPx > 0f && !closing) {
+                    val new = (dragPx + available.y).coerceAtLeast(0f)
+                    val consumed = new - dragPx
+                    dragPx = new
+                    return Offset(0f, consumed)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0f && source == NestedScrollSource.UserInput && !closing) {
+                    dragPx += available.y
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (dragPx > 0f && !closing) {
+                    settle(available.y)
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+    val headerDragState = rememberDraggableState { delta ->
+        if (!closing) dragPx = (dragPx + delta).coerceAtLeast(0f)
+    }
+
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    PlatformBackHandler(enabled = !closing) { close() }
+
+    // In-tree overlay (no platform Dialog window) so insets/edge-to-edge behave.
+    run {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { dismissSafely() },
+                .focusRequester(focusRequester)
+                .onPreviewKeyEvent { e ->
+                    if (e.key == Key.Escape && e.type == KeyEventType.KeyDown) { close(); true } else false
+                }
+                .focusable(),
             contentAlignment = Alignment.BottomCenter,
         ) {
             val isSheet = maxWidth < 600.dp
@@ -310,29 +411,64 @@ private fun LessonSheetDialog(
             } else {
                 RoundedCornerShape(28.dp)
             }
+            val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+            val imeOpen = imeBottom > 0.dp
+            val sheetBottomPad = if (imeOpen) 14.dp else maxOf(navBottom + 6.dp, 24.dp)
+            val maxSheetHeight = minOf(maxHeight * 0.92f, maxHeight - statusTop - imeBottom - 8.dp)
+                .coerceAtLeast(200.dp)
             val scrollState = rememberScrollState()
+
+            val frac = if (sheetHeightPx > 0f) (dragPx / sheetHeightPx).coerceIn(0f, 1f) else 0f
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.5f * shown * (1f - frac)))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
+            )
             Column(
                 modifier = Modifier
+                    .padding(bottom = imeBottom)
                     .then(if (isSheet) Modifier else Modifier.padding(horizontal = 20.dp, vertical = 24.dp))
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
-                    .heightIn(max = maxHeight * 0.92f)
+                    .heightIn(max = maxSheetHeight)
                     .align(if (isSheet) Alignment.BottomCenter else Alignment.Center)
+                    .onSizeChanged { sheetHeightPx = it.height.toFloat() }
+                    .graphicsLayer {
+                        val h = if (sheetHeightPx > 0f) sheetHeightPx else size.height
+                        translationY = dragPx + (1f - shown) * (if (isSheet) h else h * 0.15f)
+                        alpha = if (isSheet) 1f else shown
+                    }
                     .clip(shape)
                     .background(colors.dialogSurface, shape)
                     .border(1.dp, colors.strongBevelBrush, shape)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                    .imePadding(),
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             ) {
+                Column(
+                    modifier = if (isSheet) {
+                        Modifier.draggable(
+                            state = headerDragState,
+                            orientation = Orientation.Vertical,
+                            onDragStopped = { v -> settle(v) },
+                        )
+                    } else Modifier,
+                ) {
                 if (isSheet) {
                     Box(
                         modifier = Modifier
-                            .padding(top = 10.dp, bottom = 2.dp)
-                            .align(Alignment.CenterHorizontally)
-                            .size(width = 40.dp, height = 4.dp)
-                            .clip(CircleShape)
-                            .background(colors.textTertiary.copy(alpha = 0.45f)),
-                    )
+                            .fillMaxWidth()
+                            .padding(top = 10.dp, bottom = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 40.dp, height = 4.dp)
+                                .clip(CircleShape)
+                                .background(colors.textTertiary.copy(alpha = 0.45f)),
+                        )
+                    }
                 }
                 Row(
                     modifier = Modifier
@@ -364,7 +500,7 @@ private fun LessonSheetDialog(
                             .background(colors.glassSubtleTint)
                             .border(0.75.dp, colors.borderTop, CircleShape)
                             .focusProperties { canFocus = false }
-                            .interactiveClick(onClick = dismissSafely),
+                            .interactiveClick(onClick = { close() }),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -374,6 +510,7 @@ private fun LessonSheetDialog(
                             modifier = Modifier.size(17.dp),
                         )
                     }
+                }
                 }
                 Box(
                     modifier = Modifier
@@ -385,6 +522,7 @@ private fun LessonSheetDialog(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .fillMaxWidth()
+                        .nestedScroll(nestedConnection)
                         .verticalScroll(scrollState)
                         .padding(horizontal = 22.dp, vertical = 12.dp),
                     content = body,
@@ -399,12 +537,16 @@ private fun LessonSheetDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(if (isSheet) Modifier.navigationBarsPadding() else Modifier)
-                            .padding(horizontal = 22.dp, vertical = 14.dp),
-                        content = footer,
+                            .padding(
+                                start = 22.dp,
+                                end = 22.dp,
+                                top = 14.dp,
+                                bottom = if (isSheet) sheetBottomPad else 14.dp,
+                            ),
+                        content = { footer { then -> close(then) } },
                     )
                 } else if (isSheet) {
-                    Spacer(modifier = Modifier.navigationBarsPadding().height(10.dp))
+                    Spacer(modifier = Modifier.height(sheetBottomPad))
                 } else {
                     Spacer(modifier = Modifier.height(10.dp))
                 }
@@ -1334,9 +1476,12 @@ fun ApiKeysDialog(
     }
 }
 
+private const val POLSLHUB_REPO_URL = "https://github.com/al3ksh/PolslHub"
+
 @Composable
 fun AboutAppDialog(
     visible: Boolean,
+    onOpenUrl: (String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     if (!visible) return
@@ -1345,7 +1490,7 @@ fun AboutAppDialog(
     GlassDialog(
         onDismissRequest = onDismiss,
         title = "O aplikacji PolslHub",
-        subtitle = "Wersja 0.1.0 · Prywatny asystent USOS i Moodle",
+        subtitle = "Wersja ${pl.polslhub.config.AppBuildConfig.VERSION} · Made by al3ksh",
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1358,7 +1503,7 @@ fun AboutAppDialog(
                     style = MaterialTheme.typography.titleLarge.copy(color = colors.textPrimary),
                 )
                 Text(
-                    text = "Dane przechowywane wyłącznie lokalnie na urządzeniu.",
+                    text = "Prywatny asystent USOS i Moodle · dane wyłącznie lokalnie.",
                     style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
                 )
             }
@@ -1377,6 +1522,41 @@ fun AboutAppDialog(
             Text(
                 text = "Brak własnego serwera i telemetrii — połączenia sieciowe trafiają wyłącznie do oficjalnych serwerów PŚ (usosapi.polsl.pl, usoscas.polsl.pl oraz platforma.polsl.pl). Nie jest to oficjalna aplikacja Politechniki Śląskiej.",
                 style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.glassSubtleTint)
+                .border(0.75.dp, colors.borderTop, RoundedCornerShape(14.dp))
+                .interactiveClick { onOpenUrl(POLSLHUB_REPO_URL) }
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Kod źródłowy na GitHubie",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                )
+                Text(
+                    text = "github.com/al3ksh/PolslHub · Made by al3ksh",
+                    style = MaterialTheme.typography.labelMedium.copy(color = colors.accent),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                contentDescription = "Otwórz repozytorium GitHub",
+                tint = colors.accent,
+                modifier = Modifier.size(18.dp),
             )
         }
     }

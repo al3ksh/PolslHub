@@ -1,5 +1,6 @@
 package pl.polslhub.ui.components
 
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -38,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -114,6 +116,39 @@ fun ToolbarGroupIcon(
     }
 }
 
+/**
+ * Period label whose text change slides + fades in the direction of [order] (e.g. epoch day),
+ * without animating the container size so neighbouring controls never jump.
+ */
+@Composable
+fun AnimatedPeriodText(
+    text: String,
+    order: Long,
+    style: androidx.compose.ui.text.TextStyle,
+    modifier: Modifier = Modifier,
+) {
+    androidx.compose.animation.AnimatedContent(
+        targetState = text to order,
+        transitionSpec = {
+            val dir = if (targetState.second >= initialState.second) 1 else -1
+            (
+                androidx.compose.animation.slideInHorizontally(tween(220)) { dir * it / 3 } +
+                    androidx.compose.animation.fadeIn(tween(200))
+                ).togetherWith(
+                androidx.compose.animation.slideOutHorizontally(tween(160)) { -dir * it / 3 } +
+                    androidx.compose.animation.fadeOut(tween(120)),
+            ).using(androidx.compose.animation.SizeTransform(clip = false) { _, _ ->
+                androidx.compose.animation.core.snap()
+            })
+        },
+        contentAlignment = Alignment.Center,
+        label = "periodText",
+        modifier = modifier,
+    ) { (t, _) ->
+        Text(text = t, style = style, maxLines = 1, softWrap = false)
+    }
+}
+
 /** Clickable label inside a [ToolbarGroup] (e.g. the period with its calendar icon). */
 @Composable
 fun ToolbarGroupLabel(
@@ -122,6 +157,7 @@ fun ToolbarGroupLabel(
     leadingIcon: ImageVector? = null,
     minWidth: androidx.compose.ui.unit.Dp = 0.dp,
     modifier: Modifier = Modifier,
+    order: Long = 0L,
 ) {
     val colors = LocalPolslColors.current
     Row(
@@ -138,13 +174,13 @@ fun ToolbarGroupLabel(
             Icon(leadingIcon, null, tint = colors.accent, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(7.dp))
         }
-        Text(
+        AnimatedPeriodText(
             text = text,
+            order = order,
             style = MaterialTheme.typography.labelLarge.copy(
                 color = colors.textPrimary,
                 fontWeight = FontWeight.SemiBold,
             ),
-            maxLines = 1,
         )
     }
 }
@@ -217,7 +253,7 @@ fun PlanSwitcherPill(
             imageVector = Icons.Outlined.ExpandMore,
             contentDescription = "Zmień plan",
             tint = colors.textSecondary,
-            modifier = Modifier.size(17.dp).rotate(chevron),
+            modifier = Modifier.size(17.dp).graphicsLayer { rotationZ = chevron },
         )
     }
 }

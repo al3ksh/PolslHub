@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -213,10 +214,11 @@ fun GradesScreen(
         )
     }
 
+    // "Collapse" whenever anything is open: expanding groups below the fold looked like a no-op.
     val activeAllExpanded = when (state.gradesTab) {
-        GradesTab.USOS -> usosTermGroups.isNotEmpty() && expandedUsosTerms.size == usosTermGroups.size
-        GradesTab.TESTS -> testRootGroups.isNotEmpty() && expandedTestRoots.size == testRootGroups.size
-        GradesTab.MOODLE -> moodleCourseGroups.isNotEmpty() && expandedMoodleCourses.size == moodleCourseGroups.size
+        GradesTab.USOS -> usosTermGroups.any { it.key in expandedUsosTerms }
+        GradesTab.TESTS -> testRootGroups.any { it.rootId in expandedTestRoots }
+        GradesTab.MOODLE -> moodleCourseGroups.any { it.key in expandedMoodleCourses }
     }
     val showExpandAllToggle = when (state.gradesTab) {
         GradesTab.USOS -> usosTermGroups.size > 1
@@ -317,9 +319,12 @@ fun GradesScreen(
                     compact = false,
                 )
             } else {
-                Column(
+                // Phone refreshes via pull-to-refresh. Expand/collapse-all is an icon-only button
+                // at the end of the tab row so nothing wraps onto a second line.
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SegmentedPillBar(
                         options = GradesTab.entries.map { it to it.label },
@@ -327,19 +332,13 @@ fun GradesScreen(
                         onSelect = onSelectTab,
                         compact = true,
                     )
-                    // Phone refreshes via pull-to-refresh (no duplicate refresh pill).
                     if (showExpandAllToggle) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Start,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ExpandCollapseAllPill(
-                                allExpanded = activeAllExpanded,
-                                compact = true,
-                                onToggle = toggleExpandAll,
-                            )
-                        }
+                        GlassIconButton(
+                            icon = if (activeAllExpanded) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore,
+                            contentDescription = if (activeAllExpanded) "Zwiń wszystkie" else "Rozwiń wszystkie",
+                            onClick = toggleExpandAll,
+                            size = 34.dp,
+                        )
                     }
                 }
             }
@@ -521,6 +520,7 @@ private fun ExpandCollapseAllPill(
                 fontWeight = FontWeight.SemiBold,
             ),
             maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -571,7 +571,7 @@ private fun WhatIfSimulatorCard(grades: List<UsosGrade>) {
                 imageVector = Icons.Outlined.ChevronRight,
                 contentDescription = if (expanded) "Zwiń symulator" else "Rozwiń symulator",
                 tint = colors.textSecondary,
-                modifier = Modifier.size(20.dp).rotate(chevronAngle),
+                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = chevronAngle },
             )
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
@@ -862,7 +862,7 @@ private fun UsosTermAccordionCard(
                 imageVector = Icons.Outlined.ChevronRight,
                 contentDescription = if (isExpanded) "Zwiń semestr" else "Rozwiń semestr",
                 tint = colors.textSecondary,
-                modifier = Modifier.size(20.dp).rotate(chevronAngle),
+                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = chevronAngle },
             )
             Spacer(modifier = Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -1043,7 +1043,7 @@ private fun UsosTestAccordionCard(
                 imageVector = Icons.Outlined.ChevronRight,
                 contentDescription = if (isExpanded) "Zwiń sprawdzian" else "Rozwiń sprawdzian",
                 tint = colors.textSecondary,
-                modifier = Modifier.size(20.dp).rotate(chevronAngle),
+                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = chevronAngle },
             )
             Spacer(modifier = Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -1250,7 +1250,7 @@ private fun MoodleCourseAccordionCard(
                 imageVector = Icons.Outlined.ChevronRight,
                 contentDescription = if (isExpanded) "Zwiń kurs" else "Rozwiń kurs",
                 tint = colors.textSecondary,
-                modifier = Modifier.size(20.dp).rotate(chevronAngle),
+                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = chevronAngle },
             )
             Spacer(modifier = Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {

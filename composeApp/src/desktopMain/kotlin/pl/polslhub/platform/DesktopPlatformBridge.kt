@@ -39,7 +39,17 @@ class DesktopPlatformBridge :
     FileSaver,
     NotificationBridge,
     InAppNotificationSource,
-    LessonReminderScheduler {
+    LessonReminderScheduler,
+    pl.polslhub.update.UpdateInstaller {
+
+    /** Set by Main.kt: gracefully quits the app after the OS installer has been launched. */
+    @Volatile
+    var onExitRequested: (() -> Unit)? = null
+
+    private val updateInstaller = DesktopUpdateInstaller { onExitRequested?.invoke() }
+    override val installExtension: String? get() = updateInstaller.installExtension
+    override fun createSink(fileName: String) = updateInstaller.createSink(fileName)
+    override fun install(path: String) = updateInstaller.install(path)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var periodicSyncJob: Job? = null
@@ -71,7 +81,11 @@ class DesktopPlatformBridge :
 
     /** True when the OS has a notification area we can live in after the window closes. */
     val isTraySupported: Boolean
-        get() = !GraphicsEnvironment.isHeadless() && SystemTray.isSupported()
+        get() = PlatformInfo.supportsTray
+
+    /** True only when a tray icon is actually installed so hiding the main window is reversible. */
+    val canMinimizeToTray: Boolean
+        get() = isTraySupported && trayIcon != null
 
     /**
      * Creates (or refreshes) the tray icon. On Windows, uses pure Win32 `HMENU` via
@@ -175,6 +189,16 @@ class DesktopPlatformBridge :
             return
         }
 
+        // On Linux (especially Wayland/Hyprland), AWT Desktop.browse often fails or blocks on GTK;
+        // prefer xdg-open first and fall back to AWT Desktop.
+        if (DesktopOs.isLinux) {
+            val xdgOpened = runCatching {
+                ProcessBuilder("xdg-open", url).start()
+                true
+            }.getOrDefault(false)
+            if (xdgOpened) return
+        }
+
         val openedWithDesktop = runCatching {
             if (!GraphicsEnvironment.isHeadless() &&
                 Desktop.isDesktopSupported() &&
@@ -189,16 +213,20 @@ class DesktopPlatformBridge :
 
         if (openedWithDesktop) return
 
-        val isWindows = System.getProperty("os.name", "").contains("Windows", ignoreCase = true)
-        if (isWindows) {
-            val rundllOk = runCatching {
-                ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start()
-                true
-            }.getOrDefault(false)
-            if (!rundllOk) {
-                runCatching {
-                    ProcessBuilder("cmd", "/c", "start", "", url).start()
+        when {
+            DesktopOs.isWindows -> {
+                val rundllOk = runCatching {
+                    ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start()
+                    true
+                }.getOrDefault(false)
+                if (!rundllOk) {
+                    runCatching {
+                        ProcessBuilder("cmd", "/c", "start", "", url).start()
+                    }
                 }
+            }
+            DesktopOs.isMac -> {
+                runCatching { ProcessBuilder("open", url).start() }
             }
         }
     }
@@ -239,13 +267,46 @@ class DesktopPlatformBridge :
         if (!written) return false
 
         if (!GraphicsEnvironment.isHeadless()) {
-            runCatching {
+            val openedViaDesktop = runCatching {
                 if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
                     Desktop.getDesktop().open(targetFile)
+                    true
+                } else {
+                    false
                 }
+            }.getOrDefault(false)
+            if (!openedViaDesktop && DesktopOs.isLinux) {
+                runCatching { ProcessBuilder("xdg-open", targetFile.absolutePath).start() }
+            } else if (!openedViaDesktop && DesktopOs.isMac) {
+                runCatching { ProcessBuilder("open", targetFile.absolutePath).start() }
             }
         }
         return true
+    }
+
+    /**
+     * Dispatches a native freedesktop desktop notification on Linux (`notify-send` with a
+     * `gdbus` org.freedesktop.Notifications fallback) so tiling Wayland compositors like
+     * Hyprland/Omarchy render notifications in mako/swaync/dunst instead of tiling a toast window.
+     */
+    fun sendLinuxSystemNotification(notification: InAppNotification) {
+        if (!DesktopOs.isLinux) return
+        scope.launch {
+            val notifySendOk = runCatching {
+                val proc = ProcessBuilder(buildLinuxNotifySendCommand(notification.title, notification.body))
+                    .redirectErrorStream(true)
+                    .start()
+                proc.waitFor() == 0
+            }.getOrDefault(false)
+            if (!notifySendOk) {
+                runCatching {
+                    ProcessBuilder(buildLinuxGdbusNotifyCommand(notification.title, notification.body))
+                        .redirectErrorStream(true)
+                        .start()
+                        .waitFor()
+                }
+            }
+        }
     }
 
     override fun showNotification(title: String, body: String, notificationId: Int) {
@@ -371,7 +432,39 @@ class DesktopPlatformBridge :
         return base.ifEmpty { "polslhub_export.bin" }
     }
 
-    private companion object {
-        const val DAILY_INTERVAL_MS = 24L * 3_600_000L
+    companion object {
+        private const val DAILY_INTERVAL_MS = 24L * 3_600_000L
+        private const val LINUX_NOTIFY_EXPIRE_MS = 6_500
+
+        internal fun buildLinuxNotifySendCommand(title: String, body: String): List<String> = listOf(
+            "notify-send",
+            "--app-name=PolslHub",
+            "--icon=polslhub",
+            "--expire-time=$LINUX_NOTIFY_EXPIRE_MS",
+            "--urgency=normal",
+            "--",
+            title.ifBlank { "PolslHub" },
+            body,
+        )
+
+        internal fun buildLinuxGdbusNotifyCommand(title: String, body: String): List<String> = listOf(
+            "gdbus",
+            "call",
+            "--session",
+            "--dest",
+            "org.freedesktop.Notifications",
+            "--object-path",
+            "/org/freedesktop/Notifications",
+            "--method",
+            "org.freedesktop.Notifications.Notify",
+            "PolslHub",
+            "0",
+            "polslhub",
+            title.ifBlank { "PolslHub" },
+            body,
+            "[]",
+            "{}",
+            LINUX_NOTIFY_EXPIRE_MS.toString(),
+        )
     }
 }

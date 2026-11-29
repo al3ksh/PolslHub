@@ -1,6 +1,8 @@
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
@@ -81,6 +83,44 @@ val generateUsosConfig = tasks.register<GenerateUsosConfigTask>("generateUsosCon
     outputDir.set(layout.buildDirectory.dir("generated/usosConfig/kotlin"))
 }
 
+// Single version source: -Ppolslhub.version=X.Y.Z (release CI passes the git tag without the leading "v").
+val appVersion: String = providers.gradleProperty("polslhub.version").orNull?.trim()?.removePrefix("v")
+    ?.takeIf { Regex("""\d+\.\d+\.\d+""").matches(it) }
+    ?: "1.0.0"
+val appVersionCode: Int = appVersion.split(".").map { it.toInt() }.let { (major, minor, patch) ->
+    major * 10000 + minor * 100 + patch
+}
+
+abstract class GenerateAppVersionTask : DefaultTask() {
+    @get:Input
+    abstract val version: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val targetFile = outputDir.file("pl/polslhub/config/AppBuildConfig.kt").get().asFile
+        targetFile.parentFile.mkdirs()
+        targetFile.writeText(
+            """
+            |package pl.polslhub.config
+            |
+            |/** Generated at build time from the polslhub.version Gradle property. */
+            |object AppBuildConfig {
+            |    const val VERSION: String = "${version.get()}"
+            |}
+            |""".trimMargin(),
+            Charsets.UTF_8,
+        )
+    }
+}
+
+val generateAppVersion = tasks.register<GenerateAppVersionTask>("generateAppVersion") {
+    version.set(appVersion)
+    outputDir.set(layout.buildDirectory.dir("generated/appVersion/kotlin"))
+}
+
 kotlin {
     androidTarget {
         compilerOptions {
@@ -97,6 +137,7 @@ kotlin {
     sourceSets {
         commonMain {
             kotlin.srcDir(generateUsosConfig.flatMap { it.outputDir })
+            kotlin.srcDir(generateAppVersion.flatMap { it.outputDir })
             dependencies {
                 implementation(projects.sharedDb)
                 implementation(compose.runtime)
@@ -122,6 +163,7 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.browser)
+            implementation("androidx.profileinstaller:profileinstaller:1.4.1")
             implementation(libs.androidx.work.runtime.ktx)
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.androidx.glance.appwidget)
@@ -155,8 +197,21 @@ android {
         applicationId = "pl.polslhub"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersion
+    }
+
+    // Release signing: CI passes the keystore through env vars (see docs/RELEASING.md). Nothing is committed.
+    val releaseKeystorePath = System.getenv("POLSLHUB_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    signingConfigs {
+        if (releaseKeystorePath != null) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = System.getenv("POLSLHUB_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("POLSLHUB_KEY_ALIAS")
+                keyPassword = System.getenv("POLSLHUB_KEY_PASSWORD")
+            }
+        }
     }
 
     packaging {
@@ -168,6 +223,12 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Local perf testing only: ./gradlew :composeApp:assembleRelease -Ppolslhub.debugSignRelease=true
+            if (providers.gradleProperty("polslhub.debugSignRelease").orNull == "true") {
+                signingConfig = signingConfigs.getByName("debug")
+            } else if (releaseKeystorePath != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -180,6 +241,10 @@ android {
 compose.desktop {
     application {
         mainClass = "pl.polslhub.MainKt"
+        // Desktop frame-pacing: pre-size the heap so G1 does not resize/stop-the-world during the first transitions,
+        // and keep GC pauses well under a 60 Hz frame. Skiko render API is NOT forced (default Direct3D on Windows);
+        // override at runtime with -Dskiko.renderApi=OPENGL|SOFTWARE_FAST if a driver misbehaves.
+        jvmArgs += listOf("-Xms256m", "-XX:+UseG1GC", "-XX:MaxGCPauseMillis=15", "-XX:-UsePerfData")
         val jpackageJavaHome = providers.gradleProperty("polslhub.jpackage.javaHome")
             .orElse(providers.environmentVariable("JPACKAGE_JAVA_HOME"))
             .orNull
@@ -194,11 +259,19 @@ compose.desktop {
                 "jdk.crypto.ec",
                 "java.management",
             )
-            targetFormats(TargetFormat.Msi, TargetFormat.Exe)
+            targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
             packageName = "PolslHub"
-            packageVersion = "1.0.0"
+            packageVersion = appVersion
             windows {
                 iconFile.set(project.file("src/desktopMain/resources/polslhub.ico"))
+                // Fixed UUID: lets a newer MSI upgrade (replace) the installed version. Never change it.
+                upgradeUuid = "a7d6abb9-46dd-4f5a-a555-78d78f249c38"
+                menuGroup = "PolslHub"
+            }
+            linux {
+                packageName = "polslhub"
+                debMaintainer = "al3ksh@users.noreply.github.com"
+                appCategory = "Education"
             }
         }
     }

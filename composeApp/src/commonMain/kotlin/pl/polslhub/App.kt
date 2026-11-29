@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,6 +84,8 @@ import pl.polslhub.ui.PolslHubViewModel
 import pl.polslhub.ui.ScheduleViewMode
 import pl.polslhub.ui.UiBannerMessage
 import pl.polslhub.ui.components.CommandPaletteDialog
+import pl.polslhub.ui.components.UpdateBanner
+import pl.polslhub.ui.components.UpdateDetailsDialog
 import pl.polslhub.ui.components.PdfViewerDialog
 import pl.polslhub.ui.components.PullToRefreshWrapper
 import pl.polslhub.ui.components.AddPlanDialog
@@ -271,7 +274,10 @@ fun App(
             // Registered before ScreenContent so screen-level handlers (course detail, mail reader/WebView)
             // composed later take priority.
             PlatformBackHandler(
-                enabled = !isWide && !state.showOnboarding && !(atNavRoot && exitArmed),
+                // Wide layouts (desktop/tablet) only handle back while there is history; at the root the
+                // platform default applies (desktop: nothing, no double-back-to-exit).
+                enabled = !state.showOnboarding &&
+                    if (isWide) !atNavRoot else !(atNavRoot && exitArmed),
             ) {
                 if (atNavRoot) {
                     exitArmed = true
@@ -457,6 +463,32 @@ fun App(
                 }
             }
 
+            // In-app updater: banner below the status banner + release notes dialog.
+            LaunchedEffect(Unit) { viewModel.autoCheckForUpdates() }
+            AnimatedVisibility(
+                visible = state.update.showBanner && state.banner == null,
+                enter = fadeIn(tween(220)) + slideInVertically(tween(280)) { -it },
+                exit = fadeOut(tween(220)) + slideOutVertically(tween(260)) { -it },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                UpdateBanner(
+                    state = state.update,
+                    hazeState = if (!isWide) chromeHazeState else null,
+                    onDetails = { viewModel.showUpdateDetails(true) },
+                    onUpdate = viewModel::startUpdate,
+                    onDismiss = viewModel::dismissUpdateBanner,
+                )
+            }
+            UpdateDetailsDialog(
+                state = state.update,
+                onDismiss = { viewModel.showUpdateDetails(false) },
+                onUpdate = viewModel::startUpdate,
+                onSkip = viewModel::skipUpdateVersion,
+            )
+
             // Double-back-to-exit hint, floating just above the bottom navbar (phone only).
             AnimatedVisibility(
                 visible = exitArmed && !isWide,
@@ -480,7 +512,7 @@ fun App(
                         onCheckLecturerPlan = viewModel::openLecturerPlanLookup,
                         onCheckRoomPlan = viewModel::openRoomPlanLookup,
                         onGoToCourses = if (state.moodleCourses.isNotEmpty()) {
-                            { viewModel.selectDestination(AppDestination.COURSES) }
+                            viewModel::openCoursesForInspectedLesson
                         } else {
                             null
                         },
@@ -676,10 +708,7 @@ private fun ScreenContent(
                     onSavePreview = viewModel::savePreviewedPlan,
                     onClosePreview = viewModel::closePlanPreview,
                     onOpenCourses = if (state.moodleCourses.isNotEmpty()) {
-                        {
-                            viewModel.inspectLesson(null)
-                            viewModel.selectDestination(AppDestination.COURSES)
-                        }
+                        viewModel::openCoursesForInspectedLesson
                     } else {
                         null
                     },
@@ -767,6 +796,9 @@ private fun ScreenContent(
                     isWide = isWide,
                     contentBottomPadding = contentBottomPadding,
                     onBack = if (!isWide) onSettingsBack else null,
+                    onCheckUpdates = viewModel::checkForUpdatesNow,
+                    onShowUpdateDetails = { viewModel.showUpdateDetails(true) },
+                    onSetAutoCheckUpdates = viewModel::setAutoCheckUpdates,
                     onStartUsosLogin = { viewModel.startUsosLogin() },
                     onLogoutUsos = viewModel::logoutUsos,
                     onSaveConsumerKeys = viewModel::saveConsumerCredentials,
@@ -791,6 +823,7 @@ private fun ScreenContent(
                     onSaveNotesSyncConfig = viewModel::saveNotesSyncConfig,
                     onClearNotesSyncToken = viewModel::clearNotesSyncToken,
                     onReopenOnboarding = viewModel::reopenOnboarding,
+                    onOpenUrl = container.platformBridge::openBrowser,
                 )
             }
         }
@@ -808,7 +841,19 @@ private fun FloatingGlassPillBottomBar(
     val chromeHaze = LocalChromeHazeState.current
     val haptics = LocalHapticFeedback.current
 
-    Row(
+    val tabs = AppDestination.primaryTabs
+    val selectedIndex = tabs.indexOfFirst { it.isNavSelected(state.currentDestination) }
+    val activeBg = if (colors.isLight) colors.accent else colors.glassActivePillTint
+    val activeFg = if (colors.isLight) colors.onAccent else colors.textPrimary
+    val indicatorAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (selectedIndex >= 0) 1f else 0f,
+        animationSpec = tween(180),
+        label = "navIndicatorAlpha",
+    )
+
+    // Every slot is exactly 1/N of the bar width. The selection highlight is a separate layer that
+    // slides between slots, so selecting a tab can never change item widths or icon positions.
+    BoxWithConstraints(
         modifier = modifier
             .frostedGlass(
                 hazeState = chromeHaze,
@@ -819,75 +864,91 @@ private fun FloatingGlassPillBottomBar(
                 enableLiveBlur = true,
             )
             .padding(horizontal = 5.dp, vertical = 5.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppDestination.primaryTabs.forEach { destination ->
-            val selected = destination.isNavSelected(state.currentDestination)
-            val badgeCount = navBadgeCountFor(destination, state)
-            val activeBg = if (colors.isLight) colors.accent else colors.glassActivePillTint
-            val activeFg = if (colors.isLight) colors.onAccent else colors.textPrimary
+        val slotWidth = maxWidth / tabs.size
+        val indicatorXState = androidx.compose.animation.core.animateDpAsState(
+            targetValue = slotWidth * selectedIndex.coerceAtLeast(0),
+            animationSpec = androidx.compose.animation.core.spring(
+                dampingRatio = 0.82f,
+                stiffness = 380f,
+            ),
+            label = "navIndicatorX",
+        )
 
+        Box(modifier = Modifier.matchParentSize()) {
             Box(
                 modifier = Modifier
-                    .weight(if (selected) 1.06f else 0.988f)
+                    .offset { androidx.compose.ui.unit.IntOffset(indicatorXState.value.roundToPx(), 0) }
+                    .width(slotWidth)
+                    .fillMaxHeight()
+                    .graphicsLayer { alpha = indicatorAlpha }
                     .clip(CircleShape)
+                    .background(activeBg, CircleShape)
                     .then(
-                        if (selected) {
-                            Modifier
-                                .background(activeBg, CircleShape)
-                                .then(
-                                    if (!colors.isLight) {
-                                        Modifier.border(0.75.dp, colors.borderTop, CircleShape)
-                                    } else {
-                                        Modifier
-                                    },
-                                )
+                        if (!colors.isLight) {
+                            Modifier.border(0.75.dp, colors.borderTop, CircleShape)
                         } else {
                             Modifier
                         },
-                    )
-                    .interactiveClick {
-                        if (!selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelectDestination(destination)
-                    }
-                    .padding(horizontal = 2.dp, vertical = 7.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Box {
-                        Icon(
-                            imageVector = destination.icon,
-                            contentDescription = destination.label,
-                            tint = if (selected) activeFg else colors.textSecondary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        if (badgeCount > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.accentCoral)
-                                    .border(1.dp, Color.White, CircleShape),
-                            )
+                    ),
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEachIndexed { index, destination ->
+                val selected = index == selectedIndex
+                val badgeCount = navBadgeCountFor(destination, state)
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .interactiveClick {
+                            if (!selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectDestination(destination)
                         }
+                        .padding(horizontal = 2.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Box {
+                            Icon(
+                                imageVector = destination.icon,
+                                contentDescription = destination.label,
+                                tint = if (selected) activeFg else colors.textSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            if (badgeCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.accentCoral)
+                                        .border(1.dp, Color.White, CircleShape),
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        // Constant weight: a bold-on-select label would change text width and nudge the icon.
+                        Text(
+                            text = destination.shortLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.5.sp,
+                                color = if (selected) activeFg else colors.textSecondary,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
+                        )
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = destination.shortLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 9.5.sp,
-                            color = if (selected) activeFg else colors.textSecondary,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip,
-                    )
                 }
             }
         }

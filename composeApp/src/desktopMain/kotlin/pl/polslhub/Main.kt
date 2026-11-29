@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.map
 import pl.polslhub.app.AppContainer
 import pl.polslhub.app.OneUiThemePreset
 import pl.polslhub.db.DesktopDatabaseDriverFactory
+import pl.polslhub.platform.DesktopBackDispatcher
 import pl.polslhub.platform.DesktopOAuthCallbackProvider
 import pl.polslhub.platform.DesktopPlatformBridge
 import pl.polslhub.platform.DesktopSecretStore
@@ -51,7 +53,12 @@ import kotlin.math.sin
 
 private const val TEST_NOTIFICATION_ID = 1999
 
-fun main(args: Array<String>) = application {
+fun main(args: Array<String>) {
+    pl.polslhub.ui.theme.PerfFlags.noBlur = System.getenv("POLSLHUB_NO_BLUR") == "1"
+    runApp(args)
+}
+
+private fun runApp(args: Array<String>) = application {
     val platformBridge = remember { DesktopPlatformBridge() }
     val container = remember {
         AppContainer(
@@ -109,6 +116,7 @@ fun main(args: Array<String>) = application {
         platformBridge.dispose()
         exitApplication()
     }
+    platformBridge.onExitRequested = quitApp
 
     val openMainWindow: () -> Unit = {
         windowVisible = true
@@ -130,21 +138,30 @@ fun main(args: Array<String>) = application {
 
     // OS-level toast only when the user is not looking at the app (the in-app banner covers that case).
     // The settings "test" button always shows it, so you can see what it looks like.
-    LaunchedEffect(platformBridge) {
+    // On Linux (e.g. Hyprland/Omarchy), dispatch native notify-send / D-Bus notifications instead
+    // of a floating utility ComposeWindow that tiling compositors would tile.
+    val useLinuxNativeNotifications = remember { pl.polslhub.platform.DesktopOs.isLinux }
+    LaunchedEffect(platformBridge, useLinuxNativeNotifications) {
         platformBridge.toasts.collect { toast ->
             if (toast.id == TEST_NOTIFICATION_ID || !windowVisible || !mainWindowFocused) {
-                toastQueue.removeAll { it.id == toast.id && it !== toastQueue.firstOrNull() }
-                if (toastQueue.size < 5) toastQueue.add(toast)
+                if (useLinuxNativeNotifications) {
+                    platformBridge.sendLinuxSystemNotification(toast)
+                } else {
+                    toastQueue.removeAll { it.id == toast.id && it !== toastQueue.firstOrNull() }
+                    if (toastQueue.size < 5) toastQueue.add(toast)
+                }
             }
         }
     }
 
-    DesktopToastHost(queue = toastQueue, preset = themePreset, onOpen = openMainWindow)
+    if (!useLinuxNativeNotifications) {
+        DesktopToastHost(queue = toastQueue, preset = themePreset, onOpen = openMainWindow)
+    }
 
     Window(
         visible = windowVisible,
         onCloseRequest = {
-            if (viewModel.uiState.value.closeToTray && platformBridge.isTraySupported) {
+            if (viewModel.uiState.value.closeToTray && platformBridge.canMinimizeToTray) {
                 windowVisible = false
                 if (!trayHintShown) {
                     trayHintShown = true
@@ -173,6 +190,10 @@ fun main(args: Array<String>) = application {
                 val typingInField = ActiveTextFieldTracker.isFocused
 
                 when {
+                    keyEvent.isAltPressed && keyEvent.key == Key.DirectionLeft && !typingInField -> {
+                        DesktopBackDispatcher.dispatch()
+                        true
+                    }
                     keyEvent.isCtrlPressed && keyEvent.key == Key.K -> {
                         if (state.showCommandPalette) {
                             viewModel.closeCommandPalette()
@@ -265,6 +286,22 @@ fun main(args: Array<String>) = application {
                 if (nativeWindow === window) nativeWindow = null
             }
         }
+        // Mouse "Back" side button (XButton1 = AWT button 4) mirrors the Android back gesture.
+        DisposableEffect(window) {
+            val toolkit = java.awt.Toolkit.getDefaultToolkit()
+            val mouseListener = java.awt.event.AWTEventListener { event ->
+                if (event is java.awt.event.MouseEvent && event.id == java.awt.event.MouseEvent.MOUSE_PRESSED &&
+                    event.button == 4
+                ) {
+                    val src = event.source as? java.awt.Component
+                    if (src != null && javax.swing.SwingUtilities.getWindowAncestor(src) === window) {
+                        DesktopBackDispatcher.dispatch()
+                    }
+                }
+            }
+            toolkit.addAWTEventListener(mouseListener, java.awt.AWTEvent.MOUSE_EVENT_MASK)
+            onDispose { toolkit.removeAWTEventListener(mouseListener) }
+        }
         LaunchedEffect(bringToFrontRequest) {
             if (bringToFrontRequest > 0) {
                 if (window.isMinimized) window.isMinimized = false
@@ -279,8 +316,14 @@ fun main(args: Array<String>) = application {
             window.contentPane.background = awtBg
             onDispose { }
         }
-        LaunchedEffect(window, themePreset) {
-            WindowsTitleBarStyler.apply(window, themePreset)
+        LaunchedEffect(window, themePreset) {
+
+            WindowsTitleBarStyler.apply(window, themePreset)
+
+        }
+        if (DesktopPerf.fpsEnabled) {
+            LaunchedEffect(window) { DesktopPerf.logRenderInfo(window) }
+            FpsLogger()
         }
         App(container = container, viewModelOverride = viewModel)
     }

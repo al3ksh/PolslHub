@@ -1,0 +1,191 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows MSI
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        shell: bash
+        run: echo "APP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Package MSI
+        shell: bash
+        run: ./gradlew :composeApp:packageMsi "-Ppolslhub.version=$APP_VERSION" --no-daemon
+
+      - name: Collect MSI
+        shell: bash
+        run: |
+          mkdir -p out
+          msi="$(find composeApp/build/compose/binaries -name '*.msi' | head -n 1)"
+          test -n "$msi" || { echo "MSI not found"; exit 1; }
+          cp "$msi" "out/PolslHub-$APP_VERSION.msi"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/*
+          if-no-files-found: error
+
+  linux:
+    name: Linux DEB and tar.gz
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        run: echo "APP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Package DEB and distributable
+        run: |
+          chmod +x gradlew
+          ./gradlew :composeApp:packageDeb :composeApp:createDistributable "-Ppolslhub.version=$APP_VERSION" --no-daemon
+
+      - name: Collect Linux assets
+        run: |
+          mkdir -p out
+          deb="$(find composeApp/build/compose/binaries -name '*.deb' | head -n 1)"
+          test -n "$deb" || { echo "DEB not found"; exit 1; }
+          cp "$deb" "out/PolslHub-$APP_VERSION.deb"
+          app_dir="$(find composeApp/build/compose/binaries/main/app -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          test -n "$app_dir" || { echo "Distributable not found"; exit 1; }
+          tar -czf "out/PolslHub-$APP_VERSION-linux-x64.tar.gz" -C "$(dirname "$app_dir")" "$(basename "$app_dir")"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: out/*
+          if-no-files-found: error
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        run: echo "APP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode release keystore
+        env:
+          POLSLHUB_KEYSTORE_BASE64: ${{ secrets.POLSLHUB_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$POLSLHUB_KEYSTORE_BASE64" || { echo "Missing secret POLSLHUB_KEYSTORE_BASE64"; exit 1; }
+          echo "$POLSLHUB_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/polslhub-release.jks"
+          echo "POLSLHUB_KEYSTORE_PATH=$RUNNER_TEMP/polslhub-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        env:
+          POLSLHUB_KEYSTORE_PASSWORD: ${{ secrets.POLSLHUB_KEYSTORE_PASSWORD }}
+          POLSLHUB_KEY_ALIAS: ${{ secrets.POLSLHUB_KEY_ALIAS }}
+          POLSLHUB_KEY_PASSWORD: ${{ secrets.POLSLHUB_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :composeApp:assembleRelease "-Ppolslhub.version=$APP_VERSION" --no-daemon
+
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          apk="$(find composeApp/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          test -n "$apk" || { echo "APK not found"; exit 1; }
+          cp "$apk" "out/PolslHub-$APP_VERSION.apk"
+
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/polslhub-release.jks"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [windows, linux, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        run: echo "APP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: artifacts
+        run: |
+          ls -l
+          sha256sum PolslHub-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Release notes from CHANGELOG
+        run: |
+          awk -v ver="$APP_VERSION" '
+            /^## / {
+              if (found) exit
+              if (index($0, "## " ver " ") == 1 || $0 == "## " ver) { found = 1; next }
+            }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if [ -s notes.md ] && grep -q '[^[:space:]]' notes.md; then
+            echo "NOTES_MODE=file" >> "$GITHUB_ENV"
+          else
+            echo "No CHANGELOG section for $APP_VERSION, falling back to generated notes"
+            echo "NOTES_MODE=generate" >> "$GITHUB_ENV"
+          fi
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$NOTES_MODE" = "file" ]; then
+            notes_args=(--notes-file notes.md)
+          else
+            notes_args=(--generate-notes)
+          fi
+          prerelease_args=()
+          case "$APP_VERSION" in
+            *-*) prerelease_args=(--prerelease) ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" artifacts/* \
+            --title "PolslHub $APP_VERSION" \
+            "${notes_args[@]}" "${prerelease_args[@]}"

@@ -3,6 +3,7 @@ package pl.polslhub.ui.theme
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,8 +17,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
@@ -395,6 +400,16 @@ fun polslColorsFor(preset: OneUiThemePreset): PolslColors = polslPalette(preset)
 
 val LocalPolslColors = compositionLocalOf { polslPalette(OneUiThemePreset.OBSIDIAN) }
 val LocalOneUiPalette = LocalPolslColors
+/** Runtime perf switches; set once at startup by the platform entry point (desktop: POLSLHUB_NO_BLUR=1). */
+object PerfFlags {
+    @kotlin.concurrent.Volatile
+    var noBlur: Boolean = false
+
+    /** Rasterise the static backdrop once instead of per frame. Enabled on desktop (CPU/GPU re-raster per frame was costly). */
+    @kotlin.concurrent.Volatile
+    var cacheBackdrop: Boolean = false
+}
+
 val LocalBackdropHazeState = compositionLocalOf<HazeState?> { null }
 val LocalChromeHazeState = compositionLocalOf<HazeState?> { null }
 val LocalCompactTopEndReserve = compositionLocalOf { 0.dp }
@@ -571,7 +586,7 @@ fun Modifier.frostedGlass(
     enableLiveBlur: Boolean = false,
 ): Modifier {
     val clipped = this.clip(shape)
-    val surface = if (enableLiveBlur && hazeState != null) {
+    val surface = if (enableLiveBlur && hazeState != null && !PerfFlags.noBlur) {
         clipped.hazeEffect(
             state = hazeState,
             style = HazeStyle(
@@ -614,7 +629,27 @@ fun PolslFrostedBackdrop(
     preset: OneUiThemePreset,
     modifier: Modifier = Modifier,
 ) {
-    Canvas(modifier = modifier.fillMaxSize()) {
+    if (PerfFlags.cacheBackdrop) {
+        // Desktop: the three full-screen radial gradients were being re-recorded and re-rasterised on every
+        // frame of every transition. Rasterise once per (size, preset) and just blit the bitmap afterwards.
+        androidx.compose.runtime.key(preset) {
+            Spacer(
+                modifier = modifier.fillMaxSize().drawWithCache {
+                    val bmp = ImageBitmap(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1))
+                    CanvasDrawScope().draw(this, layoutDirection, androidx.compose.ui.graphics.Canvas(bmp), size) {
+                        drawPolslBackdrop(preset)
+                    }
+                    onDrawBehind { drawImage(bmp) }
+                },
+            )
+        }
+    } else {
+        Canvas(modifier = modifier.fillMaxSize()) { drawPolslBackdrop(preset) }
+    }
+}
+
+private fun DrawScope.drawPolslBackdrop(preset: OneUiThemePreset) {
+    run {
         val w = size.width
         val h = size.height
         val radiusMax = maxOf(w, h)

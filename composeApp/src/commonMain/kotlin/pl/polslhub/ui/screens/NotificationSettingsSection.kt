@@ -106,14 +106,15 @@ internal fun NotificationSettingsContent(
         subtitle = if (prefs.lessonReminderMinutes > 0) {
             "${prefs.lessonReminderMinutes} min przed startem, dla aktywnego planu"
         } else {
-            "Wyłączone"
+            "Wyłączone, wybierz liczbę minut przed startem"
         },
         leadingIcon = Icons.Outlined.Schedule,
     )
     ChoiceRow {
         SegmentedPillBar(
             options = NotificationPreferences.ALLOWED_LESSON_REMINDER_MINUTES.map { m ->
-                m to if (m == 0) "Wył." else "$m min"
+                // Bare numbers (unit is in the subtitle) so all six options fit on a 360dp phone.
+                m to if (m == 0) "Wył." else "$m"
             },
             selected = prefs.lessonReminderMinutes,
             onSelect = { m -> onUpdate { it.copy(lessonReminderMinutes = m) } },
@@ -156,8 +157,12 @@ internal fun NotificationSettingsContent(
     if (showAutostartOption) {
         HairlineDivider(startIndent = 52.dp)
         SwitchRow(
-            title = "Uruchamiaj z Windowsem (w zasobniku)",
-            subtitle = "Startuje zminimalizowany w zasobniku dla przypomnień i synchronizacji",
+            title = "Uruchamiaj przy starcie systemu",
+            subtitle = if (showTrayOption) {
+                "Startuje zminimalizowany w zasobniku dla przypomnień i synchronizacji"
+            } else {
+                "Uruchamia PolslHub automatycznie po zalogowaniu"
+            },
             icon = Icons.Outlined.PowerSettingsNew,
             checked = autostartEnabled,
             onCheckedChange = onAutostartChange,
@@ -176,7 +181,7 @@ internal fun NotificationSettingsContent(
 }
 
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     title: String,
     subtitle: String,
     icon: ImageVector,
@@ -217,8 +222,9 @@ private fun ChoiceRow(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 52.dp, end = 18.dp, bottom = 12.dp)
-            .horizontalScroll(rememberScrollState()),
+            // Scroll first, pad inside: chips scroll to the card edge and keep end padding when fully scrolled.
+            .horizontalScroll(rememberScrollState())
+            .padding(start = 52.dp, end = 18.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.Start,
     ) {

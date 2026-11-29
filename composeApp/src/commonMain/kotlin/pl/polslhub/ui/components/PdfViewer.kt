@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -268,7 +269,7 @@ private fun PdfPage(
                 bitmap = it,
                 contentDescription = "Strona ${index + 1}",
                 contentScale = ContentScale.FillBounds,
-                modifier = Modifier.fillMaxSize().alpha(alpha),
+                modifier = Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha },
             )
         }
     }

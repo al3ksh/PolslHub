@@ -11,7 +11,12 @@ import kotlinx.serialization.json.Json
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.nio.file.attribute.PosixFilePermissions
+import java.security.SecureRandom
 import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 internal interface KeyringClient {
     fun getPassword(service: String, account: String): String?
@@ -48,6 +53,86 @@ internal object WindowsDpapiProtector : DpapiProtector {
     override fun unprotect(encrypted: ByteArray): ByteArray = Crypt32Util.cryptUnprotectData(encrypted)
 }
 
+/**
+ * POSIX/Linux/macOS encrypted-file protector used when OS Secret Service (`gnome-keyring` /
+ * `kwallet`) is unavailable (e.g. minimalist Hyprland / Omarchy setups). Stores a random
+ * 256-bit AES key in a `0600` owner-only key file beside the fallback vault and encrypts
+ * each secret with AES-256-GCM + random 96-bit IV.
+ */
+internal class LocalAesGcmProtector(
+    private val keyFile: Path,
+) : DpapiProtector {
+    private val random = SecureRandom()
+
+    override fun protect(data: ByteArray): ByteArray {
+        val key = loadOrCreateKey()
+        val iv = ByteArray(GCM_IV_BYTES).also { random.nextBytes(it) }
+        val cipher = Cipher.getInstance(CIPHER_TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
+        val ciphertext = cipher.doFinal(data)
+        return ByteArray(iv.size + ciphertext.size).apply {
+            System.arraycopy(iv, 0, this, 0, iv.size)
+            System.arraycopy(ciphertext, 0, this, iv.size, ciphertext.size)
+        }
+    }
+
+    override fun unprotect(encrypted: ByteArray): ByteArray {
+        require(encrypted.size > GCM_IV_BYTES) { "Encrypted payload too short" }
+        val key = loadKeyOrThrow()
+        val iv = encrypted.copyOfRange(0, GCM_IV_BYTES)
+        val ciphertext = encrypted.copyOfRange(GCM_IV_BYTES, encrypted.size)
+        val cipher = Cipher.getInstance(CIPHER_TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
+        return cipher.doFinal(ciphertext)
+    }
+
+    @Synchronized
+    private fun loadOrCreateKey(): ByteArray {
+        if (Files.isRegularFile(keyFile)) {
+            val existing = runCatching {
+                Base64.getDecoder().decode(Files.readString(keyFile, Charsets.UTF_8).trim())
+            }.getOrNull()
+            if (existing != null && existing.size == AES_KEY_BYTES) {
+                return existing
+            }
+        }
+        val key = ByteArray(AES_KEY_BYTES).also { random.nextBytes(it) }
+        keyFile.parent?.let { parent ->
+            Files.createDirectories(parent)
+            applyOwnerOnlyDirPermissions(parent)
+        }
+        Files.writeString(keyFile, Base64.getEncoder().encodeToString(key), Charsets.UTF_8)
+        applyOwnerOnlyFilePermissions(keyFile)
+        return key
+    }
+
+    @Synchronized
+    private fun loadKeyOrThrow(): ByteArray {
+        val bytes = Base64.getDecoder().decode(Files.readString(keyFile, Charsets.UTF_8).trim())
+        require(bytes.size == AES_KEY_BYTES) { "Invalid local vault key length" }
+        return bytes
+    }
+
+    companion object {
+        private const val CIPHER_TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val AES_KEY_BYTES = 32
+        private const val GCM_IV_BYTES = 12
+        private const val GCM_TAG_BITS = 128
+    }
+}
+
+private fun applyOwnerOnlyFilePermissions(path: Path) {
+    runCatching {
+        Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------"))
+    }
+}
+
+private fun applyOwnerOnlyDirPermissions(path: Path) {
+    runCatching {
+        Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rwx------"))
+    }
+}
+
 @Serializable
 internal data class DpapiStorePayload(
     val keyringKeys: Set<String> = emptySet(),
@@ -55,17 +140,20 @@ internal data class DpapiStorePayload(
 )
 
 /**
- * Windows Desktop [SecretStore].
+ * Desktop [SecretStore] (Windows + Linux + macOS).
  *
- * Primary backend: Windows Credential Manager via `java-keyring` (service `"PolslHub"`).
- * Resilient fallback: Windows DPAPI (`Crypt32Util`) encrypted blobs stored in
- * `%APPDATA%\PolslHub\secrets.dpapi.json`. Never writes plaintext secrets to disk or logs them.
+ * Primary backend: OS credential store via `java-keyring` (service `"PolslHub"`).
+ * Resilient fallback:
+ * - Windows: DPAPI (`Crypt32Util`) encrypted blobs stored in `%APPDATA%\PolslHub\secrets.dpapi.json`.
+ * - Linux/macOS (e.g. headless/Hyprland without Secret Service): AES-256-GCM encrypted blobs in
+ *   `${XDG_CONFIG_HOME:-~/.config}/PolslHub/secrets.enc.json` with `0600` key file permissions.
+ * Never writes plaintext secrets to disk or logs them.
  */
 class DesktopSecretStore internal constructor(
     private val serviceName: String = DEFAULT_SERVICE_NAME,
     private val fallbackFile: Path = defaultFallbackFile(),
     private val keyringClient: KeyringClient = JavaKeyringClient(),
-    private val dpapiProtector: DpapiProtector = WindowsDpapiProtector,
+    private val dpapiProtector: DpapiProtector = defaultProtector(fallbackFile),
 ) : SecretStore {
 
     constructor(
@@ -75,7 +163,7 @@ class DesktopSecretStore internal constructor(
         serviceName = serviceName,
         fallbackFile = fallbackFile,
         keyringClient = JavaKeyringClient(),
-        dpapiProtector = WindowsDpapiProtector,
+        dpapiProtector = defaultProtector(fallbackFile),
     )
 
     private val mutex = Mutex()
@@ -179,9 +267,11 @@ class DesktopSecretStore internal constructor(
         val parent = fallbackFile.parent
         if (parent != null) {
             Files.createDirectories(parent)
+            applyOwnerOnlyDirPermissions(parent)
         }
         val serialized = json.encodeToString(DpapiStorePayload.serializer(), payload)
         Files.writeString(fallbackFile, serialized, Charsets.UTF_8)
+        applyOwnerOnlyFilePermissions(fallbackFile)
     }
 
     companion object {
@@ -189,10 +279,40 @@ class DesktopSecretStore internal constructor(
         private const val MAX_KEYRING_CHARS = 1000
         private const val MAX_KEY_LENGTH = 200
 
-        fun defaultFallbackFile(): Path {
-            val appData = System.getenv("APPDATA")?.takeIf { it.isNotBlank() }
-                ?: System.getProperty("user.home", ".")
-            return Paths.get(appData, "PolslHub", "secrets.dpapi.json")
+        internal fun defaultProtector(fallbackFile: Path): DpapiProtector =
+            if (DesktopOs.isWindows) {
+                WindowsDpapiProtector
+            } else {
+                val keyFile = fallbackFile.resolveSibling(".vault.key")
+                LocalAesGcmProtector(keyFile)
+            }
+
+        fun defaultFallbackFile(): Path = defaultFallbackFileFor(
+            isWindows = DesktopOs.isWindows,
+            isMac = DesktopOs.isMac,
+            appData = System.getenv("APPDATA"),
+            xdgConfigHome = System.getenv("XDG_CONFIG_HOME"),
+            userHome = System.getProperty("user.home", "."),
+        )
+
+        internal fun defaultFallbackFileFor(
+            isWindows: Boolean,
+            isMac: Boolean,
+            appData: String?,
+            xdgConfigHome: String?,
+            userHome: String,
+        ): Path = when {
+            isWindows -> {
+                val base = appData?.takeIf { it.isNotBlank() } ?: userHome
+                Paths.get(base, "PolslHub", "secrets.dpapi.json")
+            }
+            isMac -> Paths.get(userHome, "Library", "Application Support", "PolslHub", "secrets.enc.json")
+            else -> {
+                val configBase = xdgConfigHome?.takeIf { it.isNotBlank() }
+                    ?.let { Paths.get(it) }
+                    ?: Paths.get(userHome, ".config")
+                configBase.resolve("PolslHub").resolve("secrets.enc.json")
+            }
         }
     }
 }
