@@ -83,6 +83,7 @@ import pl.polslhub.notes.NotesSyncMode
 import pl.polslhub.platform.PlatformBackHandler
 import pl.polslhub.ui.PolslHubUiState
 import pl.polslhub.ui.PolslHubViewModel
+import pl.polslhub.ui.SettingsScrollTarget
 import pl.polslhub.ui.ScheduleViewMode
 import pl.polslhub.ui.UiBannerMessage
 import pl.polslhub.ui.components.CommandPaletteDialog
@@ -691,7 +692,7 @@ private fun ScreenContent(
                     onJumpToday = viewModel::jumpToToday,
                     onSelectPlan = viewModel::selectActivePlan,
                     onOpenAddPlan = viewModel::openAddPlanDialog,
-                    onOpenManagePlans = { viewModel.selectDestination(AppDestination.SETTINGS) },
+                    onOpenManagePlans = { viewModel.openSettingsAt(SettingsScrollTarget.PLANS) },
                     onStartUsosLogin = { viewModel.startUsosLogin() },
                     onInspectLesson = viewModel::inspectLesson,
                     onInspectAssignment = viewModel::inspectAssignment,
@@ -798,6 +799,8 @@ private fun ScreenContent(
                     isWide = isWide,
                     contentBottomPadding = contentBottomPadding,
                     onBack = if (!isWide) onSettingsBack else null,
+                    scrollTarget = state.settingsScrollTarget,
+                    onScrollTargetConsumed = viewModel::consumeSettingsScrollTarget,
                     onCheckUpdates = viewModel::checkForUpdatesNow,
                     onShowUpdateDetails = { viewModel.showUpdateDetails(true) },
                     onDownloadUpdate = viewModel::startUpdateDownload,

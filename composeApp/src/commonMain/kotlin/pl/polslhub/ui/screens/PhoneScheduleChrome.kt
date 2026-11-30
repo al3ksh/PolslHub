@@ -57,6 +57,7 @@ import kotlinx.datetime.plus
 import pl.polslhub.model.Lesson
 import pl.polslhub.model.MoodleAssignment
 import pl.polslhub.model.Plan
+import pl.polslhub.model.PlanKind
 import pl.polslhub.ui.ScheduleViewMode
 import pl.polslhub.ui.components.AnimatedPeriodText
 import pl.polslhub.ui.components.LargeTitleHeader
@@ -65,6 +66,16 @@ import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.components.planKindIcon
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.util.DateTimeFormatters
+
+/** Up to two initials from a display name, skipping titles such as "dr" / "prof." / "inż.". */
+private fun initialsOf(name: String): String? {
+    val parts = name.trim().split(' ').filter { it.isNotEmpty() && it.first().isLetter() && !it.endsWith(".") }
+    return when {
+        parts.size >= 2 -> "${parts.first().first().uppercaseChar()}${parts.last().first().uppercaseChar()}"
+        parts.size == 1 -> parts.first().take(2).uppercase()
+        else -> null
+    }
+}
 
 private fun String.capFirst(): String = replaceFirstChar { it.uppercase() }
 
@@ -85,6 +96,7 @@ internal fun PhoneScheduleHeader(
     lessonCount: Int,
     plans: List<Plan>,
     activePlan: Plan?,
+    usosDisplayName: String? = null,
     unseenNotifications: Int,
     hasPendingUpdate: Boolean,
     onSelectPlan: (String) -> Unit,
@@ -115,8 +127,9 @@ internal fun PhoneScheduleHeader(
         subtitle = zajeciaLabel(lessonCount)
     }
     var menu by remember { mutableStateOf(false) }
+    val otherPlan = activePlan?.takeIf { it.kind != PlanKind.ME }
     LargeTitleHeader(
-        eyebrow = eyebrow,
+        eyebrow = if (otherPlan != null) "$eyebrow · PLAN: ${otherPlan.name}" else eyebrow,
         title = title,
         subtitle = subtitle,
         modifier = Modifier.padding(horizontal = 4.dp),
@@ -135,17 +148,26 @@ internal fun PhoneScheduleHeader(
                         .interactiveClick { menu = true },
                     contentAlignment = Alignment.Center,
                 ) {
-                    val initial = activePlan?.name?.trim()?.firstOrNull { it.isLetterOrDigit() }?.uppercase()
-                    if (initial != null) {
+                    val label = if (otherPlan != null) {
+                        if (otherPlan.kind == PlanKind.LECTURER) initialsOf(otherPlan.name) else null
+                    } else {
+                        usosDisplayName?.let { initialsOf(it) }
+                    }
+                    if (label != null) {
                         Text(
-                            text = initial,
+                            text = label,
                             style = MaterialTheme.typography.titleSmall.copy(
                                 color = colors.accent,
                                 fontWeight = FontWeight.Bold,
                             ),
                         )
                     } else {
-                        Icon(Icons.Outlined.Settings, "Menu", tint = colors.accent, modifier = Modifier.size(18.dp))
+                        Icon(
+                            planKindIcon(otherPlan?.kind ?: PlanKind.ME),
+                            "Menu",
+                            tint = colors.accent,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
                 if (unseenNotifications > 0 || hasPendingUpdate) {

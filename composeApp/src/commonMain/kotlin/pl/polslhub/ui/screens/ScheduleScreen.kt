@@ -403,6 +403,7 @@ fun ScheduleScreen(
                 lessonCount = headerCount,
                 plans = state.plans,
                 activePlan = state.activePlan,
+                usosDisplayName = state.usosUserDisplayName?.takeIf { state.isUsosLoggedIn && it.isNotBlank() },
                 unseenNotifications = unseenNotifications,
                 hasPendingUpdate = hasPendingUpdate,
                 onSelectPlan = onSelectPlan,

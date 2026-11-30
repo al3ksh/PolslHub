@@ -75,6 +75,9 @@ enum class DeadlineFilter(val label: String) {
     NEXT_7D("Tydzień"),
 }
 
+/** Sections of the Settings screen that can be scrolled to on open. */
+enum class SettingsScrollTarget { PLANS }
+
 enum class GradesTab(val label: String) {
     USOS("USOS"),
     TESTS("Sprawdziany"),
@@ -136,6 +139,8 @@ data class PolslHubUiState(
     // USOS auth & config
     val isUsosLoggedIn: Boolean = false,
     val usosUserDisplayName: String? = null,
+    /** One-shot: Settings scrolls to this section when opened, then clears it. */
+    val settingsScrollTarget: SettingsScrollTarget? = null,
     val hasConsumerCredentials: Boolean = false,
     val hasConsumerOverride: Boolean = false,
     val oauthDialogState: UsosOAuthDialogState = UsosOAuthDialogState.Hidden,
@@ -502,6 +507,15 @@ class PolslHubViewModel(
     // -------------------------------------------------------------------------
     // Navigation & View Preferences
     // -------------------------------------------------------------------------
+
+    fun openSettingsAt(section: SettingsScrollTarget) {
+        selectDestination(AppDestination.SETTINGS)
+        _uiState.update { it.copy(settingsScrollTarget = section) }
+    }
+
+    fun consumeSettingsScrollTarget() {
+        _uiState.update { it.copy(settingsScrollTarget = null) }
+    }
 
     fun selectDestination(destination: AppDestination) {
         val wasOnChanges = _uiState.value.currentDestination == AppDestination.CHANGES

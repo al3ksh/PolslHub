@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -64,6 +66,7 @@ import pl.polslhub.platform.AppIconPlatform
 import pl.polslhub.platform.NotificationPreferences
 import pl.polslhub.platform.PlatformInfo
 import pl.polslhub.ui.PolslHubUiState
+import pl.polslhub.ui.SettingsScrollTarget
 import pl.polslhub.ui.components.AboutAppDialog
 import pl.polslhub.ui.components.ApiKeysDialog
 import pl.polslhub.ui.components.GlassActionButton
@@ -83,6 +86,8 @@ fun SettingsScreen(
     isWide: Boolean,
     contentBottomPadding: PaddingValues,
     onBack: (() -> Unit)? = null,
+    scrollTarget: SettingsScrollTarget? = null,
+    onScrollTargetConsumed: () -> Unit = {},
     onCheckUpdates: () -> Unit = {},
     onShowUpdateDetails: () -> Unit = {},
     onDownloadUpdate: () -> Unit = {},
@@ -118,11 +123,20 @@ fun SettingsScreen(
     var showApiKeysDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
 
+    val listState = rememberLazyListState()
+    val plansIndex = if (state.update.showsUpdateCard()) 5 else 4
+    LaunchedEffect(scrollTarget) {
+        if (scrollTarget == SettingsScrollTarget.PLANS) {
+            listState.animateScrollToItem(plansIndex)
+            onScrollTargetConsumed()
+        }
+    }
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .widthIn(max = 740.dp)
                 .fillMaxSize(),

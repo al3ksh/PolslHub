@@ -113,6 +113,8 @@ fun NotesScreen(
     var searchQuery by remember { mutableStateOf("") }
     var quickFilter by remember { mutableStateOf(NotesQuickFilter.ALL) }
     var courseFilter by remember { mutableStateOf<String?>(null) }
+    var pendingDelete by remember { mutableStateOf<StudentNote?>(null) }
+    val requestDelete: (String) -> Unit = { id -> pendingDelete = state.notes.firstOrNull { it.id == id } }
 
     val availableCourseTags = remember(state.notes) {
         state.notes
@@ -325,7 +327,7 @@ fun NotesScreen(
                             ProminentNote(
                                 note = group.prominent,
                                 onOpen = { onSelectNote(group.prominent.id) },
-                                actions = noteActions(group.prominent, onTogglePin, onDeleteNote),
+                                actions = noteActions(group.prominent, onTogglePin, requestDelete),
                             )
                         }
                     }
@@ -339,7 +341,7 @@ fun NotesScreen(
                                 NoteRow(
                                     note = note,
                                     onOpen = { onSelectNote(note.id) },
-                                    actions = noteActions(note, onTogglePin, onDeleteNote),
+                                    actions = noteActions(note, onTogglePin, requestDelete),
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -422,12 +424,42 @@ fun NotesScreen(
                     onSelectNote(null)
                 },
                 onDelete = editingNote?.let { target ->
-                    {
-                        onDeleteNote(target.id)
-                        onSelectNote(null)
-                    }
+                    { pendingDelete = target }
                 },
             )
+        }
+    }
+
+    pendingDelete?.let { target ->
+        DeleteNoteDialog(
+            note = target,
+            onCancel = { pendingDelete = null },
+            onConfirm = {
+                pendingDelete = null
+                onDeleteNote(target.id)
+                if (state.selectedNoteId == target.id) onSelectNote(null)
+            },
+        )
+    }
+}
+
+@Composable
+private fun DeleteNoteDialog(
+    note: StudentNote,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val colors = LocalPolslColors.current
+    val name = note.title.trim().ifEmpty { "Bez tytułu" }
+    GlassDialog(onDismissRequest = onCancel, title = "Usunąć notatkę?") {
+        Text(
+            text = "Notatka „$name” zostanie usunięta. Tej operacji nie można cofnąć.",
+            style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GlassActionButton(text = "Anuluj", onClick = onCancel)
+            GlassActionButton(text = "Usuń", onClick = onConfirm, accent = colors.accentRose)
         }
     }
 }
