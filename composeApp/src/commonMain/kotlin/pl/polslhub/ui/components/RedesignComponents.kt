@@ -60,7 +60,7 @@ import pl.polslhub.ui.theme.LocalPolslColors
 // ---------------------------------------------------------------------------------------------
 
 /**
- * One UI style large title: accent caps eyebrow, ~30sp heavy title, grey subtitle and an optional
+ * Large title header: accent caps eyebrow, ~30sp heavy title, grey subtitle and an optional
  * trailing slot (usually an avatar button).
  *
  * [collapse] returns 0f (expanded) .. 1f (collapsed). It is read in graphicsLayer lambdas only, so

@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.map
 import pl.polslhub.app.AppContainer
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.db.DesktopDatabaseDriverFactory
+import pl.polslhub.platform.AppIconPlatform
+import pl.polslhub.platform.AppIconVariant
 import pl.polslhub.platform.DesktopBackDispatcher
 import pl.polslhub.platform.DesktopOAuthCallbackProvider
 import pl.polslhub.platform.DesktopPlatformBridge
@@ -79,7 +81,8 @@ private fun runApp(args: Array<String>) = application {
     val themePreset by remember(viewModel) {
         viewModel.uiState.map { it.themePreset }.distinctUntilChanged()
     }.collectAsState(initial = viewModel.uiState.value.themePreset)
-    val windowIcon = remember(themePreset) { createPolslHubWindowIcon(preset = themePreset) }
+    val iconVariant by AppIconPlatform.selectedState
+    val windowIcon = remember(themePreset, iconVariant) { createPolslHubWindowIcon(preset = themePreset, variant = iconVariant) }
 
     LaunchedEffect(container) {
         container.scheduleConfiguredBackgroundSync()
@@ -125,10 +128,10 @@ private fun runApp(args: Array<String>) = application {
     var mainWindowFocused by remember { mutableStateOf("--minimized" !in args) }
     val toastQueue = remember { mutableStateListOf<InAppNotification>() }
 
-    LaunchedEffect(themePreset) {
+    LaunchedEffect(themePreset, iconVariant) {
         WindowsTitleBarStyler.applyNativeMenuTheme(isLight = themePreset.isLight)
         platformBridge.installTray(
-            image = renderPolslHubIconImage(themePreset, 64),
+            image = renderPolslHubIconImage(themePreset, 64, iconVariant),
             isLightTheme = themePreset.isLight,
             onOpen = { openMainWindow() },
             onSyncNow = { viewModel.syncAllNow() },
@@ -357,13 +360,26 @@ private fun windowIconColorsFor(preset: ThemePreset): WindowIconColors = when (p
 private fun createPolslHubWindowIcon(
     preset: ThemePreset,
     size: Int = 256,
+    variant: AppIconVariant = AppIconVariant.DEFAULT,
 ): BitmapPainter {
-    val image = renderPolslHubIconImage(preset, size)
+    val image = renderPolslHubIconImage(preset, size, variant)
     return BitmapPainter(image.toComposeImageBitmap())
 }
 
-internal fun renderPolslHubIconImage(preset: ThemePreset, size: Int): BufferedImage {
-    val palette = windowIconColorsFor(preset)
+internal fun renderPolslHubIconImage(
+    preset: ThemePreset,
+    size: Int,
+    variant: AppIconVariant = AppIconVariant.DEFAULT,
+): BufferedImage {
+    val palette = if (variant == AppIconVariant.DEFAULT) {
+        windowIconColorsFor(preset)
+    } else {
+        WindowIconColors(
+            Color(variant.background.toInt(), false),
+            Color(variant.gear.toInt(), false),
+            Color(variant.pivot.toInt(), false),
+        )
+    }
     val image = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
     val g = image.createGraphics()
     try {

@@ -741,6 +741,33 @@ class VisualQaRenderTest {
                     )
                     vm.selectMailMessage(null)
                     renderPhoneCoursesAndDeadlines()
+                    // Phone settings: normal viewport plus a tall one so the lower sections are visible.
+                    renderViewportScreens(
+                        widthDp = 412,
+                        heightDp = 915,
+                        density = 2f,
+                        steps = listOf(
+                            "phone_obsidian_settings.png" to {
+                                vm.setThemePreset(ThemePreset.OBSIDIAN)
+                                vm.selectDestination(AppDestination.SETTINGS)
+                            },
+                            "phone_light_settings.png" to {
+                                vm.setThemePreset(ThemePreset.LIGHT)
+                                vm.selectDestination(AppDestination.SETTINGS)
+                            },
+                        ),
+                    )
+                    renderViewportScreens(
+                        widthDp = 412,
+                        heightDp = 2900,
+                        density = 1f,
+                        steps = listOf(
+                            "phone_obsidian_settings_tall.png" to {
+                                vm.setThemePreset(ThemePreset.OBSIDIAN)
+                                vm.selectDestination(AppDestination.SETTINGS)
+                            },
+                        ),
+                    )
 
                     renderViewportScreens(
                         widthDp = 1220,

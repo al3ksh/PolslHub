@@ -26,6 +26,7 @@ class PolslHubApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        pl.polslhub.platform.AppIconPlatform.init(this)
         AndroidPlatformBridge.ensureNotificationChannels(this)
         container.scheduleConfiguredBackgroundSync()
     }

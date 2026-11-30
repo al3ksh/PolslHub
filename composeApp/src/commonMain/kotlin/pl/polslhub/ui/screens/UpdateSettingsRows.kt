@@ -13,9 +13,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import pl.polslhub.ui.components.FlatSettingsRow
 import pl.polslhub.ui.components.GlassActionButton
-import pl.polslhub.ui.components.HairlineDivider
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.update.UpdatePhase
 import pl.polslhub.update.UpdateUiState
@@ -62,10 +60,10 @@ fun UpdateStatusCard(
             subtitle = phase.message
         }
     }
-    FlatSettingsRow(
+    SettingsRow(
         title = title,
         subtitle = subtitle,
-        leadingIcon = Icons.Outlined.Info,
+        icon = Icons.Outlined.Info,
         onClick = if (update.available != null && !update.isBusy) onShowDetails else null,
         trailing = {
             when (phase) {
@@ -97,7 +95,7 @@ fun UpdateStatusCard(
     )
     if (phase is UpdatePhase.Downloading || phase is UpdatePhase.Installing) {
         val progress = (phase as? UpdatePhase.Downloading)?.progress
-        Column(modifier = Modifier.fillMaxWidth().padding(PaddingValues(start = 18.dp, end = 18.dp, bottom = 14.dp))) {
+        Column(modifier = Modifier.fillMaxWidth().padding(PaddingValues(start = SettingsTextIndent, end = 16.dp, bottom = 14.dp))) {
             if (progress != null) {
                 LinearProgressIndicator(
                     progress = { progress },
@@ -125,10 +123,10 @@ fun UpdateSettingsRows(
 ) {
     if (!update.supported) return
     val colors = LocalPolslColors.current
-    FlatSettingsRow(
+    SettingsRow(
         title = "Sprawdź aktualizacje",
         subtitle = "Wersja ${update.currentVersion}",
-        leadingIcon = Icons.Filled.Refresh,
+        icon = Icons.Filled.Refresh,
         onClick = onCheck,
         enabled = !update.isChecking,
         trailing = {
@@ -143,7 +141,7 @@ fun UpdateSettingsRows(
             }
         },
     )
-    HairlineDivider(startIndent = 52.dp)
+    SettingsDivider()
     SwitchRow(
         title = "Automatycznie sprawdzaj aktualizacje",
         subtitle = "Raz na dobę po uruchomieniu aplikacji (GitHub Releases)",
