@@ -56,14 +56,17 @@ internal const val APP_ICON_CHANGE_WARNING =
  * first; the change is applied on confirm. Renders nothing when [AppIconPlatform.isSupported] is false.
  */
 @Composable
-internal fun AppIconPickerRow(modifier: Modifier = Modifier) {
+internal fun AppIconPickerRow(modifier: Modifier = Modifier, onChanged: () -> Unit = {}) {
     if (!AppIconPlatform.isSupported) return
     var selected by remember { mutableStateOf(AppIconPlatform.current()) }
     var pending by remember { mutableStateOf<AppIconVariant?>(null) }
     val needsConfirm = !PlatformInfo.supportsTray
 
     fun commit(variant: AppIconVariant) {
-        if (AppIconPlatform.apply(variant)) selected = variant
+        if (AppIconPlatform.apply(variant)) {
+            selected = variant
+            onChanged()
+        }
     }
 
     Row(
