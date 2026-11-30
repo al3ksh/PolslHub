@@ -376,7 +376,8 @@ fun App(
                 } else {
                     AnimatedVisibility(
                         visible = state.currentDestination != AppDestination.SETTINGS &&
-                            state.currentDestination != AppDestination.TIMETABLE,
+                            state.currentDestination != AppDestination.TIMETABLE &&
+                            !(state.currentDestination == AppDestination.COURSES && state.selectedCourseKey != null),
                         enter = fadeIn(tween(160)),
                         exit = fadeOut(tween(120)),
                         modifier = Modifier
@@ -671,7 +672,11 @@ private fun ScreenContent(
             else -> state.isSyncing to viewModel::syncAllNow
         }
         CompositionLocalProvider(
-            LocalCompactTopEndReserve provides compactTopEndReserveFor(destination, isWide),
+            LocalCompactTopEndReserve provides compactTopEndReserveFor(
+                destination,
+                isWide,
+                courseDetailOpen = destination == AppDestination.COURSES && state.selectedCourseKey != null,
+            ),
         ) {
         PullToRefreshWrapper(
             enabled = !isWide && refresh != null,
@@ -1260,8 +1265,8 @@ private fun navBadgeCountFor(destination: AppDestination, state: PolslHubUiState
         if (destination == AppDestination.COURSES) badgeCountFor(AppDestination.DEADLINES, state) else 0
 
 /** Space reserved at the end of screen headers for the floating top-right cluster (phone only). */
-private fun compactTopEndReserveFor(destination: AppDestination, isWide: Boolean): Dp = when {
-    isWide -> 0.dp
+private fun compactTopEndReserveFor(destination: AppDestination, isWide: Boolean, courseDetailOpen: Boolean = false): Dp = when {
+    isWide || courseDetailOpen -> 0.dp
     destination == AppDestination.SETTINGS || destination == AppDestination.TIMETABLE -> 0.dp
     else -> {
         val buttons = if (destination != AppDestination.CHANGES) 2 else 1
