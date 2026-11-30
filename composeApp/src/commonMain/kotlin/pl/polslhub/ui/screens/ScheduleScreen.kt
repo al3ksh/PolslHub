@@ -113,6 +113,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -202,6 +203,8 @@ fun ScheduleScreen(
     onCheckLecturerPlan: ((String) -> Unit)? = null,
     onCheckRoomPlan: ((roomNumber: String, buildingName: String?) -> Unit)? = null,
     onOpenCourses: (() -> Unit)? = null,
+    /** Preferred over [onOpenCourses] for the phone long-press menu: one call, no inspect-then-open race. */
+    onOpenCoursesForLesson: ((Lesson) -> Unit)? = null,
     onSaveNote: ((
         id: String?,
         title: String,
@@ -299,6 +302,8 @@ fun ScheduleScreen(
         !isTodayVisibleInWeek
     }
 
+    // Phone Day timeline scroll -> LargeTitleHeader collapse. Only read in layout/draw lambdas.
+    val headerCollapse = remember { mutableFloatStateOf(0f) }
     fun shiftPeriod(dir: Int) = onShiftDays(dir * if (state.scheduleMode == ScheduleViewMode.WEEK) 7 else 1)
     val rootFocus = remember { FocusRequester() }
     LaunchedEffect(isWide) {
@@ -405,6 +410,7 @@ fun ScheduleScreen(
                 onOpenManagePlans = onOpenManagePlans,
                 onOpenNotifications = onOpenNotifications,
                 onOpenSettings = onOpenSettings,
+                collapse = if (state.scheduleMode == ScheduleViewMode.DAY) ({ headerCollapse.floatValue }) else ({ 0f }),
             )
             PhoneModeRow(
                 mode = state.scheduleMode,
@@ -536,6 +542,7 @@ fun ScheduleScreen(
                                 onAssignmentClick = onInspectAssignment,
                             )
                         } else {
+                            val dayLessonsOfPage = lessonsByDay[pageDate].orEmpty()
                             PhoneDayTimeline(
                                 selectedDate = pageDate,
                                 todayDate = state.todayDate,
@@ -549,7 +556,16 @@ fun ScheduleScreen(
                                 onLessonClick = { lesson -> onInspectLesson(lesson) },
                                 onAssignmentClick = onInspectAssignment,
                                 onAddNote = { lesson -> onInspectLesson(lesson) },
-                                onOpenCourse = if (onOpenCourses != null) ({ lesson: Lesson -> onInspectLesson(lesson); onOpenCourses() }) else null,
+                                onOpenCourse = when {
+                                    onOpenCoursesForLesson != null -> onOpenCoursesForLesson
+                                    onOpenCourses != null -> ({ lesson: Lesson -> onInspectLesson(lesson); onOpenCourses() })
+                                    else -> null
+                                },
+                                onCollapse = { headerCollapse.floatValue = it },
+                                active = pageDate == shownDate,
+                                nextLessonHint = if (dayLessonsOfPage.isEmpty()) {
+                                    nextLessonDayHint(pageDate, state.todayDate, lessonsByDay)
+                                } else null,
                             )
                         }
                     }
@@ -697,6 +713,20 @@ fun ScheduleScreen(
 private data class SchedulePeriod(val mode: ScheduleViewMode, val anchor: LocalDate)
 
 /** Mon-Fri, extended to Saturday/Sunday only when those days have events or are selected. */
+/** Hint for the empty-day state: when the next lesson day is. */
+private fun nextLessonDayHint(
+    from: LocalDate,
+    today: LocalDate,
+    lessonsByDay: Map<LocalDate, List<Lesson>>,
+): String {
+    val next = lessonsByDay.entries.filter { it.key > from && it.value.isNotEmpty() }.minOfOrNull { it.key }
+        ?: return "Brak kolejnych zajęć w planie"
+    return when (next) {
+        today.plus(1, DateTimeUnit.DAY) -> "Następne zajęcia jutro"
+        else -> "Następne zajęcia: " + DateTimeFormatters.formatFullDate(next)
+    }
+}
+
 private fun visibleDatesOfWeek(
     weekDates: List<LocalDate>,
     lessonsByDay: Map<LocalDate, List<Lesson>>,
@@ -2116,6 +2146,10 @@ private fun PhoneWeekOverviewGrid(
                             val colWidth = columnWidths[colIdx]
                             val isToday = date == todayDate
                             val placed = placedByDay[date].orEmpty()
+                            // First lesson of today that has not ended yet = live or next -> accent tint.
+                            val focusLessonId = if (isToday) {
+                                placed.filter { it.lesson.endEpochMs > nowMs }.minByOrNull { it.lesson.startEpochMs }?.lesson?.id
+                            } else null
 
                             Box(
                                 modifier = Modifier
@@ -2187,6 +2221,7 @@ private fun PhoneWeekOverviewGrid(
                                         isSelected = item.lesson.id == inspectedLessonId,
                                         isPast = item.lesson.endEpochMs <= nowMs,
                                         isLive = isLive,
+                                        isFocus = item.lesson.id == focusLessonId,
                                         hasNote = lessonHasNote(
                                             lesson = item.lesson,
                                             lessonIdsWithNotes = lessonIdsWithNotes,
@@ -2258,37 +2293,31 @@ private fun PhoneWeekLessonBlock(
     liveProgress: Float?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isFocus: Boolean = false,
 ) {
     val colors = LocalPolslColors.current
     val style = lessonStyleFor(lesson.classType, colors.isLight)
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(7.dp)
 
-    // USOS Mobile inspired high-contrast compact tile: rich color fill on dark themes,
-    // crisp tinted card on light themes, with a 3.dp class-type bar on the left.
-    val blockFill = if (colors.isLight) {
-        style.color.copy(alpha = if (isSelected) 0.24f else 0.16f).compositeOver(Color.White.copy(alpha = 0.96f))
-    } else {
-        style.color.copy(alpha = if (isSelected) 0.66f else 0.50f).compositeOver(colors.surfaceCard)
+    // Calm tile: soft class-type tint, thin type bar, no border. The live / next lesson of today
+    // gets the accent tint, past lessons are dimmed.
+    val focus = isFocus || isLive
+    val fill = when {
+        focus -> colors.accent.copy(alpha = if (colors.isLight) 0.20f else 0.30f)
+        isSelected -> style.color.copy(alpha = if (colors.isLight) 0.22f else 0.30f)
+        isPast -> style.color.copy(alpha = if (colors.isLight) 0.07f else 0.09f)
+        else -> style.color.copy(alpha = if (colors.isLight) 0.14f else 0.20f)
     }
-    val titleColor = if (colors.isLight) {
-        if (isPast) colors.textSecondary else colors.textPrimary
-    } else {
-        if (isPast) Color.White.copy(alpha = 0.80f) else Color.White
+    val barColor = when {
+        focus -> colors.accent
+        isPast -> style.color.copy(alpha = 0.45f)
+        else -> style.color
     }
-    val roomColor = if (colors.isLight) {
-        colors.textSecondary
-    } else {
-        Color.White.copy(alpha = 0.86f)
-    }
-    val borderColor = when {
-        isSelected -> style.color
-        isLive -> colors.accentEmerald
-        colors.isLight -> style.color.copy(alpha = 0.36f)
-        else -> style.color.copy(alpha = 0.18f)
-    }
+    val titleColor = if (isPast && !focus) colors.textTertiary else colors.textPrimary
+    val roomColor = if (isPast && !focus) colors.textTertiary else colors.textSecondary
 
     val roomLabel = pl.polslhub.ui.components.shortLocation(lesson.room, lesson.building).takeIf { it.isNotEmpty() }
-    val showRoom = roomLabel != null && blockHeight >= 40.dp
+    val showFooter = blockHeight >= 44.dp
     val maxTitleLines = when {
         blockHeight >= 115.dp -> 7
         blockHeight >= 85.dp -> 5
@@ -2300,15 +2329,19 @@ private fun PhoneWeekLessonBlock(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(blockFill)
-            .border(if (isSelected || isLive) 1.25.dp else 0.5.dp, borderColor, shape)
+            .background(fill)
+            .then(
+                if (isSelected) Modifier.border(1.dp, style.color, shape)
+                else if (focus) Modifier.border(1.dp, colors.accent.copy(alpha = 0.55f), shape)
+                else Modifier,
+            )
             .interactiveClick(onClick = onClick),
     ) {
         if (liveProgress != null) {
             Canvas(modifier = Modifier.matchParentSize()) {
                 val progressY = (size.height * liveProgress).coerceIn(0f, size.height)
                 drawLine(
-                    color = colors.accentEmerald,
+                    color = colors.accent,
                     start = Offset(0f, progressY),
                     end = Offset(size.width, progressY),
                     strokeWidth = 1.5.dp.toPx(),
@@ -2319,15 +2352,15 @@ private fun PhoneWeekLessonBlock(
         Row(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
-                    .width(3.dp)
+                    .width(2.5.dp)
                     .fillMaxHeight()
-                    .background(style.color),
+                    .background(barColor),
             )
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(horizontal = 3.dp, vertical = 2.5.dp),
+                    .padding(horizontal = 3.5.dp, vertical = 3.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
@@ -2341,21 +2374,26 @@ private fun PhoneWeekLessonBlock(
                     maxLines = maxTitleLines,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (showRoom) {
-                    Text(
-                        text = roomLabel!!,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = roomColor,
-                            fontSize = 8.sp,
-                            lineHeight = 9.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                if (showFooter) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        pl.polslhub.ui.components.LessonTypeTag(lesson.classType, compact = true)
+                        if (roomLabel != null) {
+                            Text(
+                                text = roomLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = roomColor,
+                                    fontSize = 8.sp,
+                                    lineHeight = 9.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.weight(1f).padding(start = 2.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -2364,10 +2402,10 @@ private fun PhoneWeekLessonBlock(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 2.dp, end = 2.dp)
+                    .padding(top = 3.dp, end = 3.dp)
                     .size(4.5.dp)
                     .clip(CircleShape)
-                    .background(if (colors.isLight) colors.accent else Color.White),
+                    .background(colors.accent),
             )
         }
     }

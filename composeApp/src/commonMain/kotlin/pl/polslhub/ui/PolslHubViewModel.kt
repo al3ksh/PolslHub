@@ -1518,8 +1518,17 @@ class PolslHubViewModel(
      * detail (one match), on the list filtered to the matches (several), or on the plain list (none).
      */
     fun openCoursesForInspectedLesson() {
+        openCoursesForLessonInternal(_uiState.value.inspectedLesson)
+    }
+
+    /** Single-call variant for the long-press menu: no dependence on a prior inspectLesson() state update. */
+    fun openCoursesForLesson(lesson: Lesson) {
+        openCoursesForLessonInternal(lesson)
+    }
+
+    private fun openCoursesForLessonInternal(lesson: Lesson?) {
         val snapshot = _uiState.value
-        val name = snapshot.inspectedLesson?.courseName?.trim()?.lowercase().orEmpty()
+        val name = lesson?.courseName?.trim()?.lowercase().orEmpty()
         val matches = if (name.isEmpty()) {
             emptyList()
         } else {
@@ -1538,7 +1547,7 @@ class PolslHubViewModel(
                 previousDestination = AppDestination.COURSES,
                 previousBeforeNotes = AppDestination.COURSES,
                 selectedCourseKey = key,
-                courseSearchQuery = if (matches.size > 1) snapshot.inspectedLesson?.courseName?.trim().orEmpty() else "",
+                courseSearchQuery = if (matches.size > 1) lesson?.courseName?.trim().orEmpty() else "",
                 modulesByCourseKey = if (key != null && !cached.isNullOrEmpty()) {
                     current.modulesByCourseKey + (key to cached)
                 } else {

@@ -34,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -73,14 +75,37 @@ fun LargeTitleHeader(
     modifier: Modifier = Modifier,
     collapse: () -> Float = { 0f },
     trailing: (@Composable RowScope.() -> Unit)? = null,
+    /**
+     * When set, [collapse] shrinks the header to one [compactTitle] line: big title / eyebrow /
+     * subtitle fade out, the compact line fades in and the layout height lerps to
+     * [COMPACT_HEADER_HEIGHT] (layout + draw phase only, no recomposition).
+     */
+    compactTitle: String? = null,
 ) {
     val colors = LocalPolslColors.current
+    val compactPx = with(androidx.compose.ui.platform.LocalDensity.current) { COMPACT_HEADER_HEIGHT.roundToPx() }
+    val shrink = if (compactTitle == null) Modifier else Modifier
+        .layout { measurable, constraints ->
+            val p = measurable.measure(constraints.copy(minHeight = 0))
+            val f = collapse().coerceIn(0f, 1f)
+            val h = (p.height + ((minOf(p.height, compactPx) - p.height) * f)).toInt()
+            layout(p.width, h) { p.place(0, 0) }
+        }
+        .clipToBounds()
+    Box(modifier = modifier.fillMaxWidth().then(shrink)) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (compactTitle == null) Modifier
+                    else Modifier.graphicsLayer { alpha = (1f - 1.7f * collapse().coerceIn(0f, 1f)).coerceIn(0f, 1f) },
+                ),
+        ) {
             if (eyebrow != null) {
                 Text(
                     text = eyebrow.uppercase(),
@@ -133,7 +158,30 @@ fun LargeTitleHeader(
             )
         }
     }
+    if (compactTitle != null) {
+        Text(
+            text = compactTitle,
+            style = MaterialTheme.typography.titleMedium.copy(
+                color = colors.textPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.2).sp,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(top = 8.dp, end = 64.dp)
+                .graphicsLayer {
+                    alpha = ((collapse().coerceIn(0f, 1f) - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                },
+        )
+    }
+    }
 }
+
+/** Layout height of a fully collapsed [LargeTitleHeader] that has a compact title. */
+val COMPACT_HEADER_HEIGHT = 44.dp
 
 /** Short (<= 5 chars) uppercase label of a class type, e.g. WYK / LAB / ĆW / PROJ / SEM. */
 fun typeTagLabel(classType: String?): String {
@@ -154,29 +202,30 @@ fun typeTagLabel(classType: String?): String {
 
 /** Small uppercase chip with a ~12% tint of [color]. */
 @Composable
-fun TypeTag(text: String, color: Color, modifier: Modifier = Modifier) {
+fun TypeTag(text: String, color: Color, modifier: Modifier = Modifier, compact: Boolean = false) {
     Text(
         text = text.uppercase(),
         style = MaterialTheme.typography.labelSmall.copy(
             color = color,
-            fontSize = 10.sp,
-            lineHeight = 14.sp,
+            fontSize = if (compact) 8.sp else 10.sp,
+            lineHeight = if (compact) 10.sp else 14.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.6.sp,
+            letterSpacing = if (compact) 0.2.sp else 0.6.sp,
         ),
         maxLines = 1,
+        softWrap = false,
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(if (compact) 4.dp else 6.dp))
             .background(color.copy(alpha = 0.12f))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = if (compact) 3.dp else 6.dp, vertical = if (compact) 1.dp else 2.dp),
     )
 }
 
 /** [TypeTag] coloured and labelled from a lesson's class type (see [lessonStyleFor]). */
 @Composable
-fun LessonTypeTag(classType: String?, modifier: Modifier = Modifier) {
+fun LessonTypeTag(classType: String?, modifier: Modifier = Modifier, compact: Boolean = false) {
     val colors = LocalPolslColors.current
-    TypeTag(typeTagLabel(classType), lessonStyleFor(classType, colors.isLight).color, modifier)
+    TypeTag(typeTagLabel(classType), lessonStyleFor(classType, colors.isLight).color, modifier, compact)
 }
 
 /**
