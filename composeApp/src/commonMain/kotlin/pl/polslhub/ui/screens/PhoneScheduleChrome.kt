@@ -187,6 +187,8 @@ internal fun PhoneScheduleHeader(
                     expanded = menuFade.expanded,
                     onDismissRequest = { menu = false },
                     containerColor = overlayContainerColor(),
+                    shadowElevation = 0.dp, // shadow is outside the faded card and would linger after close
+                    tonalElevation = 0.dp,
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.overlayCard(RoundedCornerShape(18.dp), menuFade.alpha),
                     offset = DpOffset(0.dp, 6.dp),

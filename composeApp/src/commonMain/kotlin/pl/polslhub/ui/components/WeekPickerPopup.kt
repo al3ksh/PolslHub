@@ -71,6 +71,8 @@ fun WeekPickerPopup(
         expanded = fade.expanded,
         onDismissRequest = onDismiss,
         containerColor = overlayContainerColor(),
+        shadowElevation = 0.dp, // shadow is outside the faded card and would linger after close
+        tonalElevation = 0.dp,
         shape = RoundedCornerShape(22.dp),
         modifier = Modifier.overlayCard(RoundedCornerShape(22.dp), fade.alpha),
         offset = DpOffset(0.dp, 6.dp),
