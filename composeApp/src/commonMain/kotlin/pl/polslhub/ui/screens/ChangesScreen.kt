@@ -1,7 +1,7 @@
 package pl.polslhub.ui.screens
 
-import pl.polslhub.ui.components.GlassIconButton
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,29 +10,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.AddCircleOutline
-import androidx.compose.material.icons.outlined.Assignment
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material.icons.outlined.Mail
-import androidx.compose.material.icons.outlined.MeetingRoom
+import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.RemoveCircleOutline
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,9 +30,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.minus
@@ -56,16 +45,21 @@ import pl.polslhub.model.Lesson
 import pl.polslhub.model.PlanChange
 import pl.polslhub.platform.NotificationChannelKind
 import pl.polslhub.ui.PolslHubUiState
-import pl.polslhub.ui.components.GlassActionButton
-import pl.polslhub.ui.components.GlassBadge
-import pl.polslhub.ui.components.GlassCard
 import pl.polslhub.ui.components.GlassEmptyState
-import pl.polslhub.ui.components.GlassHeader
-import pl.polslhub.ui.components.GlassPill
+import pl.polslhub.ui.components.GlassIconButton
+import pl.polslhub.ui.components.LargeTitleHeader
+import pl.polslhub.ui.components.LongPressAction
+import pl.polslhub.ui.components.LongPressMenuBox
+import pl.polslhub.ui.components.TypeTag
+import pl.polslhub.ui.components.interactiveClick
+import pl.polslhub.ui.components.lightRow
+import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.util.DateTimeFormatters
 
 private val changeJsonParser = Json { ignoreUnknownKeys = true; isLenient = true }
+
+private val Tabular = TextStyle(fontFeatureSettings = "tnum")
 
 private enum class NotificationFilter(val label: String) {
     ALL("Wszystko"),
@@ -83,12 +77,12 @@ private fun AppNotification.filterBucket(): NotificationFilter = when (channelKi
     null -> NotificationFilter.ALL
 }
 
-private fun NotificationFilter.icon(): ImageVector = when (this) {
-    NotificationFilter.ALL -> Icons.Outlined.NotificationsActive
-    NotificationFilter.PLAN -> Icons.Outlined.CalendarMonth
-    NotificationFilter.GRADES -> Icons.Outlined.School
-    NotificationFilter.DEADLINES -> Icons.Outlined.Assignment
-    NotificationFilter.MAIL -> Icons.Outlined.Mail
+private fun NotificationFilter.tagLabel(): String = when (this) {
+    NotificationFilter.PLAN -> "PLAN"
+    NotificationFilter.GRADES -> "OCENA"
+    NotificationFilter.DEADLINES -> "TERMIN"
+    NotificationFilter.MAIL -> "POCZTA"
+    NotificationFilter.ALL -> "INNE"
 }
 
 @Composable
@@ -122,9 +116,13 @@ fun ChangesScreen(
     val filtered = remember(history, filter) {
         if (filter == NotificationFilter.ALL) history else history.filter { it.filterBucket() == filter }
     }
-    val groups = remember(filtered) { groupByDay(filtered) }
+    val groups = remember(filtered) { groupByDay(filtered) { it.timestampMs } }
     val showPlanDetails = filter == NotificationFilter.PLAN && hasPlanDetails
+    val changeGroups = remember(state.changes, showPlanDetails) {
+        if (showPlanDetails) groupByDay(state.changes) { it.detectedAtEpochMs } else emptyList()
+    }
     val isEmpty = history.isEmpty() && !hasPlanDetails
+    val unseen = state.unseenNotificationsCount
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -134,45 +132,34 @@ fun ChangesScreen(
             top = 12.dp,
             bottom = contentBottomPadding.calculateBottomPadding() + 18.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            // GlassHeader already reserves LocalCompactTopEndReserve at the end of the trailing row.
-            GlassHeader(
+            LargeTitleHeader(
                 eyebrow = "HISTORIA",
-                title = "Powiadomienia",
+                title = "Zmiany",
                 subtitle = when {
-                    state.unseenNotificationsCount > 0 -> "Nowe: ${state.unseenNotificationsCount}"
+                    unseen > 0 -> "Nowe: $unseen"
+                    history.isNotEmpty() -> countLabel(history.size)
                     else -> state.activePlan?.name ?: "Plan, oceny, terminy i poczta"
                 },
-            ) {
-                if (history.isNotEmpty()) {
-                    GlassPill(
-                        onClick = onClearHistory,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteSweep,
-                            contentDescription = null,
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Wyczyść",
-                            style = MaterialTheme.typography.labelLarge.copy(color = colors.textSecondary),
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .padding(bottom = 14.dp)
+                    .padding(end = if (isWide) 0.dp else LocalCompactTopEndReserve.current),
+                trailing = {
+                    if (history.isNotEmpty()) {
+                        HeaderTextAction("Wyczyść", onClearHistory)
+                    }
+                    if (isWide) {
+                        GlassIconButton(
+                            icon = Icons.Outlined.Refresh,
+                            contentDescription = "Odśwież",
+                            onClick = onRefresh,
+                            isLoading = state.isSyncing,
                         )
                     }
-                }
-                if (isWide) {
-                    GlassIconButton(
-                        icon = Icons.Outlined.Refresh,
-                        contentDescription = "Odśwież",
-                        onClick = onRefresh,
-                        isLoading = state.isSyncing,
-                    )
-                }
-            }
+                },
+            )
         }
 
         if (isEmpty) {
@@ -195,53 +182,28 @@ fun ChangesScreen(
         } else {
             if (availableFilters.size > 1) {
                 item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(availableFilters, key = { it.name }) { f ->
-                            val active = f == filter
-                            GlassPill(
-                                onClick = { selected = f },
-                                tint = if (active) {
-                                    colors.accent.copy(alpha = if (colors.isLight) 0.16f else 0.30f)
-                                } else {
-                                    null
-                                },
-                                strongBorder = active,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-                            ) {
-                                Icon(
-                                    imageVector = f.icon(),
-                                    contentDescription = null,
-                                    tint = if (active && colors.isLight) colors.accent else colors.textPrimary,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = f.label,
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        color = if (active && colors.isLight) colors.accent else colors.textPrimary,
-                                    ),
-                                )
-                            }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        availableFilters.forEach { f ->
+                            ChangesFilterChip(f.label, f == filter) { selected = f }
                         }
                     }
                 }
             }
 
             groups.forEach { (label, entries) ->
-                item(key = "hdr_$label") {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            color = colors.textTertiary,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-                    )
-                }
-                items(entries, key = { "n_${it.id}" }) { entry ->
+                item(key = "hdr_$label") { DayHeader(label) }
+                items(entries.size, key = { "n_${entries[it].id}" }) { idx ->
+                    val entry = entries[idx]
                     NotificationRow(
                         entry = entry,
                         highlighted = !entry.seen || entry.id in state.highlightedNotificationIds,
+                        hairline = idx < entries.lastIndex,
                         onClick = {
                             when (entry.filterBucket()) {
                                 NotificationFilter.GRADES -> onOpenGrades()
@@ -266,42 +228,92 @@ fun ChangesScreen(
             }
 
             if (showPlanDetails) {
-                item(key = "plan_details_hdr") {
-                    Text(
-                        text = "Szczegóły zmian w planie",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            color = colors.textTertiary,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-                    )
+                item(key = "plan_details_hdr") { DayHeader("Szczegóły zmian w planie", topPadding = 22.dp) }
+                changeGroups.forEach { (label, entries) ->
+                    item(key = "chdr_$label") { DayHeader(label, topPadding = 6.dp) }
+                    items(entries.size, key = { "c_${entries[it].id}" }) { idx ->
+                        val change = entries[idx]
+                        ChangeRow(
+                            change = change,
+                            highlighted = !change.seen || change.id in state.highlightedChangeIds,
+                            hairline = idx < entries.lastIndex,
+                            onMarkSeen = { onMarkChangeSeen(change.id) },
+                        )
+                    }
                 }
-                items(state.changes, key = { "c_${it.id}" }) { change ->
-                    ChangeCard(
-                        change = change,
-                        highlighted = !change.seen || change.id in state.highlightedChangeIds,
-                        onClick = {
-                            if (!change.seen) {
-                                onMarkChangeSeen(change.id)
-                            }
-                        },
-                    )
+                if (state.changes.any { !it.seen }) {
+                    item(key = "mark_all") {
+                        Box(modifier = Modifier.padding(top = 10.dp)) {
+                            HeaderTextAction("Oznacz wszystko jako przeczytane", onMarkAllSeen)
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-private fun groupByDay(entries: List<AppNotification>): List<Pair<String, List<AppNotification>>> {
+private fun countLabel(n: Int): String = when {
+    n == 1 -> "1 powiadomienie"
+    n % 10 in 2..4 && n % 100 !in 12..14 -> "$n powiadomienia"
+    else -> "$n powiadomień"
+}
+
+@Composable
+private fun HeaderTextAction(label: String, onClick: () -> Unit) {
+    val colors = LocalPolslColors.current
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge.copy(color = colors.accent, fontWeight = FontWeight.SemiBold),
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .interactiveClick(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun ChangesFilterChip(label: String, active: Boolean, onClick: () -> Unit) {
+    val colors = LocalPolslColors.current
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge.copy(
+            color = if (active) colors.accent else colors.textSecondary,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+        ),
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (active) colors.accent.copy(alpha = 0.14f) else colors.glassSubtleTint)
+            .interactiveClick(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    )
+}
+
+@Composable
+private fun DayHeader(label: String, topPadding: Dp = 14.dp) {
+    val colors = LocalPolslColors.current
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge.copy(
+            color = colors.textTertiary,
+            fontWeight = FontWeight.Bold,
+        ),
+        modifier = Modifier.padding(start = 4.dp, top = topPadding, bottom = 4.dp),
+    )
+}
+
+private fun <T> groupByDay(entries: List<T>, ts: (T) -> Long): List<Pair<String, List<T>>> {
     if (entries.isEmpty()) return emptyList()
     val today = DateTimeFormatters.today()
     val todayStart = DateTimeFormatters.dayBounds(today).first
     val yesterdayStart = DateTimeFormatters.dayBounds(today.minus(1, DateTimeUnit.DAY)).first
-    val buckets = linkedMapOf<String, MutableList<AppNotification>>()
-    for (e in entries) {
+    val buckets = linkedMapOf<String, MutableList<T>>()
+    for (e in entries.sortedByDescending(ts)) {
+        val t = ts(e)
         val label = when {
-            e.timestampMs >= todayStart -> "Dziś"
-            e.timestampMs >= yesterdayStart -> "Wczoraj"
+            t >= todayStart -> "Dziś"
+            t >= yesterdayStart -> "Wczoraj"
             else -> "Wcześniej"
         }
         buckets.getOrPut(label) { mutableListOf() }.add(e)
@@ -313,6 +325,7 @@ private fun groupByDay(entries: List<AppNotification>): List<Pair<String, List<A
 private fun NotificationRow(
     entry: AppNotification,
     highlighted: Boolean,
+    hairline: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = LocalPolslColors.current
@@ -324,78 +337,56 @@ private fun NotificationRow(
         NotificationFilter.MAIL -> colors.accentBlue
         NotificationFilter.ALL -> colors.accent
     }
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        tint = if (highlighted) colors.surfaceElevated else colors.surfaceCard,
-        onClick = onClick,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .interactiveClick(onClick = onClick)
+            .lightRow(hairline)
+            .padding(horizontal = 4.dp, vertical = 12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(tint.copy(alpha = if (colors.isLight) 0.14f else 0.28f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = bucket.icon(),
-                    contentDescription = null,
-                    tint = if (colors.isLight) tint else colors.textPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
+            TypeTag(bucket.tagLabel(), tint)
+            if (highlighted) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(colors.accent))
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = entry.title,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            color = colors.textPrimary,
-                            fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
-                        ),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (highlighted) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(colors.accent),
-                        )
-                    }
-                }
-                if (entry.body.isNotBlank()) {
-                    Text(
-                        text = entry.body,
-                        style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    text = DateTimeFormatters.formatShortDateTime(entry.timestampMs),
-                    style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary),
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = DateTimeFormatters.formatShortDateTime(entry.timestampMs),
+                style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary).merge(Tabular),
+            )
+        }
+        Text(
+            text = entry.title,
+            style = MaterialTheme.typography.titleSmall.copy(
+                color = colors.textPrimary,
+                fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
+            ),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        if (entry.body.isNotBlank()) {
+            Text(
+                text = entry.body,
+                style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun ChangeCard(
+private fun ChangeRow(
     change: PlanChange,
     highlighted: Boolean,
-    onClick: () -> Unit,
+    hairline: Boolean,
+    onMarkSeen: () -> Unit,
 ) {
     val colors = LocalPolslColors.current
     val beforeLesson = remember(change.beforeJson) {
@@ -404,122 +395,94 @@ private fun ChangeCard(
     val afterLesson = remember(change.afterJson) {
         change.afterJson?.let { runCatching { changeJsonParser.decodeFromString<Lesson>(it) }.getOrNull() }
     }
-
-    val badgeAlpha = if (colors.isLight) 0.14f else 0.28f
-    val (badgeLabel, badgeTint, icon) = when (change.kind) {
-        ChangeKind.ADDED -> Triple("Dodano", colors.accentEmerald, Icons.Outlined.AddCircleOutline)
-        ChangeKind.REMOVED -> Triple("Odwołano", colors.accentRose, Icons.Outlined.RemoveCircleOutline)
-        ChangeKind.MOVED -> Triple("Przeniesiono", colors.accentAmber, Icons.Outlined.Schedule)
-        ChangeKind.ROOM -> Triple("Zmiana sali", colors.accentBlue, Icons.Outlined.MeetingRoom)
+    val (tagLabel, tagTint) = when (change.kind) {
+        ChangeKind.ADDED -> "NOWE" to colors.accent
+        ChangeKind.REMOVED -> "ODWOŁANE" to colors.accentRose
+        ChangeKind.MOVED -> "PRZENIESIONE" to colors.accentAmber
+        ChangeKind.ROOM -> "SALA" to colors.accentBlue
     }
-
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        tint = if (highlighted) colors.surfaceElevated else colors.surfaceCard,
-        onClick = onClick,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                GlassBadge(
-                    text = badgeLabel,
-                    backgroundColor = badgeTint.copy(alpha = badgeAlpha),
-                    textColor = if (colors.isLight) badgeTint else colors.textPrimary,
-                    icon = icon,
-                )
-                if (highlighted) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(colors.accent),
-                    )
-                }
-            }
-            Text(
-                text = DateTimeFormatters.formatShortDateTime(change.detectedAtEpochMs),
-                style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary),
-            )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = change.summary,
-            style = MaterialTheme.typography.titleMedium.copy(
-                color = colors.textPrimary,
-                fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
-            ),
+    val actions = remember(change.id, change.seen) {
+        if (change.seen) emptyList() else listOf(
+            LongPressAction("Oznacz jako przeczytane", Icons.Outlined.DoneAll, onClick = onMarkSeen),
         )
-
-        if (beforeLesson != null || afterLesson != null) {
-            Spacer(modifier = Modifier.height(10.dp))
+    }
+    LongPressMenuBox(
+        actions = actions,
+        onClick = { if (!change.seen) onMarkSeen() },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .lightRow(hairline)
+                .padding(horizontal = 4.dp, vertical = 12.dp),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (beforeLesson != null) {
-                    LessonSnapshotPill(
-                        label = "Przed",
-                        lesson = beforeLesson,
-                        modifier = Modifier.weight(1f),
-                    )
+                TypeTag(tagLabel, tagTint)
+                if (highlighted) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(colors.accent))
                 }
-                if (beforeLesson != null && afterLesson != null) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                        contentDescription = null,
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-                if (afterLesson != null) {
-                    LessonSnapshotPill(
-                        label = "Po",
-                        lesson = afterLesson,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = DateTimeFormatters.formatShortDateTime(change.detectedAtEpochMs),
+                    style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary).merge(Tabular),
+                )
+            }
+            Text(
+                text = change.summary,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    color = colors.textPrimary,
+                    fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
+                ),
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            if (beforeLesson != null || afterLesson != null) {
+                OldNewLine(change.kind, beforeLesson, afterLesson)
             }
         }
     }
 }
 
+private fun Lesson.whenLabel(): String =
+    "${DateTimeFormatters.formatShortDate(DateTimeFormatters.toLocalDate(startEpochMs))} " +
+        DateTimeFormatters.formatTimeRange(startEpochMs, endEpochMs)
+
 @Composable
-private fun LessonSnapshotPill(
-    label: String,
-    lesson: Lesson,
-    modifier: Modifier = Modifier,
-) {
+private fun OldNewLine(kind: ChangeKind, before: Lesson?, after: Lesson?) {
     val colors = LocalPolslColors.current
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.glassSubtleTint)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+    fun label(l: Lesson): String =
+        if (kind == ChangeKind.ROOM) {
+            l.room?.takeIf { it.isNotBlank() }?.let { "sala $it" } ?: "brak sali"
+        } else {
+            l.whenLabel()
+        }
+    Row(
+        modifier = Modifier.padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary),
-        )
-        Text(
-            text = "${DateTimeFormatters.formatShortDate(DateTimeFormatters.toLocalDate(lesson.startEpochMs))} · ${DateTimeFormatters.formatTimeRange(lesson.startEpochMs, lesson.endEpochMs)}",
-            style = MaterialTheme.typography.labelLarge.copy(color = colors.textPrimary),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        lesson.room?.takeIf { it.isNotBlank() }?.let { room ->
+        if (before != null) {
             Text(
-                text = "Sala $room",
-                style = MaterialTheme.typography.labelSmall.copy(color = colors.textSecondary),
-                maxLines = 1,
+                text = label(before),
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = colors.textTertiary,
+                    textDecoration = if (kind == ChangeKind.ROOM) null else TextDecoration.LineThrough,
+                ).merge(Tabular),
+            )
+        }
+        if (before != null && after != null) {
+            Text("→", style = MaterialTheme.typography.bodyMedium.copy(color = colors.textTertiary))
+        }
+        if (after != null) {
+            Text(
+                text = label(after),
+                style = MaterialTheme.typography.bodyMedium
+                    .copy(color = colors.textPrimary, fontWeight = FontWeight.SemiBold).merge(Tabular),
             )
         }
     }

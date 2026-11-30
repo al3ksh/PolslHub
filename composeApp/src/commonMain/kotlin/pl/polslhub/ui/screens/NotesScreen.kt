@@ -66,12 +66,11 @@ import pl.polslhub.notes.NotesSyncMode
 import pl.polslhub.ui.PolslHubUiState
 import pl.polslhub.ui.PolslHubViewModel
 import pl.polslhub.ui.components.GlassActionButton
-import pl.polslhub.ui.components.GlassBadge
-import pl.polslhub.ui.components.GlassCard
 import pl.polslhub.ui.components.GlassDialog
 import pl.polslhub.ui.components.GlassEmptyState
 import pl.polslhub.ui.components.GlassFinderField
-import pl.polslhub.ui.components.GlassHeader
+import pl.polslhub.ui.components.LargeTitleHeader
+import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.components.GlassIconButton
 import pl.polslhub.ui.components.GlassPill
 import pl.polslhub.ui.components.GlassTextField
@@ -168,9 +167,7 @@ fun NotesScreen(
             maxWidth >= 640.dp -> 2
             else -> 1
         }
-        val chunkedRows = remember(filteredNotes, columns) {
-            filteredNotes.chunked(columns)
-        }
+        val noteGroups = remember(filteredNotes, columns) { groupNotes(filteredNotes, columns == 1) }
 
         val listState = rememberLazyListState()
         LazyColumn(
@@ -183,7 +180,7 @@ fun NotesScreen(
                 // Room for the floating "new note" button.
                 bottom = contentBottomPadding.calculateBottomPadding() + 88.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (!isWide && onBack != null) {
                 item {
@@ -216,20 +213,25 @@ fun NotesScreen(
                     NotesSyncMode.REST_JSON -> "Sync API"
                     NotesSyncMode.WEBDAV_JSON -> "Sync WebDAV"
                 }
-                GlassHeader(
-                    eyebrow = "ZAPISKI",
+                LargeTitleHeader(
+                    eyebrow = "TWOJE",
                     title = "Notatki",
                     subtitle = "${formatNotesCount(state.notes.size)} · $syncLabel",
-                ) {
-                    if (isWide && state.notesSyncConfig.mode != NotesSyncMode.DISABLED) {
-                        GlassIconButton(
-                            icon = Icons.Outlined.Refresh,
-                            contentDescription = "Synchronizuj notatki",
-                            onClick = onSyncNow,
-                            isLoading = state.isNotesSyncing,
-                        )
-                    }
-                }
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .padding(bottom = 2.dp)
+                        .padding(end = if (isWide) 0.dp else LocalCompactTopEndReserve.current),
+                    trailing = {
+                        if (isWide && state.notesSyncConfig.mode != NotesSyncMode.DISABLED) {
+                            GlassIconButton(
+                                icon = Icons.Outlined.Refresh,
+                                contentDescription = "Synchronizuj notatki",
+                                onClick = onSyncNow,
+                                isLoading = state.isNotesSyncing,
+                            )
+                        }
+                    },
+                )
             }
 
             item {
@@ -306,23 +308,44 @@ fun NotesScreen(
                     }
                 }
             } else {
-                items(chunkedRows, key = { row -> row.joinToString("_") { it.id } }) { rowNotes ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        rowNotes.forEach { note ->
-                            NoteCard(
-                                note = note,
-                                onOpen = { onSelectNote(note.id) },
-                                onTogglePin = { onTogglePin(note.id) },
-                                onDelete = { onDeleteNote(note.id) },
-                                modifier = Modifier.weight(1f),
+                noteGroups.forEach { group ->
+                    item(key = "hdr_${group.label}") {
+                        Text(
+                            text = group.label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                color = colors.textTertiary,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 4.dp),
+                        )
+                    }
+                    val rows = group.rest.chunked(columns)
+                    if (group.prominent != null) {
+                        item(key = "prom_${group.prominent.id}") {
+                            ProminentNote(
+                                note = group.prominent,
+                                onOpen = { onSelectNote(group.prominent.id) },
+                                actions = noteActions(group.prominent, onTogglePin, onDeleteNote),
                             )
                         }
-                        repeat((columns - rowNotes.size).coerceAtLeast(0)) {
-                            Spacer(modifier = Modifier.weight(1f))
+                    }
+                    items(rows, key = { row -> group.label + row.joinToString("_") { it.id } }) { rowNotes ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(if (columns > 1) 20.dp else 0.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            rowNotes.forEach { note ->
+                                NoteRow(
+                                    note = note,
+                                    onOpen = { onSelectNote(note.id) },
+                                    actions = noteActions(note, onTogglePin, onDeleteNote),
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            repeat((columns - rowNotes.size).coerceAtLeast(0)) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -339,7 +362,7 @@ fun NotesScreen(
                         end = if (isWide) 24.dp else 16.dp,
                         bottom = contentBottomPadding.calculateBottomPadding() + if (isWide) 24.dp else 8.dp,
                     )
-                    .shadow(10.dp, CircleShape, clip = false),
+                    .shadow(4.dp, CircleShape, clip = false),
             ) {
                 GlassPill(
                     onClick = { onSelectNote(PolslHubViewModel.NEW_NOTE_ID) },
@@ -405,157 +428,6 @@ fun NotesScreen(
                     }
                 },
             )
-        }
-    }
-}
-
-@Composable
-private fun FilterChipPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = LocalPolslColors.current
-    GlassPill(
-        onClick = onClick,
-        tint = if (selected) {
-            colors.accent.copy(alpha = if (colors.isLight) 0.16f else 0.34f)
-        } else {
-            colors.glassPillTint
-        },
-        strongBorder = selected,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
-                color = if (selected && colors.isLight) colors.accent else colors.textPrimary,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun NoteCard(
-    note: StudentNote,
-    onOpen: () -> Unit,
-    onTogglePin: () -> Unit,
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalPolslColors.current
-    GlassCard(
-        modifier = modifier,
-        tint = if (note.pinned) colors.surfaceElevated else colors.surfaceCard,
-        contentPadding = PaddingValues(16.dp),
-        onClick = onOpen,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (note.pinned) {
-                    GlassBadge(
-                        text = "Przypięta",
-                        icon = Icons.Filled.PushPin,
-                        backgroundColor = colors.accent.copy(alpha = if (colors.isLight) 0.14f else 0.28f),
-                        textColor = if (colors.isLight) colors.accent else colors.textPrimary,
-                    )
-                }
-                note.courseName?.takeIf { it.isNotBlank() }?.let { course ->
-                    GlassBadge(
-                        text = course,
-                        backgroundColor = colors.glassSubtleTint,
-                    )
-                }
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .focusProperties { canFocus = false }
-                        .interactiveClick(onClick = onTogglePin),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (note.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                        contentDescription = if (note.pinned) "Odepnij" else "Przypnij",
-                        tint = if (note.pinned) colors.accent else colors.textTertiary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .focusProperties { canFocus = false }
-                        .interactiveClick(onClick = onDelete),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = "Usuń notatkę",
-                        tint = colors.accentRose,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = note.title.ifBlank { "Bez tytułu" },
-            style = MaterialTheme.typography.titleMedium.copy(
-                color = colors.textPrimary,
-                fontWeight = FontWeight.Bold,
-            ),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-
-        if (note.body.isNotBlank()) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = note.body,
-                style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = DateTimeFormatters.formatRelativeSync(note.updatedAtEpochMs),
-                style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary),
-            )
-            if (note.syncedAtEpochMs != null) {
-                Icon(
-                    imageVector = Icons.Outlined.CloudDone,
-                    contentDescription = "Zsynchronizowano",
-                    tint = colors.accentEmerald,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
         }
     }
 }
