@@ -3135,7 +3135,7 @@ private fun LessonInspectorPanel(
         modifier = modifier
             .shadow(elevation = 18.dp, shape = panelShape, clip = false)
             .clip(panelShape)
-            .background(colors.dialogSurface, panelShape)
+            .background(colors.dialogSurface.copy(alpha = 1f), panelShape)
             .border(1.dp, colors.strongBevelBrush, panelShape)
             .pointerInput(Unit) { detectTapGestures { } },
     ) {

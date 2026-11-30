@@ -290,7 +290,7 @@ private fun PdfTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.dialogSurface)
+            .background(colors.dialogSurface.copy(alpha = 1f))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

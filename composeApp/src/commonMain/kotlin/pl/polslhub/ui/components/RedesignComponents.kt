@@ -311,7 +311,7 @@ fun LongPressMenuBox(
                     if (expanded) {
                         Modifier
                             .clip(shape)
-                            .background(colors.dialogSurface)
+                            .background(colors.dialogSurface.copy(alpha = 1f))
                             .border(1.dp, colors.accent.copy(alpha = 0.35f), shape)
                     } else Modifier,
                 )
@@ -347,6 +347,7 @@ fun LongPressMenuBox(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
                 containerColor = overlayContainerColor(),
+                shadowElevation = 0.dp,
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.overlayCard(RoundedCornerShape(18.dp)),
                 offset = DpOffset(24.dp, 0.dp),

@@ -214,7 +214,9 @@ fun CommandPaletteDialog(
     } else {
         colors.accent.copy(alpha = if (colors.isLight) 0.12f else 0.14f)
     }
-    val scrimColor = Color.Black.copy(alpha = if (colors.isLight) 0.28f else 0.56f)
+    val scrimColor = Color.Black.copy(
+        alpha = if (rememberOverlayBlur()) (if (colors.isLight) 0.16f else 0.34f) else if (colors.isLight) 0.28f else 0.56f,
+    )
 
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -264,14 +266,15 @@ fun CommandPaletteDialog(
                 modifier = Modifier
                     .widthIn(max = 600.dp)
                     .fillMaxWidth()
-                    .shadow(
-                        elevation = 28.dp,
-                        shape = paletteShape,
-                        ambientColor = Color.Black.copy(alpha = 0.45f),
-                        spotColor = Color.Black.copy(alpha = 0.55f),
+                    .then(
+                        if (rememberOverlayBlur()) Modifier else Modifier.shadow(
+                            elevation = 28.dp,
+                            shape = paletteShape,
+                            ambientColor = Color.Black.copy(alpha = 0.45f),
+                            spotColor = Color.Black.copy(alpha = 0.55f),
+                        ),
                     )
-                    .clip(paletteShape)
-                    .background(colors.dialogSurface, paletteShape)
+                    .overlayCard(paletteShape)
                     .border(1.dp, colors.borderTop, paletteShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },

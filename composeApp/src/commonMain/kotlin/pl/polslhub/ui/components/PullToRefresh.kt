@@ -42,7 +42,7 @@ fun PullToRefreshWrapper(
             PullToRefreshDefaults.Indicator(
                 state = state,
                 isRefreshing = isRefreshing,
-                containerColor = colors.dialogSurface,
+                containerColor = colors.dialogSurface.copy(alpha = 1f),
                 color = colors.accent,
                 modifier = Modifier.align(Alignment.TopCenter),
             )

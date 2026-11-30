@@ -424,7 +424,7 @@ private fun LessonSheetDialog(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.5f * shown * (1f - frac)))
+                    .background(Color.Black.copy(alpha = (if (rememberOverlayBlur()) 0.3f else 0.5f) * shown * (1f - frac)))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
             )
             Column(
@@ -441,8 +441,7 @@ private fun LessonSheetDialog(
                         translationY = dragPx + (1f - shown) * (if (isSheet) h else h * 0.15f)
                         alpha = if (isSheet) 1f else shown
                     }
-                    .clip(shape)
-                    .background(colors.dialogSurface, shape)
+                    .overlayCard(shape)
                     .border(1.dp, colors.strongBevelBrush, shape)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             ) {
