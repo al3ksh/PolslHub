@@ -689,6 +689,24 @@ class VisualQaRenderTest {
                         ),
                     )
 
+                    // Mail (phone): redesigned inbox list + flat reader.
+                    renderViewportScreens(
+                        widthDp = 412,
+                        heightDp = 915,
+                        density = 2f,
+                        steps = listOf(
+                            "phone_mail_inbox.png" to {
+                                vm.setThemePreset(ThemePreset.OBSIDIAN)
+                                vm.selectMailMessage(null)
+                                vm.selectDestination(AppDestination.MAIL)
+                            },
+                            "phone_mail_reader.png" to {
+                                vm.selectMailMessage(vm.uiState.value.mailMessages.firstOrNull())
+                            },
+                        ),
+                    )
+                    vm.selectMailMessage(null)
+
                     renderViewportScreens(
                         widthDp = 1220,
                         heightDp = 820,

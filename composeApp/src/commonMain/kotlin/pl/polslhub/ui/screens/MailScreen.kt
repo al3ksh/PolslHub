@@ -2,7 +2,6 @@ package pl.polslhub.ui.screens
 
 import pl.polslhub.platform.PlatformBackHandler
 import pl.polslhub.ui.components.SkeletonLine
-import pl.polslhub.ui.components.SkeletonCardList
 import pl.polslhub.ui.components.SkeletonListRow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -71,7 +70,6 @@ import pl.polslhub.platform.supportsEmbeddedOutlookWebView
 import pl.polslhub.ui.PolslHubUiState
 import pl.polslhub.ui.components.GlassActionButton
 import pl.polslhub.ui.components.GlassBadge
-import pl.polslhub.ui.components.GlassCard
 import pl.polslhub.ui.components.GlassEmptyState
 import pl.polslhub.ui.components.GlassFinderField
 import pl.polslhub.ui.components.GlassGroupCard
@@ -80,6 +78,7 @@ import pl.polslhub.ui.components.GlassIconButton
 import pl.polslhub.ui.components.GlassPill
 import pl.polslhub.ui.components.GlassTextField
 import pl.polslhub.ui.components.HairlineDivider
+import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.components.SegmentedPillBar
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
@@ -224,9 +223,10 @@ fun MailScreen(
                                     MailMessageListRow(
                                         message = message,
                                         selected = message.id == activeMessage?.id,
+                                        hairline = true,
                                         onClick = { onSelectMessage(message) },
+                                        onOpenInBrowser = { onOpenMailInBrowser(message.webLink) },
                                     )
-                                    HairlineDivider(startIndent = 28.dp)
                                 }
                             }
                         }
@@ -258,10 +258,9 @@ fun MailScreen(
                 }
             } else {
                 if (filteredMessages.isEmpty() && state.mailMessages.isEmpty() && (state.isRefreshingMail || state.isSyncing)) {
-                    SkeletonCardList(
-                        count = 6,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                    )
+                    Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        repeat(7) { SkeletonListRow() }
+                    }
                 } else if (filteredMessages.isEmpty()) {
                     Box(
                         modifier = Modifier
@@ -276,30 +275,13 @@ fun MailScreen(
                         )
                     }
                 } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentPadding = PaddingValues(
-                            bottom = contentBottomPadding.calculateBottomPadding() + 18.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(filteredMessages, key = { it.id }) { message ->
-                            GlassCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(18.dp),
-                                contentPadding = PaddingValues(0.dp),
-                                onClick = { onSelectMessage(message) },
-                            ) {
-                                MailMessageListRow(
-                                    message = message,
-                                    selected = false,
-                                    onClick = null,
-                                )
-                            }
-                        }
-                    }
+                    MailPhoneInbox(
+                        messages = filteredMessages,
+                        contentBottomPadding = contentBottomPadding,
+                        onSelectMessage = onSelectMessage,
+                        onOpenMailInBrowser = onOpenMailInBrowser,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -754,7 +736,28 @@ private fun MailConnectedTopBar(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
+        if (!isWide) {
+            LargeTitleHeader(
+                eyebrow = "SKRZYNKA",
+                title = "Poczta",
+                subtitle = if (unreadCount > 0) {
+                    "$unreadCount ${unreadLabel(unreadCount)}"
+                } else {
+                    "Wszystko przeczytane"
+                },
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .padding(end = LocalCompactTopEndReserve.current),
+                trailing = {
+                    GlassIconButton(
+                        icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                        contentDescription = "Otwórz w przeglądarce",
+                        onClick = onOpenOutlookWeb,
+                        size = 34.dp,
+                    )
+                },
+            )
+        } else Row(
             modifier = Modifier.fillMaxWidth(),
             // Phone: pin buttons to the top so they line up with the global floating cluster.
             verticalAlignment = if (isWide) Alignment.CenterVertically else Alignment.Top,
@@ -839,107 +842,6 @@ private fun MailConnectedTopBar(
 }
 
 @Composable
-private fun MailMessageListRow(
-    message: MailMessage,
-    selected: Boolean,
-    onClick: (() -> Unit)?,
-) {
-    val colors = LocalPolslColors.current
-    val isUnread = !message.isRead
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .then(
-                if (selected) {
-                    Modifier
-                        .background(colors.glassActivePillTint, RoundedCornerShape(14.dp))
-                        .border(0.75.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-                } else {
-                    Modifier
-                },
-            )
-            .interactiveClick(enabled = onClick != null, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .padding(top = 6.dp)
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(if (isUnread) colors.accent else colors.textTertiary.copy(alpha = 0.22f)),
-        )
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = message.senderName,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        color = if (isUnread) colors.textPrimary else colors.textSecondary,
-                        fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Medium,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (message.hasAttachments) {
-                        Icon(
-                            imageVector = Icons.Outlined.AttachFile,
-                            contentDescription = "Załącznik",
-                            tint = colors.textTertiary,
-                            modifier = Modifier.size(13.dp),
-                        )
-                    }
-                    Text(
-                        text = DateTimeFormatters.formatShortDateTime(message.receivedEpochMs),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = if (isUnread) colors.accent else colors.textTertiary,
-                            fontWeight = if (isUnread) FontWeight.SemiBold else FontWeight.Medium,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        maxLines = 1,
-                    )
-                }
-            }
-
-            Text(
-                text = message.subject,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    color = colors.textPrimary,
-                    fontWeight = if (isUnread) FontWeight.SemiBold else FontWeight.Normal,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            if (message.preview.isNotBlank()) {
-                Text(
-                    text = message.preview,
-                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textTertiary),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun MailReaderPane(
     message: MailMessage,
     isLoadingBody: Boolean,
@@ -989,18 +891,17 @@ private fun MailReaderPane(
             }
         }
 
-        GlassGroupCard(
+        MailReaderSurface(
+            flat = showBackButton,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            tint = colors.surfaceCard,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(scrollState)
-                    .padding(22.dp),
+                    .padding(if (showBackButton) PaddingValues(horizontal = 4.dp, vertical = 6.dp) else PaddingValues(22.dp)),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Row(
@@ -1032,7 +933,12 @@ private fun MailReaderPane(
                         }
                         Text(
                             text = message.subject,
-                            style = MaterialTheme.typography.headlineMedium.copy(color = colors.textPrimary),
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                color = colors.textPrimary,
+                                fontWeight = if (showBackButton) FontWeight.ExtraBold else null,
+                                fontSize = if (showBackButton) 24.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+                                lineHeight = if (showBackButton) 30.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+                            ),
                         )
                     }
                 }
@@ -1040,12 +946,23 @@ private fun MailReaderPane(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.glassSubtleTint)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .then(
+                            if (showBackButton) {
+                                Modifier
+                            } else {
+                                Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.glassSubtleTint)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                            },
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
+                    if (showBackButton) {
+                        MailAvatar(message.senderName, 40.dp, !message.isRead)
+                        Spacer(modifier = Modifier.width(12.dp))
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = message.senderName,
