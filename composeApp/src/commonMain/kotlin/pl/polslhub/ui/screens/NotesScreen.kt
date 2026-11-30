@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,8 +42,11 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.StickyNote2
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.ui.graphics.Color
+import pl.polslhub.ui.components.lightRow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -410,6 +414,7 @@ fun NotesScreen(
             NoteEditorDialog(
                 note = editingNote,
                 courseOptions = courseOptions,
+                isWide = isWide,
                 onDismiss = { onSelectNote(null) },
                 onSave = { title, body, courseId, courseName, pinned ->
                     onSaveNote(
@@ -468,6 +473,7 @@ private fun DeleteNoteDialog(
 private fun NoteEditorDialog(
     note: StudentNote?,
     courseOptions: List<CourseLinkOption>,
+    isWide: Boolean,
     onDismiss: () -> Unit,
     onSave: (
         title: String,
@@ -486,6 +492,21 @@ private fun NoteEditorDialog(
     var selectedCourseName by remember(note?.id) { mutableStateOf(note?.courseName) }
     var pinned by remember(note?.id) { mutableStateOf(note?.pinned ?: false) }
     var courseDropdownExpanded by remember { mutableStateOf(false) }
+
+    if (courseDropdownExpanded) {
+        val onPick: (CourseLinkOption?) -> Unit = { option ->
+            selectedCourseId = option?.courseId
+            selectedCourseName = option?.courseName
+            courseDropdownExpanded = false
+        }
+        if (isWide) {
+            GlassDialog(onDismissRequest = { courseDropdownExpanded = false }, title = "Przypisz przedmiot") {
+                CoursePickerContent(courseOptions, selectedCourseId, onPick, Modifier.height(380.dp))
+            }
+        } else {
+            CoursePickerSheet(courseOptions, selectedCourseId, { courseDropdownExpanded = false }, onPick)
+        }
+    }
 
     GlassDialog(
         onDismissRequest = onDismiss,
@@ -534,7 +555,7 @@ private fun NoteEditorDialog(
                         style = MaterialTheme.typography.bodyLarge.copy(
                             color = if (selectedCourseName.isNullOrBlank()) colors.textTertiary else colors.textPrimary,
                         ),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -544,37 +565,6 @@ private fun NoteEditorDialog(
                     tint = colors.textSecondary,
                     modifier = Modifier.size(18.dp),
                 )
-            }
-            DropdownMenu(
-                expanded = courseDropdownExpanded,
-                onDismissRequest = { courseDropdownExpanded = false },
-                modifier = Modifier.background(colors.dialogSurface),
-            ) {
-                DropdownMenuItem(
-                    text = { Text("Brak powiązania", color = colors.textSecondary) },
-                    onClick = {
-                        selectedCourseId = null
-                        selectedCourseName = null
-                        courseDropdownExpanded = false
-                    },
-                )
-                courseOptions.forEach { option ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = option.courseName,
-                                color = colors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        onClick = {
-                            selectedCourseId = option.courseId
-                            selectedCourseName = option.courseName
-                            courseDropdownExpanded = false
-                        },
-                    )
-                }
             }
         }
 
@@ -676,4 +666,133 @@ private fun formatNotesCount(count: Int): String = when {
     count == 1 -> "1 notatka"
     count % 10 in 2..4 && count % 100 !in 12..14 -> "$count notatki"
     else -> "$count notatek"
+}
+
+private fun normalizeForSearch(text: String): String {
+    val sb = StringBuilder(text.length)
+    for (ch in text.lowercase()) {
+        sb.append(
+            when (ch) {
+                'ą' -> 'a'
+                'ć' -> 'c'
+                'ę' -> 'e'
+                'ł' -> 'l'
+                'ń' -> 'n'
+                'ó' -> 'o'
+                'ś' -> 's'
+                'ź', 'ż' -> 'z'
+                else -> ch
+            },
+        )
+    }
+    return sb.toString()
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CoursePickerSheet(
+    options: List<CourseLinkOption>,
+    selectedCourseId: String?,
+    onDismiss: () -> Unit,
+    onPick: (CourseLinkOption?) -> Unit,
+) {
+    val colors = LocalPolslColors.current
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.dialogSurface.copy(alpha = 1f)) {
+        Text(
+            text = "Przypisz przedmiot",
+            style = MaterialTheme.typography.titleMedium.copy(color = colors.textPrimary, fontWeight = FontWeight.Bold),
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+        )
+        CoursePickerContent(
+            options = options,
+            selectedCourseId = selectedCourseId,
+            onPick = onPick,
+            modifier = Modifier.fillMaxHeight(0.85f).padding(horizontal = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun CoursePickerContent(
+    options: List<CourseLinkOption>,
+    selectedCourseId: String?,
+    onPick: (CourseLinkOption?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalPolslColors.current
+    var query by remember { mutableStateOf("") }
+    val unique = remember(options) { options.distinctBy { it.courseId ?: it.courseName } }
+    val filtered = remember(unique, query) {
+        val q = normalizeForSearch(query.trim())
+        if (q.isEmpty()) unique else unique.filter { normalizeForSearch(it.courseName).contains(q) }
+    }
+    Column(modifier = modifier.fillMaxWidth()) {
+        GlassFinderField(
+            query = query,
+            onQueryChange = { query = it },
+            placeholder = "Szukaj przedmiotu",
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+        Spacer(Modifier.height(6.dp))
+        LazyColumn(
+            modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+        ) {
+            item(key = "none") {
+                CoursePickerRow(
+                    name = "Brak powiązania",
+                    selected = selectedCourseId == null,
+                    muted = true,
+                    onClick = { onPick(null) },
+                )
+            }
+            items(filtered, key = { it.courseId ?: it.courseName }) { option ->
+                CoursePickerRow(
+                    name = option.courseName,
+                    selected = option.courseId != null && option.courseId == selectedCourseId,
+                    muted = false,
+                    onClick = { onPick(option) },
+                )
+            }
+            if (filtered.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        text = "Nie znaleziono przedmiotu",
+                        style = MaterialTheme.typography.bodyMedium.copy(color = colors.textTertiary),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoursePickerRow(name: String, selected: Boolean, muted: Boolean, onClick: () -> Unit) {
+    val colors = LocalPolslColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) colors.accent.copy(alpha = if (colors.isLight) 0.10f else 0.16f) else Color.Transparent)
+            .interactiveClick(onClick = onClick)
+            .lightRow(hairline = true)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = name,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium.copy(
+                color = if (selected) colors.accent else if (muted) colors.textSecondary else colors.textPrimary,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            ),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (selected) {
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.Outlined.Check, null, tint = colors.accent, modifier = Modifier.size(18.dp))
+        }
+    }
 }
