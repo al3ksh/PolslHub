@@ -667,6 +667,15 @@ private fun CourseDetailView(
             ?.let { "$it/course/view.php?id=${course.courseId}" }
     }
 
+    if (!isWide && switcherExpanded) {
+        CourseSwitcherSheet(
+            currentCourse = course,
+            allCourses = allCourses,
+            onDismiss = { switcherExpanded = false },
+            onSelectCourse = onSelectCourse,
+        )
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -755,22 +764,6 @@ private fun CourseDetailView(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (courseWebUrl != null && !isWide) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .interactiveClick { onOpenUrl(courseWebUrl) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                                contentDescription = "Otwórz w Moodle",
-                                tint = colors.textSecondary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
                     if (courseWebUrl != null && isWide) {
                         GlassPill(
                             onClick = { onOpenUrl(courseWebUrl) },
@@ -805,20 +798,6 @@ private fun CourseDetailView(
             }
         }
 
-        if (!isWide && allCourses.size > 1) {
-            item {
-                Box(modifier = Modifier.padding(bottom = 8.dp)) {
-                CourseQuickSwitcher(
-                    currentCourse = course,
-                    allCourses = allCourses,
-                    expanded = switcherExpanded,
-                    onExpandedChange = { switcherExpanded = it },
-                    onSelectCourse = onSelectCourse,
-                )
-                }
-            }
-        }
-
         if (!isWide) item {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
                 Text(
@@ -833,18 +812,36 @@ private fun CourseDetailView(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = course.fullName,
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        color = colors.textPrimary,
-                        fontSize = 24.sp,
-                        lineHeight = 29.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.4).sp,
-                    ),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                val canSwitch = allCourses.size > 1
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (canSwitch) Modifier.clip(RoundedCornerShape(10.dp)).interactiveClick { switcherExpanded = true } else Modifier),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = course.fullName,
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            color = colors.textPrimary,
+                            fontSize = 24.sp,
+                            lineHeight = 29.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.4).sp,
+                        ),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (canSwitch) {
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Outlined.KeyboardArrowDown,
+                            contentDescription = "Zmień kurs",
+                            tint = colors.textTertiary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
                 Text(
                     text = instanceDisplayName,
                     style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary, fontSize = 13.sp),
@@ -852,6 +849,33 @@ private fun CourseDetailView(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )
+                if (courseWebUrl != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.accent.copy(alpha = if (colors.isLight) 0.10f else 0.18f))
+                            .interactiveClick { onOpenUrl(courseWebUrl) }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Otwórz w Moodle",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                color = colors.accent,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
 
@@ -927,6 +951,7 @@ private fun CourseDetailView(
                                 mod = mod,
                                 downloadingIds = downloadingIds,
                                 horizontalPadding = 4.dp,
+                                phone = true,
                                 onDownloadFile = onDownloadFile,
                                 onOpenUrl = onOpenUrl,
                             )
@@ -1021,6 +1046,40 @@ private fun CourseQuickSwitcher(
                         onExpandedChange(false)
                         if (!isSelected) onSelectCourse(itemCourse)
                     }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun CourseSwitcherSheet(
+    currentCourse: MoodleCourse,
+    allCourses: List<MoodleCourse>,
+    onDismiss: () -> Unit,
+    onSelectCourse: (MoodleCourse) -> Unit,
+) {
+    val colors = LocalPolslColors.current
+    val currentKey = PolslHubViewModel.courseKey(currentCourse.instanceId, currentCourse.courseId)
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = colors.dialogSurface,
+    ) {
+        Text(
+            text = "Zmień kurs",
+            style = MaterialTheme.typography.titleMedium.copy(color = colors.textPrimary, fontWeight = FontWeight.Bold),
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            contentPadding = PaddingValues(bottom = 24.dp),
+        ) {
+            items(allCourses, key = { PolslHubViewModel.courseKey(it.instanceId, it.courseId) }) { c ->
+                val selected = PolslHubViewModel.courseKey(c.instanceId, c.courseId) == currentKey
+                CourseSwitcherRow(course = c, selected = selected) {
+                    onDismiss()
+                    if (!selected) onSelectCourse(c)
                 }
             }
         }
@@ -1176,6 +1235,7 @@ private fun ModuleContentRow(
     horizontalPadding: Dp,
     onDownloadFile: (MoodleModule) -> Unit,
     onOpenUrl: (String) -> Unit,
+    phone: Boolean = false,
 ) {
     when {
         mod.modType == MoodleRepository.MOD_TYPE_SECTION_SUMMARY -> {
@@ -1208,6 +1268,7 @@ private fun ModuleContentRow(
             horizontalPadding = horizontalPadding,
             onDownload = { onDownloadFile(mod) },
             onOpenUrl = onOpenUrl,
+            phone = phone,
         )
     }
 }
@@ -1304,13 +1365,16 @@ private fun ModuleFlatRow(
     horizontalPadding: Dp,
     onDownload: () -> Unit,
     onOpenUrl: (String) -> Unit,
+    phone: Boolean = false,
 ) {
     val colors = LocalPolslColors.current
+    val clipboard = LocalClipboardManager.current
     val hasFile = !module.fileUrl.isNullOrBlank()
     val sizeLabel = DateTimeFormatters.formatFileSize(module.fileSize)
     val safeUrl = module.url?.takeIf { it.startsWith("https://platforma.polsl.pl/") }
     val visual = moodleModuleVisual(module.modType, module.mimeType, module.fileName, colors)
 
+    val rowContent: @Composable () -> Unit = {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1370,7 +1434,32 @@ private fun ModuleFlatRow(
             }
         }
 
-        if (hasFile || safeUrl != null) {
+        if (phone && hasFile) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(colors.accent.copy(alpha = if (colors.isLight) 0.10f else 0.18f))
+                    .interactiveClick(enabled = !isDownloading, onClick = onDownload),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isDownloading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = colors.accent,
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.Download,
+                        contentDescription = "Pobierz plik",
+                        tint = colors.accent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        } else if (!phone && (hasFile || safeUrl != null)) {
             Spacer(modifier = Modifier.width(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (hasFile) {
@@ -1415,5 +1504,25 @@ private fun ModuleFlatRow(
                 }
             }
         }
+    }
+    }
+
+    if (phone) {
+        val actions = remember(safeUrl, hasFile, module.id) {
+            buildList {
+                if (safeUrl != null) {
+                    add(LongPressAction("Otwórz w przeglądarce", Icons.AutoMirrored.Outlined.OpenInNew, onClick = { onOpenUrl(safeUrl) }))
+                    add(LongPressAction("Kopiuj link", Icons.Outlined.ContentCopy, onClick = { clipboard.setText(AnnotatedString(safeUrl)) }))
+                }
+                if (hasFile) add(LongPressAction("Pobierz plik", Icons.Outlined.Download, onClick = onDownload))
+            }
+        }
+        LongPressMenuBox(
+            actions = actions,
+            onClick = { if (safeUrl != null) onOpenUrl(safeUrl) else if (hasFile) onDownload() },
+            shape = RoundedCornerShape(10.dp),
+        ) { rowContent() }
+    } else {
+        rowContent()
     }
 }
