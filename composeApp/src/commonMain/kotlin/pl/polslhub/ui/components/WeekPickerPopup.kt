@@ -69,7 +69,7 @@ fun WeekPickerPopup(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        containerColor = colors.dialogSurface,
+        containerColor = colors.dialogSurface.copy(alpha = 1f), // no blur behind popups: keep text from showing through
         shape = RoundedCornerShape(22.dp),
         offset = DpOffset(0.dp, 6.dp),
     ) {
