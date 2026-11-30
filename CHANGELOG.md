@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1 — 2026-11-30
+
+- **Rozmycie tła:** szczegóły zajęć (przeciągany arkusz) i paleta komend też są matowe — rozmycie podąża za arkuszem przy przeciąganiu. Pozostałe okna bez rozmycia mają pełne tło, nic nie prześwituje.
+- Menu nie zostawiają cienia po zamknięciu.
+
 ## 1.4.0 — 2026-11-30
 
 - **Nowy wygląd całej aplikacji:** duże nagłówki, płaskie listy, plakietki typu zajęć, spokojniejsze karty; dolny pasek bez szklanych efektów.
