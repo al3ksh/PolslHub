@@ -467,7 +467,8 @@ fun App(
                         modifier = Modifier.swipeUpToDismiss(key = banner.id, onDismiss = viewModel::dismissBanner),
                         // Live blur only where the chrome haze source is attached (compact layout);
                         // otherwise hazeEffect has nothing to sample and renders see-through.
-                        hazeState = if (!isWide) chromeHazeState else null,
+                        // Mail hosts a native WebView the blur can't sample, so use the opaque surface there.
+                        hazeState = if (!isWide && state.currentDestination != AppDestination.MAIL) chromeHazeState else null,
                         onDismiss = viewModel::dismissBanner,
                         onAuthAction = {
                             viewModel.dismissBanner()
