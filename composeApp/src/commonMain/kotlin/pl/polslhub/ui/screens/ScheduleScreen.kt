@@ -213,6 +213,10 @@ fun ScheduleScreen(
     ) -> Unit)? = null,
     onSavePreview: () -> Unit = {},
     onClosePreview: () -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    unseenNotifications: Int = 0,
+    hasPendingUpdate: Boolean = false,
 ) {
     val colors = LocalPolslColors.current
     val focusManager = LocalFocusManager.current
@@ -356,6 +360,7 @@ fun ScheduleScreen(
             ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (isWide) {
         ScheduleCompactToolbar(
             plans = state.plans,
             activePlan = state.activePlan,
@@ -379,6 +384,41 @@ fun ScheduleScreen(
             onPickDate = onSelectDate,
             showPeriodNav = state.scheduleMode != ScheduleViewMode.DAY,
         )
+        } else {
+            val headerCount = if (state.scheduleMode == ScheduleViewMode.DAY) {
+                lessonsByDay[shownDate].orEmpty().size
+            } else {
+                weekDates.sumOf { lessonsByDay[it].orEmpty().size }
+            }
+            PhoneScheduleHeader(
+                mode = state.scheduleMode,
+                shownDate = shownDate,
+                todayDate = state.todayDate,
+                periodLabel = periodLabel,
+                lessonCount = headerCount,
+                plans = state.plans,
+                activePlan = state.activePlan,
+                unseenNotifications = unseenNotifications,
+                hasPendingUpdate = hasPendingUpdate,
+                onSelectPlan = onSelectPlan,
+                onOpenAddPlan = onOpenAddPlan,
+                onOpenManagePlans = onOpenManagePlans,
+                onOpenNotifications = onOpenNotifications,
+                onOpenSettings = onOpenSettings,
+            )
+            PhoneModeRow(
+                mode = state.scheduleMode,
+                selectedDate = shownDate,
+                todayDate = state.todayDate,
+                periodLabel = periodLabel,
+                periodOrder = periodOrder,
+                showTodayButton = showTodayButton,
+                datesWithEvents = lessonsByDay.keys,
+                onPickDate = onSelectDate,
+                onJumpToday = onJumpToday,
+                onSelectMode = onSelectMode,
+            )
+        }
 
         state.previewPlan?.let { preview ->
             PlanPreviewBar(
@@ -390,7 +430,7 @@ fun ScheduleScreen(
             )
         }
 
-        if (todayLiveOrUpcoming != null) {
+        if (isWide && todayLiveOrUpcoming != null) {
             NowNextStatusStrip(
                 lesson = todayLiveOrUpcoming,
                 nowMs = nowMs,
@@ -413,6 +453,19 @@ fun ScheduleScreen(
             // switching days only animates the lessons below. On phone the highlight pill and the
             // week itself follow the pager (pillPos is read in a graphicsLayer lambda -> draw phase only).
             if (state.scheduleMode == ScheduleViewMode.DAY) {
+                if (!isWide) {
+                    PhoneWeekStrip(
+                        selectedDate = shownDate,
+                        pillPos = { mon: LocalDate ->
+                            (pagerState.currentPage + pagerState.currentPageOffsetFraction - PAGER_HALF) -
+                                originDate.daysUntil(mon)
+                        },
+                        todayDate = state.todayDate,
+                        lessonsByDay = lessonsByDay,
+                        assignmentsByDay = assignmentsByDay,
+                        onSelectDate = onSelectDate,
+                    )
+                } else
                 DayWeekSelectorStrip(
                     selectedDate = shownDate,
                     periodOrder = periodOrder,
@@ -483,7 +536,7 @@ fun ScheduleScreen(
                                 onAssignmentClick = onInspectAssignment,
                             )
                         } else {
-                            DayDiaryView(
+                            PhoneDayTimeline(
                                 selectedDate = pageDate,
                                 todayDate = state.todayDate,
                                 inspectedLessonId = state.inspectedLesson?.id,
@@ -495,6 +548,8 @@ fun ScheduleScreen(
                                 nowMs = nowMs,
                                 onLessonClick = { lesson -> onInspectLesson(lesson) },
                                 onAssignmentClick = onInspectAssignment,
+                                onAddNote = { lesson -> onInspectLesson(lesson) },
+                                onOpenCourse = if (onOpenCourses != null) ({ lesson: Lesson -> onInspectLesson(lesson); onOpenCourses() }) else null,
                             )
                         }
                     }
@@ -2229,10 +2284,10 @@ private fun PhoneWeekLessonBlock(
         isSelected -> style.color
         isLive -> colors.accentEmerald
         colors.isLight -> style.color.copy(alpha = 0.36f)
-        else -> style.color.copy(alpha = 0.28f)
+        else -> style.color.copy(alpha = 0.18f)
     }
 
-    val roomLabel = lesson.room?.trim()?.takeIf { it.isNotEmpty() }
+    val roomLabel = pl.polslhub.ui.components.shortLocation(lesson.room, lesson.building).takeIf { it.isNotEmpty() }
     val showRoom = roomLabel != null && blockHeight >= 40.dp
     val maxTitleLines = when {
         blockHeight >= 115.dp -> 7
@@ -2246,7 +2301,7 @@ private fun PhoneWeekLessonBlock(
         modifier = modifier
             .clip(shape)
             .background(blockFill)
-            .border(if (isSelected || isLive) 1.25.dp else 0.6.dp, borderColor, shape)
+            .border(if (isSelected || isLive) 1.25.dp else 0.5.dp, borderColor, shape)
             .interactiveClick(onClick = onClick),
     ) {
         if (liveProgress != null) {
@@ -2619,7 +2674,7 @@ private fun DayDiaryView(
 }
 
 @Composable
-private fun DayMoodleBanner(
+internal fun DayMoodleBanner(
     assignments: List<MoodleAssignment>,
     nowMs: Long,
     onAssignmentClick: (MoodleAssignment) -> Unit,

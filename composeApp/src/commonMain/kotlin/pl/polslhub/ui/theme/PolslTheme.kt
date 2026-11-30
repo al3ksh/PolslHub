@@ -422,12 +422,12 @@ object PolslShapes {
 
 /** Base window/root background for a preset (used by the theme and by platform window/splash backgrounds). */
 fun presetBackgroundColor(preset: ThemePreset): Color = when (preset) {
-    ThemePreset.LIGHT -> Color(0xFFEEF3FA)
+    ThemePreset.LIGHT -> Color(0xFFF6F7F9)
     ThemePreset.LIGHT_PEACH -> Color(0xFFF7EFEA)
     ThemePreset.LIGHT_MINT -> Color(0xFFECF8F4)
     ThemePreset.LIGHT_LAVENDER -> Color(0xFFF4EFFD)
     ThemePreset.LIGHT_PAPER -> Color(0xFFF7F4ED)
-    ThemePreset.OBSIDIAN -> Color(0xFF040507)
+    ThemePreset.OBSIDIAN -> Color(0xFF0A0B0F)
     ThemePreset.GRAPHITE -> Color(0xFF101010)
     ThemePreset.MIDNIGHT -> Color(0xFF070D1C)
     ThemePreset.EMERALD -> Color(0xFF051210)
@@ -644,6 +644,11 @@ fun PolslFrostedBackdrop(
 }
 
 private fun DrawScope.drawPolslBackdrop(preset: ThemePreset) {
+    // Calm defaults: the two default presets are flat (no accent washes) so content carries the colour.
+    if (preset == ThemePreset.LIGHT || preset == ThemePreset.OBSIDIAN) {
+        drawRect(presetBackgroundColor(preset))
+        return
+    }
     run {
         val w = size.width
         val h = size.height

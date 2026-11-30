@@ -1,0 +1,411 @@
+package pl.polslhub.ui.components
+
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import pl.polslhub.ui.theme.LocalPolslColors
+
+// ---------------------------------------------------------------------------------------------
+// Shared building blocks of the "calm" redesign (phase 1: Plan). Reusable by the other screens.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * One UI style large title: accent caps eyebrow, ~30sp heavy title, grey subtitle and an optional
+ * trailing slot (usually an avatar button).
+ *
+ * [collapse] returns 0f (expanded) .. 1f (collapsed). It is read in graphicsLayer lambdas only, so
+ * driving it from a scroll state never recomposes the header. The layout height is constant on
+ * purpose (robust inside pagers/lists): only the subtitle fades and the title shrinks slightly.
+ */
+@Composable
+fun LargeTitleHeader(
+    eyebrow: String?,
+    title: String,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier,
+    collapse: () -> Float = { 0f },
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val colors = LocalPolslColors.current
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            if (eyebrow != null) {
+                Text(
+                    text = eyebrow.uppercase(),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        color = colors.accent,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.4.sp,
+                        fontSize = 11.sp,
+                    ),
+                    maxLines = 1,
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    color = colors.textPrimary,
+                    fontSize = 30.sp,
+                    lineHeight = 36.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.6).sp,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .graphicsLayer {
+                        val s = 1f - 0.18f * collapse().coerceIn(0f, 1f)
+                        scaleX = s
+                        scaleY = s
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                    },
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary, fontSize = 13.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .graphicsLayer { alpha = 1f - collapse().coerceIn(0f, 1f) },
+                )
+            }
+        }
+        if (trailing != null) {
+            Row(
+                modifier = Modifier.padding(start = 12.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = trailing,
+            )
+        }
+    }
+}
+
+/** Short (<= 5 chars) uppercase label of a class type, e.g. WYK / LAB / ĆW / PROJ / SEM. */
+fun typeTagLabel(classType: String?): String {
+    val norm = classType?.trim()?.lowercase().orEmpty()
+    return when {
+        norm.isEmpty() -> "ZAJ"
+        norm.startsWith("wyk") -> "WYK"
+        norm.startsWith("lab") -> "LAB"
+        norm.startsWith("ćw") || norm.startsWith("cw") -> "ĆW"
+        norm.startsWith("proj") -> "PROJ"
+        norm.startsWith("sem") -> "SEM"
+        norm.startsWith("konw") -> "KONW"
+        norm.startsWith("egz") -> "EGZ"
+        norm.startsWith("kol") -> "KOL"
+        else -> norm.take(4).uppercase()
+    }
+}
+
+/** Small uppercase chip with a ~12% tint of [color]. */
+@Composable
+fun TypeTag(text: String, color: Color, modifier: Modifier = Modifier) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelSmall.copy(
+            color = color,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.6.sp,
+        ),
+        maxLines = 1,
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+/** [TypeTag] coloured and labelled from a lesson's class type (see [lessonStyleFor]). */
+@Composable
+fun LessonTypeTag(classType: String?, modifier: Modifier = Modifier) {
+    val colors = LocalPolslColors.current
+    TypeTag(typeTagLabel(classType), lessonStyleFor(classType, colors.isLight).color, modifier)
+}
+
+/**
+ * The only "prominent" surface of the redesign: soft accent tint, no shadow, 20dp corners. Use it
+ * for the single most important item of a screen (e.g. the next lesson).
+ */
+@Composable
+fun ProminentCard(
+    modifier: Modifier = Modifier,
+    tint: Color = LocalPolslColors.current.accent,
+    shape: Shape = RoundedCornerShape(20.dp),
+    content: @Composable () -> Unit,
+) {
+    val colors = LocalPolslColors.current
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(tint.copy(alpha = if (colors.isLight) 0.10f else 0.18f)),
+    ) { content() }
+}
+
+/** Lightweight list row look: no shadow, optional hairline along the bottom edge. */
+@Composable
+fun Modifier.lightRow(hairline: Boolean = false): Modifier {
+    if (!hairline) return this
+    val color = LocalPolslColors.current.divider
+    return this.drawBehind {
+        drawLine(
+            color = color,
+            start = Offset(0f, size.height),
+            end = Offset(size.width, size.height),
+            strokeWidth = 1f,
+        )
+    }
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Long-press / context menu
+// ---------------------------------------------------------------------------------------------
+
+/** One entry of [LongPressMenuBox]. A [destructive] entry is drawn red below a divider. */
+data class LongPressAction(
+    val label: String,
+    val icon: ImageVector,
+    val destructive: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+/**
+ * Wraps [content] so that:
+ *  - tap -> [onClick];
+ *  - long press (touch / mouse) or right click (desktop) -> haptic LongPress, the content scales up
+ *    slightly and a rounded popup menu with [actions] opens anchored to the content.
+ * Empty [actions] degrades to a plain clickable.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun LongPressMenuBox(
+    actions: List<LongPressAction>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(16.dp),
+    content: @Composable () -> Unit,
+) {
+    val colors = LocalPolslColors.current
+    val haptics = LocalHapticFeedback.current
+    var expanded by remember { mutableStateOf(false) }
+    val scale = animateFloatAsState(
+        targetValue = if (expanded) 1.025f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "lpScale",
+    )
+    val interaction = remember { MutableInteractionSource() }
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                }
+                .then(
+                    if (expanded) {
+                        Modifier
+                            .clip(shape)
+                            .background(colors.dialogSurface)
+                            .border(1.dp, colors.accent.copy(alpha = 0.35f), shape)
+                    } else Modifier,
+                )
+                .then(
+                    if (actions.isEmpty()) Modifier else Modifier.pointerInput(Unit) {
+                        // Desktop right click opens the same menu.
+                        awaitPointerEventScope {
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                if (ev.type == PointerEventType.Press && ev.buttons.isSecondaryPressed) {
+                                    ev.changes.forEach { it.consume() }
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    expanded = true
+                                }
+                            }
+                        }
+                    },
+                )
+                .clip(shape)
+                .combinedClickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    onClick = onClick,
+                    onLongClick = if (actions.isEmpty()) null else ({
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        expanded = true
+                    }),
+                ),
+        ) { content() }
+
+        if (actions.isNotEmpty()) {
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                containerColor = colors.dialogSurface,
+                shape = RoundedCornerShape(18.dp),
+                offset = DpOffset(24.dp, 0.dp),
+            ) {
+                Column(modifier = Modifier.widthIn(min = 210.dp).padding(horizontal = 4.dp)) {
+                    actions.forEach { action ->
+                        if (action.destructive) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 4.dp, horizontal = 8.dp),
+                                color = colors.divider,
+                            )
+                        }
+                        val fg = if (action.destructive) colors.accentRose else colors.textPrimary
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    action.label,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        color = fg,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(action.icon, null, tint = fg, modifier = Modifier.size(18.dp))
+                            },
+                            onClick = {
+                                expanded = false
+                                action.onClick()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Short text helpers (lesson location / teachers)
+// ---------------------------------------------------------------------------------------------
+
+private val FACULTY_ABBREVIATIONS = listOf(
+    "materiałowej" to "WIMiC",
+    "automatyki" to "AEI",
+    "elektryczny" to "WE",
+    "budownictwa" to "WB",
+    "architektury" to "WA",
+    "chemiczny" to "WCh",
+    "górnictwa" to "WGIBP",
+    "środowiska i energetyki" to "WIŚiE",
+    "biomedycznej" to "WIB",
+    "matematyki stosowanej" to "WMS",
+    "mechaniczny technologiczny" to "MT",
+    "inżynierii mechanicznej" to "MT",
+    "organizacji i zarządzania" to "WOiZ",
+    "transportu" to "WTiIL",
+)
+
+/** "Wydział Inżynierii Materiałowej i Cyfr…" -> "WIMiC"; unknown faculties -> acronym of capital words. */
+fun shortFaculty(building: String?): String? {
+    val b = building?.trim()?.trimEnd('…', '.')?.takeIf { it.isNotEmpty() } ?: return null
+    val lower = b.lowercase()
+    FACULTY_ABBREVIATIONS.firstOrNull { lower.contains(it.first) }?.let { return it.second }
+    if (lower.startsWith("wydział") || lower.startsWith("wydzial")) {
+        val acr = b.split(' ', ',').drop(1)
+            .filter { it.isNotEmpty() && it[0].isUpperCase() }
+            .joinToString("") { it.take(1) }
+        if (acr.length >= 2) return "W$acr"
+    }
+    return b
+}
+
+/**
+ * "Sala 4001 (OLIMP)" + "Wydział Inżynierii Materiałowej…" -> "4001 OLIMP · WIMiC".
+ * A parenthesised number (capacity, e.g. "1083 (175)") is dropped; a parenthesised name is kept.
+ */
+fun shortLocation(room: String?, building: String?): String {
+    val roomShort = room?.trim()
+        ?.removePrefix("Sala ")?.removePrefix("sala ")?.removePrefix("s. ")
+        ?.let { raw ->
+            Regex("""\(([^)]*)\)""").replace(raw) { m ->
+                val inner = m.groupValues[1].trim()
+                if (inner.all { it.isDigit() } ) "" else inner
+            }
+        }
+        ?.replace(Regex("\\s+"), " ")?.trim()
+        ?.takeIf { it.isNotEmpty() }
+    return listOfNotNull(roomShort, shortFaculty(building)).joinToString(" · ")
+}
+
+/** Room number only (what "Kopiuj salę" puts on the clipboard), without capacity. */
+fun roomForClipboard(room: String?): String? =
+    room?.trim()?.removePrefix("Sala ")?.replace(Regex("""\s*\(\s*\d+\s*\)"""), "")?.trim()?.takeIf { it.isNotEmpty() }
+
+private val TITLE_TOKENS = setOf("dr", "prof", "mgr", "inż", "hab", "lic", "doc", "ks", "zw", "nadzw", "dyd", "hon")
+
+/** "Dr inż. Adam Opara, Dr hab. Jan Kowalski" -> "dr inż. A. Opara +1". */
+fun shortTeachers(lecturers: String?): String? {
+    val parts = lecturers?.split(',', ';')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+    if (parts.isEmpty()) return null
+    val first = parts.first().split(' ').filter { it.isNotEmpty() }
+    val titles = first.takeWhile { it.trimEnd('.').lowercase() in TITLE_TOKENS }
+    val names = first.drop(titles.size)
+    val short = when {
+        names.size >= 2 -> "${names.first().take(1)}. ${names.last()}"
+        names.size == 1 -> names.first()
+        else -> ""
+    }
+    val head = (titles.map { it.lowercase() } + short).filter { it.isNotEmpty() }.joinToString(" ")
+    return if (parts.size > 1) "$head +${parts.size - 1}" else head
+}

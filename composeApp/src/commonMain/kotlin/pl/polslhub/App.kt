@@ -61,6 +61,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
@@ -373,7 +375,8 @@ fun App(
                     )
                 } else {
                     AnimatedVisibility(
-                        visible = state.currentDestination != AppDestination.SETTINGS,
+                        visible = state.currentDestination != AppDestination.SETTINGS &&
+                            state.currentDestination != AppDestination.TIMETABLE,
                         enter = fadeIn(tween(160)),
                         exit = fadeOut(tween(120)),
                         modifier = Modifier
@@ -697,6 +700,10 @@ private fun ScreenContent(
                     onSaveNote = viewModel::saveNote,
                     onSavePreview = viewModel::savePreviewedPlan,
                     onClosePreview = viewModel::closePlanPreview,
+                    onOpenNotifications = { viewModel.selectDestination(AppDestination.CHANGES) },
+                    onOpenSettings = { viewModel.selectDestination(AppDestination.SETTINGS) },
+                    unseenNotifications = state.unseenNotificationsCount,
+                    hasPendingUpdate = state.update.hasPendingUpdate,
                     onOpenCourses = if (state.moodleCourses.isNotEmpty()) {
                         viewModel::openCoursesForInspectedLesson
                     } else {
@@ -830,36 +837,34 @@ private fun FloatingGlassPillBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPolslColors.current
-    val chromeHaze = LocalChromeHazeState.current
     val haptics = LocalHapticFeedback.current
 
     val tabs = AppDestination.primaryTabs
     val selectedIndex = tabs.indexOfFirst { it.isNavSelected(state.currentDestination) }
-    val activeBg = if (colors.isLight) colors.accent else colors.glassActivePillTint
-    val activeFg = if (colors.isLight) colors.onAccent else colors.textPrimary
+    val barShape = RoundedCornerShape(26.dp)
+    val indicatorWidth = 56.dp
+    val indicatorHeight = 28.dp
+    val indicatorTop = 8.dp
     val indicatorAlpha by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (selectedIndex >= 0) 1f else 0f,
         animationSpec = tween(180),
         label = "navIndicatorAlpha",
     )
 
-    // Every slot is exactly 1/N of the bar width. The selection highlight is a separate layer that
-    // slides between slots, so selecting a tab can never change item widths or icon positions.
+    // Flat Material-3-like bar: solid surface + hairline, accent icon/label for the active tab with a small
+    // pill behind the icon only. Every slot is exactly 1/N of the bar width; the pill is a separate layer that
+    // slides between slots (offset lambda + graphicsLayer -> no per-frame recomposition).
     BoxWithConstraints(
         modifier = modifier
-            .frostedGlass(
-                hazeState = chromeHaze,
-                shape = CircleShape,
-                tint = colors.glassPillTint,
-                bevelBrush = colors.strongBevelBrush,
-                blurRadius = 26.dp,
-                enableLiveBlur = true,
-            )
-            .padding(horizontal = 5.dp, vertical = 5.dp),
+            .shadow(8.dp, barShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.10f))
+            .clip(barShape)
+            .background(if (colors.isLight) Color.White else colors.surfaceElevated.copy(alpha = 1f), barShape)
+            .border(0.75.dp, colors.divider, barShape)
+            .padding(horizontal = 4.dp, vertical = 0.dp),
     ) {
         val slotWidth = maxWidth / tabs.size
         val indicatorXState = androidx.compose.animation.core.animateDpAsState(
-            targetValue = slotWidth * selectedIndex.coerceAtLeast(0),
+            targetValue = slotWidth * selectedIndex.coerceAtLeast(0) + (slotWidth - indicatorWidth) / 2,
             animationSpec = androidx.compose.animation.core.spring(
                 dampingRatio = 0.82f,
                 stiffness = 380f,
@@ -870,19 +875,12 @@ private fun FloatingGlassPillBottomBar(
         Box(modifier = Modifier.matchParentSize()) {
             Box(
                 modifier = Modifier
-                    .offset { androidx.compose.ui.unit.IntOffset(indicatorXState.value.roundToPx(), 0) }
-                    .width(slotWidth)
-                    .fillMaxHeight()
+                    .offset { androidx.compose.ui.unit.IntOffset(indicatorXState.value.roundToPx(), indicatorTop.roundToPx()) }
+                    .width(indicatorWidth)
+                    .height(indicatorHeight)
                     .graphicsLayer { alpha = indicatorAlpha }
                     .clip(CircleShape)
-                    .background(activeBg, CircleShape)
-                    .then(
-                        if (!colors.isLight) {
-                            Modifier.border(0.75.dp, colors.borderTop, CircleShape)
-                        } else {
-                            Modifier
-                        },
-                    ),
+                    .background(colors.accent.copy(alpha = if (colors.isLight) 0.14f else 0.24f), CircleShape),
             )
         }
 
@@ -897,43 +895,45 @@ private fun FloatingGlassPillBottomBar(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(18.dp))
                         .interactiveClick {
                             if (!selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelectDestination(destination)
                         }
-                        .padding(horizontal = 2.dp, vertical = 7.dp),
+                        .padding(top = indicatorTop, bottom = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Box {
-                            Icon(
-                                imageVector = destination.icon,
-                                contentDescription = destination.label,
-                                tint = if (selected) activeFg else colors.textSecondary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            if (badgeCount > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.accentCoral)
-                                        .border(1.dp, Color.White, CircleShape),
+                        Box(modifier = Modifier.height(indicatorHeight), contentAlignment = Alignment.Center) {
+                            Box {
+                                Icon(
+                                    imageVector = destination.icon,
+                                    contentDescription = destination.label,
+                                    tint = if (selected) colors.accent else colors.textTertiary,
+                                    modifier = Modifier.size(20.dp),
                                 )
+                                if (badgeCount > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.accentRose)
+                                            .border(1.dp, if (colors.isLight) Color.White else colors.surfaceElevated, CircleShape),
+                                    )
+                                }
                             }
                         }
-                        Spacer(modifier = Modifier.height(2.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
                         // Constant weight: a bold-on-select label would change text width and nudge the icon.
                         Text(
                             text = destination.shortLabel,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.5.sp,
-                                color = if (selected) activeFg else colors.textSecondary,
+                                fontSize = 10.sp,
+                                color = if (selected) colors.accent else colors.textTertiary,
                                 fontWeight = FontWeight.SemiBold,
                             ),
                             maxLines = 1,
@@ -1053,8 +1053,8 @@ private fun FloatingGlassNavigationRail(
                 AppDestination.desktopTabs.forEach { destination ->
                     val selected = destination.isNavSelected(state.currentDestination)
                     val badgeCount = navBadgeCountFor(destination, state)
-                    val activeBg = if (colors.isLight) colors.accent else colors.glassActivePillTint
-                    val activeFg = if (colors.isLight) colors.onAccent else colors.textPrimary
+                    val activeBg = colors.accent.copy(alpha = if (colors.isLight) 0.12f else 0.22f)
+                    val activeFg = colors.accent
 
                     Row(
                         modifier = Modifier
@@ -1257,7 +1257,7 @@ private fun navBadgeCountFor(destination: AppDestination, state: PolslHubUiState
 /** Space reserved at the end of screen headers for the floating top-right cluster (phone only). */
 private fun compactTopEndReserveFor(destination: AppDestination, isWide: Boolean): Dp = when {
     isWide -> 0.dp
-    destination == AppDestination.SETTINGS -> 0.dp
+    destination == AppDestination.SETTINGS || destination == AppDestination.TIMETABLE -> 0.dp
     else -> {
         val buttons = if (destination != AppDestination.CHANGES) 2 else 1
         (34 * buttons + 6 * (buttons - 1) + 6).dp
