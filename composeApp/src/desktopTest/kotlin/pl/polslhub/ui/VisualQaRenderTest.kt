@@ -642,6 +642,30 @@ class VisualQaRenderTest {
                     }
                 }
 
+                fun renderPhoneCoursesAndDeadlines() = renderViewportScreens(
+                    widthDp = 412,
+                    heightDp = 915,
+                    density = 2f,
+                    steps = listOf(
+                        "phone_courses_list.png" to {
+                            vm.setThemePreset(ThemePreset.OBSIDIAN)
+                            vm.selectCourse(null)
+                            vm.selectDestination(AppDestination.COURSES)
+                        },
+                        "phone_course_detail.png" to {
+                            val c = vm.uiState.value.moodleCourses.firstOrNull { it.instanceId == "rau" && it.courseId == 10L }
+                            vm.selectCourse(c)
+                            withTimeout(2_000L) {
+                                vm.uiState.first { !it.modulesByCourseKey["rau:10"].isNullOrEmpty() }
+                            }
+                        },
+                        "phone_deadlines.png" to {
+                            vm.selectCourse(null)
+                            vm.selectDestination(AppDestination.DEADLINES)
+                        },
+                    ),
+                )
+
                 if (outputDir == null) {
                     // Fast smoke check during normal :composeApp:desktopTest covering schedule, notes, grades, settings & palette
                     renderViewportScreens(
@@ -688,6 +712,8 @@ class VisualQaRenderTest {
                             },
                         ),
                     )
+
+                    renderPhoneCoursesAndDeadlines()
 
                     renderViewportScreens(
                         widthDp = 1220,

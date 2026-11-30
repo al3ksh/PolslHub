@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -110,6 +111,15 @@ import pl.polslhub.ui.components.GlassPill
 import pl.polslhub.ui.components.HairlineDivider
 import pl.polslhub.ui.components.MoodleRichContent
 import pl.polslhub.ui.components.interactiveClick
+import pl.polslhub.ui.components.LargeTitleHeader
+import pl.polslhub.ui.components.LongPressAction
+import pl.polslhub.ui.components.LongPressMenuBox
+import pl.polslhub.ui.components.TypeTag
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.theme.PolslColors
@@ -216,6 +226,7 @@ fun CoursesScreen(
                 onOpenMoodleLogin = onOpenMoodleLogin,
                 onRefreshAll = onRefreshAll,
                 onOpenDeadlines = onOpenDeadlines,
+                onOpenUrl = onOpenUrl,
             )
         }
     }
@@ -234,6 +245,7 @@ private fun CoursesListView(
     onOpenMoodleLogin: () -> Unit,
     onRefreshAll: () -> Unit,
     onOpenDeadlines: () -> Unit,
+    onOpenUrl: (String) -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val columnCount = when {
@@ -254,9 +266,21 @@ private fun CoursesListView(
                 top = 12.dp,
                 bottom = contentBottomPadding.calculateBottomPadding() + 18.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = if (isWide) Arrangement.spacedBy(12.dp) else Arrangement.Top,
         ) {
-            item {
+            if (!isWide) item(key = "phone_header") {
+                LargeTitleHeader(
+                    eyebrow = "MOODLE",
+                    title = "Kursy",
+                    subtitle = if (state.moodleInstances.isEmpty()) {
+                        "Brak połączonych wydziałów"
+                    } else {
+                        kursyCountLabel(state.moodleCourses.size)
+                    },
+                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp),
+                )
+            }
+            if (isWide) item {
                 GlassHeader(
                     eyebrow = "MOODLE",
                     title = "Kursy",
@@ -283,6 +307,7 @@ private fun CoursesListView(
                     showDeadlines = false,
                     onSelect = { toDeadlines -> if (toDeadlines) onOpenDeadlines() },
                     isWide = isWide,
+                    modifier = Modifier.padding(bottom = if (isWide) 0.dp else 12.dp),
                 )
             }
 
@@ -302,6 +327,7 @@ private fun CoursesListView(
                         query = state.courseSearchQuery,
                         onQueryChange = onSearchQueryChange,
                         placeholder = "Szukaj kursu lub wydziału...",
+                        modifier = Modifier.padding(bottom = if (isWide) 0.dp else 8.dp),
                     )
                 }
 
@@ -316,10 +342,13 @@ private fun CoursesListView(
                         )
                     }
                 } else if (columnCount <= 1) {
-                    item(key = "phone_courses_list") {
-                        CourseListGroupCard(
-                            courses = filteredCourses,
+                    itemsIndexed(filteredCourses, key = { _, c -> c.id }) { idx, course ->
+                        PhoneCourseRow(
+                            course = course,
+                            webUrl = courseWebUrl(instanceById[course.instanceId]?.baseUrl, course.courseId),
+                            showDivider = idx < filteredCourses.lastIndex,
                             onSelectCourse = onSelectCourse,
+                            onOpenUrl = onOpenUrl,
                         )
                     }
                 } else {
@@ -355,8 +384,8 @@ private fun CoursesListView(
 }
 
 /**
- * Segmented "Kursy | Terminy" tab row shown right below the header of both screens, styled like the
- * Grades tab row (same [SegmentedPillBar], compact on phone).
+ * "Kursy | Terminy" switch below the header of both screens. Desktop keeps the segmented pill bar,
+ * phone gets a quiet two-segment text toggle.
  */
 @Composable
 fun CoursesDeadlinesSwitch(
@@ -365,14 +394,128 @@ fun CoursesDeadlinesSwitch(
     isWide: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier = modifier.fillMaxWidth()) {
-        SegmentedPillBar(
-            options = listOf(false to "Kursy", true to "Terminy"),
-            selected = showDeadlines,
-            onSelect = onSelect,
-            compact = !isWide,
-        )
+    if (isWide) {
+        Row(modifier = modifier.fillMaxWidth()) {
+            SegmentedPillBar(
+                options = listOf(false to "Kursy", true to "Terminy"),
+                selected = showDeadlines,
+                onSelect = onSelect,
+                compact = false,
+            )
+        }
+        return
     }
+    val colors = LocalPolslColors.current
+    Row(
+        modifier = modifier
+            .padding(horizontal = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.glassSubtleTint)
+            .padding(2.dp),
+    ) {
+        listOf(false to "Kursy", true to "Terminy").forEach { (isDeadlines, label) ->
+            val selected = isDeadlines == showDeadlines
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) colors.surfaceElevated else Color.Transparent)
+                    .interactiveClick { if (!selected) onSelect(isDeadlines) }
+                    .padding(horizontal = 18.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        color = if (selected) colors.textPrimary else colors.textSecondary,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 13.sp,
+                    ),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+private fun kursyCountLabel(n: Int): String = when {
+    n == 1 -> "1 kurs"
+    n % 10 in 2..4 && n % 100 !in 12..14 -> "$n kursy"
+    else -> "$n kursów"
+}
+
+private fun courseWebUrl(baseUrl: String?, courseId: Long): String? =
+    baseUrl?.trimEnd('/')
+        ?.takeIf { it.startsWith("https://platforma.polsl.pl/") }
+        ?.let { "$it/course/view.php?id=$courseId" }
+
+/** Light phone course row: name, short code, hidden tag, chevron; long-press for actions. */
+@Composable
+private fun PhoneCourseRow(
+    course: MoodleCourse,
+    webUrl: String?,
+    showDivider: Boolean,
+    onSelectCourse: (MoodleCourse) -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    val colors = LocalPolslColors.current
+    val clipboard = LocalClipboardManager.current
+    val actions = remember(course.id, webUrl) {
+        buildList {
+            add(LongPressAction("Otwórz kurs", Icons.Outlined.FolderOpen, onClick = { onSelectCourse(course) }))
+            if (webUrl != null) {
+                add(LongPressAction("Otwórz w Moodle", Icons.AutoMirrored.Outlined.OpenInNew, onClick = { onOpenUrl(webUrl) }))
+                add(LongPressAction("Kopiuj link", Icons.Outlined.ContentCopy, onClick = { clipboard.setText(AnnotatedString(webUrl)) }))
+            }
+        }
+    }
+    LongPressMenuBox(
+        actions = actions,
+        onClick = { onSelectCourse(course) },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = course.fullName,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 16.sp,
+                    ),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "${course.shortName} · ${course.instanceId.uppercase()}",
+                        style = MaterialTheme.typography.labelMedium.copy(color = colors.textTertiary),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (!course.visible) TypeTag("Ukryty", colors.textTertiary)
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = colors.textTertiary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+    if (showDivider) HairlineDivider(modifier = Modifier.padding(horizontal = 4.dp))
 }
 
 @Composable
@@ -464,65 +607,6 @@ private fun CourseDirectoryGridCard(
     }
 }
 
-@Composable
-private fun CourseListGroupCard(
-    courses: List<MoodleCourse>,
-    onSelectCourse: (MoodleCourse) -> Unit,
-) {
-    val colors = LocalPolslColors.current
-    GlassGroupCard(
-        modifier = Modifier.fillMaxWidth(),
-        tint = colors.surfaceCard,
-    ) {
-        courses.forEachIndexed { idx, course ->
-            if (idx > 0) {
-                HairlineDivider()
-            }
-            val subtitle = buildString {
-                append(course.shortName)
-                append(" · ")
-                append(course.instanceId.uppercase())
-                if (!course.visible) append(" · Ukryty")
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .interactiveClick { onSelectCourse(course) }
-                    .padding(horizontal = 16.dp, vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = course.fullName,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = colors.textTertiary,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.Outlined.ChevronRight,
-                    contentDescription = null,
-                    tint = colors.textTertiary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CourseDetailView(
@@ -591,12 +675,13 @@ private fun CourseDetailView(
             top = 12.dp,
             bottom = contentBottomPadding.calculateBottomPadding() + 18.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = if (isWide) Arrangement.spacedBy(12.dp) else Arrangement.Top,
     ) {
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(bottom = if (isWide) 0.dp else 8.dp)
                     .padding(end = if (!isWide) LocalCompactTopEndReserve.current else 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -606,23 +691,50 @@ private fun CourseDetailView(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    GlassPill(
-                        onClick = onBack,
-                        tint = colors.surfaceElevated,
-                        strongBorder = true,
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = null,
-                            tint = colors.textPrimary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Wszystkie kursy",
-                            style = MaterialTheme.typography.labelLarge.copy(color = colors.textPrimary),
-                            maxLines = 1,
-                        )
+                    if (isWide) {
+                        GlassPill(
+                            onClick = onBack,
+                            tint = colors.surfaceElevated,
+                            strongBorder = true,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                contentDescription = null,
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Wszystkie kursy",
+                                style = MaterialTheme.typography.labelLarge.copy(color = colors.textPrimary),
+                                maxLines = 1,
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .interactiveClick(onClick = onBack)
+                                .padding(start = 0.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                contentDescription = "Wszystkie kursy",
+                                tint = colors.accent,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Kursy",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    color = colors.accent,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                ),
+                                maxLines = 1,
+                            )
+                        }
                     }
 
                     if (isWide && allCourses.size > 1) {
@@ -643,7 +755,23 @@ private fun CourseDetailView(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (courseWebUrl != null) {
+                    if (courseWebUrl != null && !isWide) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .interactiveClick { onOpenUrl(courseWebUrl) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                contentDescription = "Otwórz w Moodle",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    if (courseWebUrl != null && isWide) {
                         GlassPill(
                             onClick = { onOpenUrl(courseWebUrl) },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -679,6 +807,7 @@ private fun CourseDetailView(
 
         if (!isWide && allCourses.size > 1) {
             item {
+                Box(modifier = Modifier.padding(bottom = 8.dp)) {
                 CourseQuickSwitcher(
                     currentCourse = course,
                     allCourses = allCourses,
@@ -686,10 +815,47 @@ private fun CourseDetailView(
                     onExpandedChange = { switcherExpanded = it },
                     onSelectCourse = onSelectCourse,
                 )
+                }
             }
         }
 
-        item {
+        if (!isWide) item {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
+                Text(
+                    text = "${course.instanceId.uppercase()} · ${course.shortName}".uppercase(),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        color = colors.accent,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                        fontSize = 11.sp,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = course.fullName,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        color = colors.textPrimary,
+                        fontSize = 24.sp,
+                        lineHeight = 29.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.4).sp,
+                    ),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = instanceDisplayName,
+                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary, fontSize = 13.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+
+        if (isWide) item {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 tint = colors.surfaceElevated,
@@ -734,6 +900,37 @@ private fun CourseDetailView(
                             actionLabel = "Pobierz materiały",
                             onAction = onRefresh,
                         )
+                    }
+                }
+            }
+        } else if (!isWide) {
+            sections.forEach { (sectionKey, sectionModules) ->
+                val secId = "${sectionKey.first}_${sectionKey.second}"
+                val isExpanded = secId !in collapsedSectionKeys
+                val toggle = {
+                    collapsedSectionKeys = if (isExpanded) collapsedSectionKeys + secId else collapsedSectionKeys - secId
+                }
+                item(key = "psec_$secId") {
+                    PhoneSectionHeader(
+                        modifier = Modifier.graphicsLayer { alpha = sectionAlpha },
+                        sectionName = sectionKey.second,
+                        activityCount = sectionModules.count { it.modType != MoodleRepository.MOD_TYPE_SECTION_SUMMARY },
+                        isExpanded = isExpanded,
+                        onToggle = toggle,
+                    )
+                }
+                if (isExpanded) {
+                    items(sectionModules, key = { "pmod_${it.id}" }) { mod ->
+                        Column(modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = sectionAlpha }) {
+                            HairlineDivider(modifier = Modifier.padding(horizontal = 4.dp))
+                            ModuleContentRow(
+                                mod = mod,
+                                downloadingIds = downloadingIds,
+                                horizontalPadding = 4.dp,
+                                onDownloadFile = onDownloadFile,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
                     }
                 }
             }
@@ -959,49 +1156,109 @@ private fun CourseSectionAccordionCard(
             Column(modifier = Modifier.fillMaxWidth()) {
                 modules.forEach { mod ->
                     HairlineDivider()
-                    when {
-                        mod.modType == MoodleRepository.MOD_TYPE_SECTION_SUMMARY -> {
-                            val summaryHtml = mod.description.orEmpty()
-                            if (summaryHtml.isNotBlank()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                                ) {
-                                    MoodleRichContent(
-                                        html = summaryHtml,
-                                        onOpenUrl = onOpenUrl,
-                                    )
-                                }
-                            }
-                        }
-
-                        mod.modType.equals("label", ignoreCase = true) -> {
-                            val labelHtml = mod.description?.takeIf { it.isNotBlank() } ?: mod.moduleName
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                            ) {
-                                MoodleRichContent(
-                                    html = labelHtml,
-                                    onOpenUrl = onOpenUrl,
-                                )
-                            }
-                        }
-
-                        else -> {
-                            ModuleFlatRow(
-                                module = mod,
-                                isDownloading = mod.id in downloadingIds,
-                                onDownload = { onDownloadFile(mod) },
-                                onOpenUrl = onOpenUrl,
-                            )
-                        }
-                    }
+                    ModuleContentRow(
+                        mod = mod,
+                        downloadingIds = downloadingIds,
+                        horizontalPadding = 16.dp,
+                        onDownloadFile = onDownloadFile,
+                        onOpenUrl = onOpenUrl,
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ModuleContentRow(
+    mod: MoodleModule,
+    downloadingIds: Set<String>,
+    horizontalPadding: Dp,
+    onDownloadFile: (MoodleModule) -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    when {
+        mod.modType == MoodleRepository.MOD_TYPE_SECTION_SUMMARY -> {
+            val summaryHtml = mod.description.orEmpty()
+            if (summaryHtml.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPadding + 2.dp, vertical = 14.dp),
+                ) {
+                    MoodleRichContent(html = summaryHtml, onOpenUrl = onOpenUrl)
+                }
+            }
+        }
+
+        mod.modType.equals("label", ignoreCase = true) -> {
+            val labelHtml = mod.description?.takeIf { it.isNotBlank() } ?: mod.moduleName
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPadding + 2.dp, vertical = 12.dp),
+            ) {
+                MoodleRichContent(html = labelHtml, onOpenUrl = onOpenUrl)
+            }
+        }
+
+        else -> ModuleFlatRow(
+            module = mod,
+            isDownloading = mod.id in downloadingIds,
+            horizontalPadding = horizontalPadding,
+            onDownload = { onDownloadFile(mod) },
+            onOpenUrl = onOpenUrl,
+        )
+    }
+}
+
+/** Phone section header: bold title, count, chevron; no card. */
+@Composable
+private fun PhoneSectionHeader(
+    sectionName: String,
+    activityCount: Int,
+    isExpanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalPolslColors.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 14.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .interactiveClick(onClick = onToggle)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = sectionName,
+            style = MaterialTheme.typography.titleMedium.copy(
+                color = colors.textPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp,
+            ),
+            modifier = Modifier.weight(1f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (activityCount > 0) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "$activityCount",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    color = colors.textTertiary,
+                    fontFeatureSettings = "tnum",
+                ),
+            )
+        }
+        Spacer(modifier = Modifier.width(4.dp))
+        Icon(
+            imageVector = Icons.Outlined.KeyboardArrowDown,
+            contentDescription = if (isExpanded) "Zwiń sekcję" else "Rozwiń sekcję",
+            tint = colors.textTertiary,
+            modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = if (isExpanded) 0f else -90f },
+        )
     }
 }
 
@@ -1044,6 +1301,7 @@ private fun moodleModuleVisual(
 private fun ModuleFlatRow(
     module: MoodleModule,
     isDownloading: Boolean,
+    horizontalPadding: Dp,
     onDownload: () -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
@@ -1056,23 +1314,15 @@ private fun ModuleFlatRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = horizontalPadding, vertical = 11.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(visual.tint.copy(alpha = if (colors.isLight) 0.12f else 0.20f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = visual.icon,
-                contentDescription = visual.label,
-                tint = visual.tint,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        Icon(
+            imageVector = visual.icon,
+            contentDescription = visual.label,
+            tint = visual.tint,
+            modifier = Modifier.padding(top = 1.dp).size(22.dp),
+        )
 
         Spacer(modifier = Modifier.width(12.dp))
 
@@ -1082,6 +1332,7 @@ private fun ModuleFlatRow(
                 style = MaterialTheme.typography.titleMedium.copy(
                     color = colors.textPrimary,
                     fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
                 ),
             )
             Spacer(modifier = Modifier.height(4.dp))
@@ -1089,12 +1340,17 @@ private fun ModuleFlatRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                GlassBadge(
-                    text = visual.label,
-                    backgroundColor = visual.tint.copy(alpha = if (colors.isLight) 0.12f else 0.22f),
-                    textColor = if (colors.isLight) visual.tint else colors.textPrimary,
-                )
-                sizeLabel?.let { GlassBadge(text = it) }
+                TypeTag(visual.label, visual.tint, modifier = Modifier.align(Alignment.CenterVertically))
+                sizeLabel?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = colors.textTertiary,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                    )
+                }
                 module.fileName?.takeIf { it.isNotBlank() && it != module.moduleName }?.let { fname ->
                     Text(
                         text = fname,
@@ -1115,57 +1371,45 @@ private fun ModuleFlatRow(
         }
 
         if (hasFile || safeUrl != null) {
-            Spacer(modifier = Modifier.width(10.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 if (hasFile) {
-                    GlassPill(
-                        onClick = if (isDownloading) null else onDownload,
-                        tint = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.28f),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .interactiveClick(enabled = !isDownloading, onClick = onDownload),
+                        contentAlignment = Alignment.Center,
                     ) {
                         if (isDownloading) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                color = if (colors.isLight) Color.White else colors.textPrimary,
+                                modifier = Modifier.size(16.dp),
+                                color = colors.accent,
                                 strokeWidth = 2.dp,
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Outlined.Download,
                                 contentDescription = "Pobierz plik",
-                                tint = if (colors.isLight) Color.White else colors.textPrimary,
-                                modifier = Modifier.size(15.dp),
+                                tint = colors.accent,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (isDownloading) "..." else "Pobierz",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                color = if (colors.isLight) Color.White else colors.textPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            maxLines = 1,
-                        )
                     }
                 }
                 if (safeUrl != null) {
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
-                            .background(colors.glassSubtleTint)
-                            .border(0.75.dp, colors.borderTop, CircleShape)
                             .interactiveClick { onOpenUrl(safeUrl) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                             contentDescription = "Otwórz w Moodle",
-                            tint = colors.textPrimary,
-                            modifier = Modifier.size(15.dp),
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
