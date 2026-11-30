@@ -131,13 +131,13 @@ fun OnboardingScreen(
                     endY = 900f,
                 ),
             )
-            // Swallow pointer events nothing below should react to. Runs in the Final pass and only
-            // consumes events children left unconsumed, so scrolling/clicks inside keep working.
+            // Keep touches from reaching the screen underneath. Merely having a pointer-input handler on
+            // this layer makes it the hit target, so siblings below never see events. It must NOT consume
+            // anything: a Final-pass consume reaches children as "consumed" on every move, which cancels
+            // taps/toggles as soon as a real finger drifts a pixel (the "randomly unresponsive" bug).
             .pointerInput(Unit) {
                 awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent(PointerEventPass.Final).changes.forEach { if (!it.isConsumed) it.consume() }
-                    }
+                    while (true) awaitPointerEvent(PointerEventPass.Initial)
                 }
             },
         contentAlignment = Alignment.Center,
