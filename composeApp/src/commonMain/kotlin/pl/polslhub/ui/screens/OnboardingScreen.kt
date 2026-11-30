@@ -7,10 +7,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -32,10 +32,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -50,8 +48,6 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CircleNotifications
 import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.Mail
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Login
@@ -68,10 +64,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.platform.NotificationPreferences
 import pl.polslhub.platform.PlatformInfo
@@ -79,6 +78,8 @@ import pl.polslhub.platform.supportsEmbeddedOutlookWebView
 import pl.polslhub.ui.PolslHubUiState
 import pl.polslhub.ui.components.GlassActionButton
 import pl.polslhub.ui.components.GlassCard
+import pl.polslhub.ui.components.ProminentCard
+import pl.polslhub.ui.components.lightRow
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.theme.PolslShapes
 import pl.polslhub.ui.theme.polslPalette
@@ -143,28 +144,45 @@ fun OnboardingScreen(
     ) {
         val body: @Composable () -> Unit = {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Top bar: progress dots + skip
+                // Top bar: segmented progress + skip
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // Each segment fills via scaleX in the graphics layer (no per-frame recomposition).
                     Row(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         steps.forEachIndexed { index, _ ->
-                            val width by animateDpAsState(if (index == stepIndex) 22.dp else 7.dp)
-                            val dot by animateColorAsState(
-                                if (index <= stepIndex) colors.accent else colors.textTertiary.copy(alpha = 0.4f),
+                            val fill = animateFloatAsState(
+                                targetValue = if (index <= stepIndex) 1f else 0f,
+                                animationSpec = tween(360, easing = FastOutSlowInEasing),
+                                label = "segment$index",
                             )
                             Box(
-                                modifier = Modifier
-                                    .size(width = width, height = 7.dp)
-                                    .clip(CircleShape)
-                                    .background(dot)
-                                    .clickable { goTo(index) },
-                            )
+                                modifier = Modifier.weight(1f).height(26.dp).clickable { goTo(index) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.textTertiary.copy(alpha = 0.22f)),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .graphicsLayer {
+                                                scaleX = fill.value
+                                                transformOrigin = TransformOrigin(0f, 0.5f)
+                                            }
+                                            .background(colors.accent),
+                                    )
+                                }
+                            }
                         }
                     }
                     // Always laid out (hidden on the last step) so the top bar keeps its height and the
@@ -197,7 +215,6 @@ fun OnboardingScreen(
                 ) { current ->
                     Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         when (current) {
                             OnboardingStep.WELCOME -> WelcomeStep()
@@ -283,20 +300,23 @@ fun OnboardingScreen(
 }
 
 // ---------------------------------------------------------------------------
-// Steps
+// Steps (each emits staggered children into the scrolling Column)
 // ---------------------------------------------------------------------------
+
+private val TOTAL_STEPS = OnboardingStep.entries.size
 
 @Composable
 private fun WelcomeStep() {
     StepHeader(
-        icon = Icons.Outlined.School,
+        step = OnboardingStep.WELCOME,
         title = "Witaj w PolslHub",
         subtitle = "Twoje centrum studenta Politechniki Śląskiej. Kilka szybkich kroków i wszystko działa. Każdy z nich możesz pominąć i wrócić do niego później w Ustawieniach.",
     )
-    FeatureRow(Icons.Outlined.EventNote, "Plan zajęć i zmiany", "Tydzień, dzień i powiadomienia o odwołanych lub przeniesionych zajęciach.")
-    FeatureRow(Icons.Outlined.School, "Oceny i sprawdziany", "Wpisy z USOS w jednym miejscu, z informacją o nowościach.")
-    FeatureRow(Icons.Outlined.TaskAlt, "Terminy i kursy Moodle", "Zadania z deadline'ami oraz materiały z kursów.")
-    FeatureRow(Icons.Outlined.Mail, "Poczta i notatki", "Outlook studencki oraz własne notatki powiązane z zajęciami.")
+    Hero(1) { WelcomeHero() }
+    FeatureRow(2, Icons.Outlined.EventNote, "Plan zajęć i zmiany", "Tydzień, dzień i powiadomienia o odwołanych lub przeniesionych zajęciach.")
+    FeatureRow(3, Icons.Outlined.School, "Oceny i sprawdziany", "Wpisy z USOS w jednym miejscu, z informacją o nowościach.")
+    FeatureRow(4, Icons.Outlined.TaskAlt, "Terminy i kursy Moodle", "Zadania z deadline'ami oraz materiały z kursów.")
+    FeatureRow(5, Icons.Outlined.Mail, "Poczta i notatki", "Outlook studencki oraz własne notatki powiązane z zajęciami.", hairline = false)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -304,11 +324,12 @@ private fun WelcomeStep() {
 private fun ThemeStep(selected: ThemePreset, onSelect: (ThemePreset) -> Unit) {
     val colors = LocalPolslColors.current
     StepHeader(
-        icon = Icons.Outlined.Palette,
+        step = OnboardingStep.THEME,
         title = "Wybierz wygląd",
         subtitle = "Motyw zmienia się od razu, więc zobaczysz efekt w tle. Zawsze możesz go zmienić w Ustawieniach.",
     )
     FlowRow(
+        modifier = Modifier.reveal(1),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -318,10 +339,10 @@ private fun ThemeStep(selected: ThemePreset, onSelect: (ThemePreset) -> Unit) {
             Row(
                 modifier = Modifier
                     .clip(PolslShapes.InnerCard)
-                    .background(if (isSelected) colors.accent.copy(alpha = 0.18f) else colors.glassSubtleTint)
+                    .background(if (isSelected) colors.accent.copy(alpha = 0.14f) else colors.glassSubtleTint)
                     .border(
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) colors.accent else colors.borderTop,
+                        width = 1.5.dp,
+                        color = if (isSelected) colors.accent else Color.Transparent,
                         shape = PolslShapes.InnerCard,
                     )
                     .clickable { onSelect(preset) }
@@ -352,31 +373,35 @@ private fun ThemeStep(selected: ThemePreset, onSelect: (ThemePreset) -> Unit) {
     Text(
         text = selected.subtitle,
         style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+        modifier = Modifier.padding(top = 14.dp).reveal(2),
     )
 }
 
 @Composable
 private fun UsosStep(state: PolslHubUiState, onStartUsosLogin: () -> Unit) {
     StepHeader(
-        icon = Icons.Outlined.School,
+        step = OnboardingStep.USOS,
         title = "Połącz z USOS",
         subtitle = "Z USOS pobieramy plan zajęć i oceny.",
     )
-    NumberedRow(1, "Kliknij „Zaloguj do USOS”. Otworzy się strona logowania USOS w przeglądarce.")
-    NumberedRow(2, "Zaloguj się swoim kontem uczelnianym i zatwierdź dostęp dla aplikacji.")
-    NumberedRow(3, "Jeśli USOS pokaże kod PIN, wklej go w oknie aplikacji i potwierdź.")
-    if (state.isUsosLoggedIn) {
-        ConnectedBadge(
-            title = "Połączono z USOS",
-            detail = state.usosUserDisplayName,
-        )
-    } else {
-        GlassActionButton(
-            text = "Zaloguj do USOS",
-            icon = Icons.Outlined.Login,
-            accent = LocalPolslColors.current.accent,
-            onClick = onStartUsosLogin,
-        )
+    Hero(1) { PlanHero() }
+    NumberedRow(2, 1, "Kliknij „Zaloguj do USOS”. Otworzy się strona logowania USOS w przeglądarce.")
+    NumberedRow(3, 2, "Zaloguj się swoim kontem uczelnianym i zatwierdź dostęp dla aplikacji.")
+    NumberedRow(4, 3, "Jeśli USOS pokaże kod PIN, wklej go w oknie aplikacji i potwierdź.", hairline = false)
+    ActionSlot(5) {
+        if (state.isUsosLoggedIn) {
+            ConnectedBadge(
+                title = "Połączono z USOS",
+                detail = state.usosUserDisplayName,
+            )
+        } else {
+            GlassActionButton(
+                text = "Zaloguj do USOS",
+                icon = Icons.Outlined.Login,
+                accent = LocalPolslColors.current.accent,
+                onClick = onStartUsosLogin,
+            )
+        }
     }
 }
 
@@ -384,45 +409,55 @@ private fun UsosStep(state: PolslHubUiState, onStartUsosLogin: () -> Unit) {
 private fun MoodleStep(state: PolslHubUiState, onOpenMoodleLogin: () -> Unit) {
     val colors = LocalPolslColors.current
     StepHeader(
-        icon = Icons.Outlined.TaskAlt,
+        step = OnboardingStep.MOODLE,
         title = "Połącz Moodle",
         subtitle = "Terminy zadań i kursy pochodzą z platformy platforma.polsl.pl. Każdy wydział ma osobną instancję, więc możesz dodać kilka.",
     )
-    NumberedRow(1, "Wybierz swój wydział z listy (np. RAU, RM) albo wpisz własny adres.")
-    NumberedRow(2, "Podaj login i hasło do Moodle. Hasło nie jest zapisywane, aplikacja trzyma tylko token mobilny.")
-    state.moodleInstances.forEach { instance ->
-        ConnectedBadge(title = instance.displayName, detail = instance.fullName ?: instance.baseUrl)
+    Hero(1) { RingHero() }
+    NumberedRow(2, 1, "Wybierz swój wydział z listy (np. RAU, RM) albo wpisz własny adres.")
+    NumberedRow(3, 2, "Podaj login i hasło do Moodle. Hasło nie jest zapisywane, aplikacja trzyma tylko token mobilny.", hairline = false)
+    ActionSlot(4) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            state.moodleInstances.forEach { instance ->
+                ConnectedBadge(title = instance.displayName, detail = instance.fullName ?: instance.baseUrl)
+            }
+            GlassActionButton(
+                text = if (state.moodleInstances.isEmpty()) "Połącz Moodle" else "Dodaj kolejny wydział",
+                icon = Icons.Outlined.Login,
+                accent = if (state.moodleInstances.isEmpty()) colors.accent else null,
+                onClick = onOpenMoodleLogin,
+            )
+        }
     }
-    GlassActionButton(
-        text = if (state.moodleInstances.isEmpty()) "Połącz Moodle" else "Dodaj kolejny wydział",
-        icon = Icons.Outlined.Login,
-        accent = if (state.moodleInstances.isEmpty()) colors.accent else null,
-        onClick = onOpenMoodleLogin,
-    )
 }
 
 @Composable
 private fun MailStep(state: PolslHubUiState, onOpenOutlookWeb: () -> Unit) {
     StepHeader(
-        icon = Icons.Outlined.Mail,
+        step = OnboardingStep.MAIL,
         title = "Poczta studencka",
         subtitle = "Konto @student.polsl.pl działa w Microsoft 365 / Outlook.",
     )
+    Hero(1) { MailHero() }
     if (supportsEmbeddedOutlookWebView) {
-        NumberedRow(1, "Wejdź w zakładkę Poczta. Outlook Web otworzy się w aplikacji, zaloguj się swoim kontem uczelnianym.")
-        NumberedRow(2, "Możesz też otworzyć Outlooka w osobnym oknie lub w przeglądarce.")
+        NumberedRow(2, 1, "Wejdź w zakładkę Poczta. Outlook Web otworzy się w aplikacji, zaloguj się swoim kontem uczelnianym.")
+        NumberedRow(3, 2, "Możesz też otworzyć Outlooka w osobnym oknie lub w przeglądarce.", hairline = false)
     } else {
-        NumberedRow(1, "Zaloguj się do Outlooka w przeglądarce kontem @student.polsl.pl.")
-        NumberedRow(2, "W zakładce Poczta znajdziesz opcje otwarcia Outlooka oraz zaawansowanej konfiguracji, a także w Ustawieniach.")
+        NumberedRow(2, 1, "Zaloguj się do Outlooka w przeglądarce kontem @student.polsl.pl.")
+        NumberedRow(3, 2, "W zakładce Poczta znajdziesz opcje otwarcia Outlooka oraz zaawansowanej konfiguracji, a także w Ustawieniach.", hairline = false)
     }
-    if (state.isOutlookLoggedIn) {
-        ConnectedBadge(title = "Poczta połączona", detail = state.outlookEmail)
+    ActionSlot(4) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (state.isOutlookLoggedIn) {
+                ConnectedBadge(title = "Poczta połączona", detail = state.outlookEmail)
+            }
+            GlassActionButton(
+                text = "Otwórz Outlook w przeglądarce",
+                icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                onClick = onOpenOutlookWeb,
+            )
+        }
     }
-    GlassActionButton(
-        text = "Otwórz Outlook w przeglądarce",
-        icon = Icons.AutoMirrored.Outlined.OpenInNew,
-        onClick = onOpenOutlookWeb,
-    )
 }
 
 @Composable
@@ -435,16 +470,18 @@ private fun NotificationsStep(
 ) {
     val colors = LocalPolslColors.current
     StepHeader(
-        icon = Icons.Outlined.Notifications,
+        step = OnboardingStep.NOTIFICATIONS,
         title = "Powiadomienia",
         subtitle = "Wybierz, o czym chcesz być informowany. Szczegóły (cisza nocna, przypomnienia o zajęciach) znajdziesz w Ustawieniach.",
     )
+    Hero(1) { BellHero() }
+    // The settings rows bring their own padding (ChoiceRow etc.), so they live in a quiet tinted group.
     Column(
         modifier = Modifier
+            .reveal(2)
             .fillMaxWidth()
             .clip(PolslShapes.InnerCard)
-            .background(colors.glassSubtleTint)
-            .border(1.dp, colors.borderTop, PolslShapes.InnerCard),
+            .background(colors.glassSubtleTint),
     ) {
         NotificationSettingsContent(
             prefs = state.notificationPreferences,
@@ -464,30 +501,36 @@ private fun NotificationsStep(
 private fun DoneStep(state: PolslHubUiState) {
     val colors = LocalPolslColors.current
     StepHeader(
-        icon = Icons.Outlined.CheckCircle,
+        step = OnboardingStep.DONE,
         title = "Gotowe",
         subtitle = "Tak wygląda Twoja konfiguracja. Resztę ustawisz w dowolnej chwili w Ustawieniach, a wprowadzenie wywołasz ponownie przyciskiem „Pokaż wprowadzenie”.",
     )
-    SummaryRow("Motyw", state.themePreset.displayName, true)
+    Hero(1) { DoneHero() }
+    SummaryRow(2, "Motyw", state.themePreset.displayName, true)
     SummaryRow(
+        3,
         "USOS",
         if (state.isUsosLoggedIn) (state.usosUserDisplayName ?: "połączono") else "nie połączono",
         state.isUsosLoggedIn,
     )
     SummaryRow(
+        4,
         "Moodle",
         if (state.moodleInstances.isEmpty()) "nie połączono" else state.moodleInstances.joinToString { it.displayName },
         state.moodleInstances.isNotEmpty(),
     )
     SummaryRow(
+        5,
         "Poczta",
         if (state.isOutlookLoggedIn) (state.outlookEmail ?: "połączono") else "przez Outlook Web / zakładkę Poczta",
         state.isOutlookLoggedIn,
+        hairline = false,
     )
     if (!state.isUsosLoggedIn) {
         Text(
             text = "Bez logowania do USOS plan i oceny będą puste, dopóki się nie połączysz.",
             style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+            modifier = Modifier.padding(top = 14.dp).reveal(6),
         )
     }
 }
@@ -496,47 +539,69 @@ private fun DoneStep(state: PolslHubUiState) {
 // Building blocks
 // ---------------------------------------------------------------------------
 
+/** Large-title header of a step: accent caps eyebrow, 30sp heavy title, grey wrapped subtitle. */
 @Composable
-private fun StepHeader(icon: ImageVector, title: String, subtitle: String) {
+private fun StepHeader(step: OnboardingStep, title: String, subtitle: String) {
     val colors = LocalPolslColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(15.dp))
-                .background(colors.accent.copy(alpha = 0.18f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(26.dp))
-        }
+    Column(modifier = Modifier.reveal(0).padding(bottom = 16.dp)) {
+        Text(
+            text = if (step == OnboardingStep.WELCOME) "START" else "KROK ${step.ordinal} Z ${TOTAL_STEPS - 1}",
+            style = MaterialTheme.typography.labelMedium.copy(
+                color = colors.accent,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp,
+                fontSize = 11.sp,
+            ),
+            maxLines = 1,
+        )
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineSmall.copy(
+            style = MaterialTheme.typography.headlineMedium.copy(
                 color = colors.textPrimary,
-                fontWeight = FontWeight.Bold,
+                fontSize = 30.sp,
+                lineHeight = 36.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.6).sp,
             ),
+            modifier = Modifier.padding(top = 2.dp),
         )
         Text(
             text = subtitle,
-            style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+            style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary, fontSize = 14.sp),
+            modifier = Modifier.padding(top = 4.dp),
         )
     }
 }
 
 @Composable
-private fun FeatureRow(icon: ImageVector, title: String, text: String) {
+private fun Hero(index: Int, content: @Composable () -> Unit) {
+    Box(modifier = Modifier.reveal(index).fillMaxWidth().padding(bottom = 10.dp)) { content() }
+}
+
+@Composable
+private fun ActionSlot(index: Int, content: @Composable () -> Unit) {
+    Box(modifier = Modifier.reveal(index).fillMaxWidth().padding(top = 16.dp)) { content() }
+}
+
+@Composable
+private fun FeatureRow(index: Int, icon: ImageVector, title: String, text: String, hairline: Boolean = true) {
     val colors = LocalPolslColors.current
     Row(
         modifier = Modifier
+            .reveal(index)
             .fillMaxWidth()
-            .clip(PolslShapes.InnerCard)
-            .background(colors.glassSubtleTint)
-            .padding(12.dp),
+            .lightRow(hairline)
+            .padding(vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(22.dp))
-        Column {
+        Box(
+            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(colors.accent.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall.copy(color = colors.textPrimary, fontWeight = FontWeight.SemiBold),
@@ -547,14 +612,15 @@ private fun FeatureRow(icon: ImageVector, title: String, text: String) {
 }
 
 @Composable
-private fun NumberedRow(number: Int, text: String) {
+private fun NumberedRow(index: Int, number: Int, text: String, hairline: Boolean = true) {
     val colors = LocalPolslColors.current
     Row(
+        modifier = Modifier.reveal(index).fillMaxWidth().lightRow(hairline).padding(vertical = 12.dp),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
-            modifier = Modifier.size(22.dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.2f)),
+            modifier = Modifier.size(24.dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -574,40 +640,33 @@ private fun NumberedRow(number: Int, text: String) {
 @Composable
 private fun ConnectedBadge(title: String, detail: String?) {
     val colors = LocalPolslColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(PolslShapes.InnerCard)
-            .background(colors.accentEmerald.copy(alpha = 0.16f))
-            .border(1.dp, colors.accentEmerald.copy(alpha = 0.5f), PolslShapes.InnerCard)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = colors.accentEmerald, modifier = Modifier.size(22.dp))
-        Column {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(color = colors.textPrimary, fontWeight = FontWeight.SemiBold),
-            )
-            detail?.takeIf { it.isNotBlank() }?.let {
-                Text(text = it, style = MaterialTheme.typography.bodySmall.copy(color = colors.textSecondary))
+    ProminentCard(modifier = Modifier.fillMaxWidth(), tint = colors.accentEmerald) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = colors.accentEmerald, modifier = Modifier.size(22.dp))
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(color = colors.textPrimary, fontWeight = FontWeight.SemiBold),
+                )
+                detail?.takeIf { it.isNotBlank() }?.let {
+                    Text(text = it, style = MaterialTheme.typography.bodySmall.copy(color = colors.textSecondary))
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SummaryRow(label: String, value: String, ok: Boolean) {
+private fun SummaryRow(index: Int, label: String, value: String, ok: Boolean, hairline: Boolean = true) {
     val colors = LocalPolslColors.current
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(PolslShapes.InnerCard)
-            .background(colors.glassSubtleTint)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier = Modifier.reveal(index).fillMaxWidth().lightRow(hairline).padding(vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(
             imageVector = if (ok) Icons.Outlined.CheckCircle else Icons.Outlined.CircleNotifications,
