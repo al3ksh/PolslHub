@@ -81,13 +81,15 @@ import kotlinx.coroutines.delay
 import pl.polslhub.app.AppContainer
 import pl.polslhub.notes.NotesSyncMode
 import pl.polslhub.platform.PlatformBackHandler
+import pl.polslhub.platform.PlatformInfo
 import pl.polslhub.ui.PolslHubUiState
 import pl.polslhub.ui.PolslHubViewModel
 import pl.polslhub.ui.SettingsScrollTarget
 import pl.polslhub.ui.ScheduleViewMode
 import pl.polslhub.ui.UiBannerMessage
 import pl.polslhub.ui.components.CommandPaletteDialog
-import pl.polslhub.ui.components.LocalOverlayBlurEnabled
+import pl.polslhub.ui.components.LocalOverlayHazeState
+import pl.polslhub.ui.components.overlaySurfaceColor
 import pl.polslhub.ui.components.swipeUpToDismiss
 import pl.polslhub.ui.components.UpdateDetailsDialog
 import pl.polslhub.ui.components.PdfViewerDialog
@@ -227,12 +229,18 @@ fun App(
         }
     }
 
+    // Overlay cards (menus, sheets, dialogs, banner) blur the app content beneath their own bounds through
+    // this state. Off on desktop / API < 31 / when the setting is off / on Mail (native WebView can't be sampled).
+    val overlayHaze = if (state.overlayBlurEnabled && PlatformInfo.supportsOverlayBlur &&
+        state.currentDestination != AppDestination.MAIL
+    ) chromeHazeState else null
+
     PolslHubTheme(
         preset = state.themePreset,
         backdropHazeState = null,
         chromeHazeState = chromeHazeState,
     ) {
-      CompositionLocalProvider(LocalOverlayBlurEnabled provides state.overlayBlurEnabled) {
+      CompositionLocalProvider(LocalOverlayHazeState provides overlayHaze) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isWide = maxWidth >= 720.dp
             val useDockedLessonInspector = maxWidth >= 960.dp
@@ -323,7 +331,7 @@ fun App(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (useChromeHaze) Modifier.hazeSource(state = chromeHazeState) else Modifier),
+                        .then(if (useChromeHaze || overlayHaze != null) Modifier.hazeSource(state = chromeHazeState) else Modifier),
                 ) {
                     PolslFrostedBackdrop(
                         preset = state.themePreset,
@@ -470,7 +478,7 @@ fun App(
                         // Live blur only where the chrome haze source is attached (compact layout);
                         // otherwise hazeEffect has nothing to sample and renders see-through.
                         // Mail hosts a native WebView the blur can't sample, so use the opaque surface there.
-                        hazeState = if (!isWide && state.currentDestination != AppDestination.MAIL) chromeHazeState else null,
+                        hazeState = overlayHaze ?: if (!isWide && state.currentDestination != AppDestination.MAIL) chromeHazeState else null,
                         onDismiss = viewModel::dismissBanner,
                         onAuthAction = {
                             viewModel.dismissBanner()
@@ -1216,7 +1224,8 @@ private fun FloatingStatusBanner(
                 shape = CircleShape,
                 tint = when {
                     banner.isError -> colors.urgentTint.compositeOver(colors.dialogSurface)
-                    chromeHaze != null -> colors.surfaceElevated
+                        .let { if (chromeHaze != null) it.copy(alpha = if (colors.isLight) 0.78f else 0.66f) else it }
+                    chromeHaze != null -> overlaySurfaceColor(colors.dialogSurface, blurActive = true, isLightTheme = colors.isLight)
                     else -> colors.dialogSurface
                 },
                 bevelBrush = colors.strongBevelBrush,

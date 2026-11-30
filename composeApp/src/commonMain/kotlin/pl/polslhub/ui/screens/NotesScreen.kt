@@ -81,9 +81,8 @@ import pl.polslhub.ui.components.GlassTextField
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.util.DateTimeFormatters
-import pl.polslhub.ui.components.overlaySurfaceColor
-import pl.polslhub.ui.components.TrackOverlayBlur
-import pl.polslhub.ui.components.rememberOverlayBlurHolder
+import pl.polslhub.ui.components.OverlaySheetBody
+import pl.polslhub.ui.components.overlayContainerColor
 
 private enum class NotesQuickFilter {
     ALL,
@@ -700,9 +699,8 @@ private fun CoursePickerSheet(
     onPick: (CourseLinkOption?) -> Unit,
 ) {
     val colors = LocalPolslColors.current
-    val blurHolder = rememberOverlayBlurHolder()
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = overlaySurfaceColor(blurHolder.value)) {
-        TrackOverlayBlur(blurHolder)
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = overlayContainerColor(), dragHandle = null) {
+      OverlaySheetBody {
         Text(
             text = "Przypisz przedmiot",
             style = MaterialTheme.typography.titleMedium.copy(color = colors.textPrimary, fontWeight = FontWeight.Bold),
@@ -714,6 +712,7 @@ private fun CoursePickerSheet(
             onPick = onPick,
             modifier = Modifier.fillMaxHeight(0.85f).padding(horizontal = 8.dp),
         )
+      }
     }
 }
 

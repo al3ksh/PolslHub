@@ -1,29 +1,42 @@
 package pl.polslhub.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import pl.polslhub.ui.theme.LocalPolslColors
 
-/** User setting "Rozmycie tła". Provided once at the app root; overlays read it through [rememberOverlayBlur]. */
-val LocalOverlayBlurEnabled = compositionLocalOf { true }
-
 /**
- * Call inside overlay content (Dialog, ModalBottomSheet, DropdownMenu). Applies a real
- * background blur to the overlay's own window when the platform and the user setting allow it and
- * returns whether blur is active. Desktop and Android below 12 always return false. Reacts live to
- * the system turning blur off (battery saver) and back on.
+ * Haze state of the app content that overlay cards (menus, sheets, dialogs, banners) blur through.
+ * Provided at the app root; null means "no card blur" (setting off, API < 31, desktop, Mail tab with
+ * its native WebView) and overlays fall back to the opaque surface. Haze 1.5 maps the effect's
+ * on-screen position onto the source layer, so it works from separate Popup/Dialog windows too:
+ * only the card's own bounds are blurred, the rest of the screen stays sharp.
  */
-@Composable
-expect fun rememberOverlayBlur(): Boolean
+val LocalOverlayHazeState = compositionLocalOf<HazeState?> { null }
 
-/** Translucent tint alpha used over a live blur; dark themes need a bit less to keep text readable. */
+/** Translucent tint alpha used over the live blur; dark themes need a bit less to keep text readable. */
 internal const val OVERLAY_BLUR_ALPHA_LIGHT = 0.72f
 internal const val OVERLAY_BLUR_ALPHA_DARK = 0.6f
+
+/** True when overlay cards should be frosted glass. */
+@Composable
+fun rememberOverlayBlur(): Boolean = LocalOverlayHazeState.current != null
 
 /**
  * Overlay surface color: translucent when [blurActive], fully opaque otherwise so content behind
@@ -45,15 +58,49 @@ fun overlaySurfaceColor(blurActive: Boolean): Color {
 }
 
 /**
- * For overlays whose container color is a parameter evaluated outside the overlay window
- * (ModalBottomSheet, DropdownMenu): hoist the flag, feed it to the color, and call [TrackOverlayBlur]
- * from the content.
+ * Container color to hand to Material overlay containers (DropdownMenu, ModalBottomSheet): transparent
+ * when [overlayCard] paints the frosted surface itself, the opaque dialog surface otherwise.
  */
 @Composable
-fun rememberOverlayBlurHolder(): MutableState<Boolean> = remember { mutableStateOf(false) }
+fun overlayContainerColor(): Color =
+    if (rememberOverlayBlur()) Color.Transparent else LocalPolslColors.current.dialogSurface
 
+/**
+ * Paints the card background: blurred app content under the card's bounds plus a translucent tint,
+ * clipped to [shape]; or the opaque surface when blur is unavailable. Apply to the card itself.
+ */
 @Composable
-fun TrackOverlayBlur(holder: MutableState<Boolean>) {
-    val active = rememberOverlayBlur()
-    SideEffect { holder.value = active }
+fun Modifier.overlayCard(shape: Shape): Modifier {
+    val hazeState = LocalOverlayHazeState.current
+    val colors = LocalPolslColors.current
+    if (hazeState == null) return this.clip(shape).background(colors.dialogSurface, shape)
+    val tint = overlaySurfaceColor(colors.dialogSurface, blurActive = true, isLightTheme = colors.isLight)
+    return this.clip(shape).hazeEffect(
+        state = hazeState,
+        style = HazeStyle(
+            backgroundColor = Color.Transparent,
+            tint = HazeTint(tint),
+            blurRadius = 28.dp,
+            noiseFactor = 0.03f,
+        ),
+    )
 }
+
+/**
+ * Body of a ModalBottomSheet (pass `containerColor = overlayContainerColor()` and `dragHandle = null`):
+ * the frosted card is painted here, inside the sheet, so it follows the sheet's drag/offset animation.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OverlaySheetBody(content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().overlayCard(BottomSheetDefaults.ExpandedShape)) {
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            BottomSheetDefaults.DragHandle()
+        }
+        content()
+    }
+}
+
+/** Lightens the window dim of a Dialog window while the card itself is blurred. No-op on desktop. */
+@Composable
+expect fun OverlayWindowDim(amount: Float)

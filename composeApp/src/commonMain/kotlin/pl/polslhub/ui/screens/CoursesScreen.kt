@@ -125,9 +125,9 @@ import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.theme.PolslColors
 import pl.polslhub.ui.util.DateTimeFormatters
-import pl.polslhub.ui.components.overlaySurfaceColor
-import pl.polslhub.ui.components.TrackOverlayBlur
-import pl.polslhub.ui.components.rememberOverlayBlurHolder
+import pl.polslhub.ui.components.OverlaySheetBody
+import pl.polslhub.ui.components.overlayCard
+import pl.polslhub.ui.components.overlayContainerColor
 
 @Composable
 fun CoursesScreen(
@@ -996,15 +996,14 @@ private fun CourseQuickSwitcher(
         }
 
         // Same look as the plan picker (rounded sheet, section label, highlighted rows) on phone and desktop.
-        val blurHolder = rememberOverlayBlurHolder()
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
-            containerColor = overlaySurfaceColor(blurHolder.value),
+            containerColor = overlayContainerColor(),
             shape = RoundedCornerShape(22.dp),
+            modifier = Modifier.overlayCard(RoundedCornerShape(22.dp)),
             offset = DpOffset(0.dp, 6.dp),
         ) {
-            TrackOverlayBlur(blurHolder)
             Column(
                 modifier = Modifier.width(330.dp).padding(horizontal = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1040,12 +1039,12 @@ private fun CourseSwitcherSheet(
 ) {
     val colors = LocalPolslColors.current
     val currentKey = PolslHubViewModel.courseKey(currentCourse.instanceId, currentCourse.courseId)
-    val blurHolder = rememberOverlayBlurHolder()
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = overlaySurfaceColor(blurHolder.value),
+        containerColor = overlayContainerColor(),
+        dragHandle = null,
     ) {
-        TrackOverlayBlur(blurHolder)
+        OverlaySheetBody {
         Text(
             text = "Zmień kurs",
             style = MaterialTheme.typography.titleMedium.copy(color = colors.textPrimary, fontWeight = FontWeight.Bold),
@@ -1062,6 +1061,7 @@ private fun CourseSwitcherSheet(
                     if (!selected) onSelectCourse(c)
                 }
             }
+        }
         }
     }
 }

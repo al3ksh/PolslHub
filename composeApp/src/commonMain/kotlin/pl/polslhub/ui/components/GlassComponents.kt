@@ -711,14 +711,13 @@ fun GlassDialog(
         onDismissRequest = dismissSafely,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        val blurActive = rememberOverlayBlur()
+        if (rememberOverlayBlur()) OverlayWindowDim(0.2f)
         Column(
             modifier = Modifier
                 .padding(horizontal = 20.dp, vertical = 24.dp)
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
-                .clip(PolslShapes.Dialog)
-                .background(overlaySurfaceColor(blurActive), PolslShapes.Dialog)
+                .overlayCard(PolslShapes.Dialog)
                 .border(1.dp, colors.strongBevelBrush, PolslShapes.Dialog)
                 .padding(22.dp)
                 .verticalScroll(rememberScrollState()),

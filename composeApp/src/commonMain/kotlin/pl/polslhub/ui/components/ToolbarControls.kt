@@ -271,15 +271,14 @@ fun PlanPickerPopup(
 ) {
     val colors = LocalPolslColors.current
     val haptics = LocalHapticFeedback.current
-    val blurHolder = rememberOverlayBlurHolder()
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        containerColor = overlaySurfaceColor(blurHolder.value),
+        containerColor = overlayContainerColor(),
         shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.overlayCard(RoundedCornerShape(22.dp)),
         offset = DpOffset(0.dp, 6.dp),
     ) {
-        TrackOverlayBlur(blurHolder)
         Column(
             modifier = Modifier.width(290.dp).padding(horizontal = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),

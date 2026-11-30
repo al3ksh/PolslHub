@@ -66,15 +66,14 @@ fun WeekPickerPopup(
 ) {
     val colors = LocalPolslColors.current
     val haptics = LocalHapticFeedback.current
-    val blurHolder = rememberOverlayBlurHolder()
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        containerColor = overlaySurfaceColor(blurHolder.value),
+        containerColor = overlayContainerColor(),
         shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.overlayCard(RoundedCornerShape(22.dp)),
         offset = DpOffset(0.dp, 6.dp),
     ) {
-        TrackOverlayBlur(blurHolder)
         var visibleMonth by remember { mutableStateOf(firstOfMonth(selectedDate)) }
         LaunchedEffect(expanded, selectedDate) {
             if (expanded) visibleMonth = firstOfMonth(selectedDate)
