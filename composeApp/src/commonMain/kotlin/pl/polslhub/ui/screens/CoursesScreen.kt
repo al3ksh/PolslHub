@@ -125,6 +125,9 @@ import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.theme.PolslColors
 import pl.polslhub.ui.util.DateTimeFormatters
+import pl.polslhub.ui.components.overlaySurfaceColor
+import pl.polslhub.ui.components.TrackOverlayBlur
+import pl.polslhub.ui.components.rememberOverlayBlurHolder
 
 @Composable
 fun CoursesScreen(
@@ -993,13 +996,15 @@ private fun CourseQuickSwitcher(
         }
 
         // Same look as the plan picker (rounded sheet, section label, highlighted rows) on phone and desktop.
+        val blurHolder = rememberOverlayBlurHolder()
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
-            containerColor = colors.dialogSurface,
+            containerColor = overlaySurfaceColor(blurHolder.value),
             shape = RoundedCornerShape(22.dp),
             offset = DpOffset(0.dp, 6.dp),
         ) {
+            TrackOverlayBlur(blurHolder)
             Column(
                 modifier = Modifier.width(330.dp).padding(horizontal = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1035,10 +1040,12 @@ private fun CourseSwitcherSheet(
 ) {
     val colors = LocalPolslColors.current
     val currentKey = PolslHubViewModel.courseKey(currentCourse.instanceId, currentCourse.courseId)
+    val blurHolder = rememberOverlayBlurHolder()
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = colors.dialogSurface,
+        containerColor = overlaySurfaceColor(blurHolder.value),
     ) {
+        TrackOverlayBlur(blurHolder)
         Text(
             text = "Zmień kurs",
             style = MaterialTheme.typography.titleMedium.copy(color = colors.textPrimary, fontWeight = FontWeight.Bold),

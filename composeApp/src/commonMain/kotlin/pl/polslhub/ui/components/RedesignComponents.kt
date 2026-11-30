@@ -343,13 +343,15 @@ fun LongPressMenuBox(
         ) { content() }
 
         if (actions.isNotEmpty()) {
+            val blurHolder = rememberOverlayBlurHolder()
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                containerColor = colors.dialogSurface,
+                containerColor = overlaySurfaceColor(blurHolder.value),
                 shape = RoundedCornerShape(18.dp),
                 offset = DpOffset(24.dp, 0.dp),
             ) {
+                TrackOverlayBlur(blurHolder)
                 Column(modifier = Modifier.widthIn(min = 210.dp).padding(horizontal = 4.dp)) {
                     actions.forEach { action ->
                         if (action.destructive) {

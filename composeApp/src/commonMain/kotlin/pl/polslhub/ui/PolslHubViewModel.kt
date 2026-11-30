@@ -133,6 +133,7 @@ data class PolslHubUiState(
     val syncIntervalDays: Int = AppContainer.DEFAULT_SYNC_INTERVAL_DAYS,
     val notificationPreferences: NotificationPreferences = NotificationPreferences(),
     val closeToTray: Boolean = true,
+    val overlayBlurEnabled: Boolean = true,
     val isSyncing: Boolean = false,
     /** When the last manual "sync everything" finished (success or not), for "checked at HH:mm" feedback. */
     val lastManualSyncAtEpochMs: Long? = null,
@@ -266,6 +267,7 @@ class PolslHubViewModel(
             syncIntervalDays = container.getSyncIntervalDays(),
             notificationPreferences = container.getNotificationPreferences(),
             closeToTray = container.getCloseToTray(),
+            overlayBlurEnabled = container.getOverlayBlurEnabled(),
             autostartSupported = DesktopAutostart.isSupported,
             autostartEnabled = DesktopAutostart.isEnabled(),
             crstestsScopeMissing = container.getCrstestsScopeMissing(),
@@ -624,6 +626,11 @@ class PolslHubViewModel(
     fun jumpToToday() {
         val today = DateTimeFormatters.today(clockMillis())
         _uiState.update { it.copy(selectedDate = today, todayDate = today, scrollToNowTick = it.scrollToNowTick + 1) }
+    }
+
+    fun setOverlayBlurEnabled(enabled: Boolean) {
+        container.setOverlayBlurEnabled(enabled)
+        _uiState.update { it.copy(overlayBlurEnabled = enabled) }
     }
 
     fun setThemePreset(preset: ThemePreset) {

@@ -87,6 +87,7 @@ import pl.polslhub.ui.SettingsScrollTarget
 import pl.polslhub.ui.ScheduleViewMode
 import pl.polslhub.ui.UiBannerMessage
 import pl.polslhub.ui.components.CommandPaletteDialog
+import pl.polslhub.ui.components.LocalOverlayBlurEnabled
 import pl.polslhub.ui.components.swipeUpToDismiss
 import pl.polslhub.ui.components.UpdateDetailsDialog
 import pl.polslhub.ui.components.PdfViewerDialog
@@ -231,6 +232,7 @@ fun App(
         backdropHazeState = null,
         chromeHazeState = chromeHazeState,
     ) {
+      CompositionLocalProvider(LocalOverlayBlurEnabled provides state.overlayBlurEnabled) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isWide = maxWidth >= 720.dp
             val useDockedLessonInspector = maxWidth >= 960.dp
@@ -636,6 +638,7 @@ fun App(
                 )
             }
         }
+      }
     }
 }
 
@@ -840,6 +843,7 @@ private fun ScreenContent(
                     onExportIcs = viewModel::exportActivePlanToIcs,
                     onUpdateNotificationPrefs = viewModel::updateNotificationPreferences,
                     onSetCloseToTray = viewModel::setCloseToTray,
+                    onSetOverlayBlur = viewModel::setOverlayBlurEnabled,
                     onSendTestNotification = viewModel::sendTestNotification,
                     onSetAutostartEnabled = viewModel::setAutostartEnabled,
                     onSaveNotesSyncConfig = viewModel::saveNotesSyncConfig,

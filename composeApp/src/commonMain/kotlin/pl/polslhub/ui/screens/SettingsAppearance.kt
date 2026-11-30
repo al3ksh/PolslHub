@@ -42,6 +42,9 @@ import pl.polslhub.platform.AppIconPlatform
 import pl.polslhub.ui.components.GlassDialog
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.components.overlaySurfaceColor
+import pl.polslhub.ui.components.TrackOverlayBlur
+import pl.polslhub.ui.components.rememberOverlayBlurHolder
 
 /**
  * Settings "Wygląd": one compact row (current theme swatch + app icon thumbnail as trailing preview)
@@ -84,8 +87,10 @@ internal fun AppearanceRow(
                 AppearanceContent(selectedPreset, onSelectTheme, onIconChanged = { iconRevision += 1 })
             }
         } else {
+            val blurHolder = rememberOverlayBlurHolder()
             @OptIn(ExperimentalMaterial3Api::class)
-            ModalBottomSheet(onDismissRequest = dismiss, containerColor = colors.dialogSurface) {
+            ModalBottomSheet(onDismissRequest = dismiss, containerColor = overlaySurfaceColor(blurHolder.value)) {
+                TrackOverlayBlur(blurHolder)
                 Text(
                     text = "Wygląd",
                     style = MaterialTheme.typography.titleMedium.copy(color = colors.textPrimary, fontWeight = FontWeight.Bold),

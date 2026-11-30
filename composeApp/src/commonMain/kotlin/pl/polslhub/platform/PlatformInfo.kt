@@ -4,4 +4,10 @@ package pl.polslhub.platform
 expect object PlatformInfo {
     /** Desktop has a notification-area icon the app can hide into; Android does not. */
     val supportsTray: Boolean
+
+    /** Android only: the settings screen offers the background-blur toggle (may be disabled below Android 12). */
+    val hasOverlayBlurSetting: Boolean
+
+    /** Cross-window blur behind overlays can work on this OS version (Android 12+). */
+    val supportsOverlayBlur: Boolean
 }

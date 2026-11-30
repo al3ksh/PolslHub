@@ -588,6 +588,14 @@ class AppContainer(
         database.settingQueries.selectSetting(KEY_CLOSE_TO_TRAY).executeAsOneOrNull()
     }.getOrNull()?.toBooleanStrictOrNull() ?: true
 
+    fun getOverlayBlurEnabled(): Boolean = runCatching {
+        database.settingQueries.selectSetting(KEY_OVERLAY_BLUR).executeAsOneOrNull()
+    }.getOrNull()?.toBooleanStrictOrNull() ?: true
+
+    fun setOverlayBlurEnabled(enabled: Boolean) {
+        runCatching { database.settingQueries.upsertSetting(KEY_OVERLAY_BLUR, enabled.toString()) }
+    }
+
     fun setCloseToTray(enabled: Boolean) {
         database.settingQueries.upsertSetting(KEY_CLOSE_TO_TRAY, enabled.toString())
     }
@@ -651,6 +659,7 @@ class AppContainer(
         const val KEY_SYNC_INTERVAL_DAYS = "sync_interval_days"
         const val KEY_NOTIFICATION_PREFS = "notification_prefs"
         const val KEY_CLOSE_TO_TRAY = "close_to_tray"
+        const val KEY_OVERLAY_BLUR = "overlay_blur"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         const val KEY_CRSTESTS_SCOPE_MISSING = "crstests_scope_missing"
         const val DEFAULT_SYNC_INTERVAL_DAYS = 7

@@ -66,6 +66,9 @@ import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.components.planKindIcon
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.util.DateTimeFormatters
+import pl.polslhub.ui.components.overlaySurfaceColor
+import pl.polslhub.ui.components.TrackOverlayBlur
+import pl.polslhub.ui.components.rememberOverlayBlurHolder
 
 /** Up to two initials from a display name, skipping titles such as "dr" / "prof." / "inż.". */
 private fun initialsOf(name: String): String? {
@@ -179,13 +182,15 @@ internal fun PhoneScheduleHeader(
                             .background(colors.accentRose),
                     )
                 }
+                val blurHolder = rememberOverlayBlurHolder()
                 DropdownMenu(
                     expanded = menu,
                     onDismissRequest = { menu = false },
-                    containerColor = colors.dialogSurface,
+                    containerColor = overlaySurfaceColor(blurHolder.value),
                     shape = RoundedCornerShape(18.dp),
                     offset = DpOffset(0.dp, 6.dp),
                 ) {
+                    TrackOverlayBlur(blurHolder)
                     Column(
                         modifier = Modifier.width(260.dp).padding(horizontal = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),

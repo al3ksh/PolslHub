@@ -186,6 +186,7 @@ internal fun SwitchRow(
     icon: ImageVector,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     val colors = LocalPolslColors.current
     val haptics = LocalHapticFeedback.current
@@ -197,10 +198,11 @@ internal fun SwitchRow(
         title = title,
         subtitle = subtitle,
         icon = icon,
-        onClick = { toggle(!checked) },
+        onClick = { if (enabled) toggle(!checked) },
         trailing = {
             Switch(
                 checked = checked,
+                enabled = enabled,
                 onCheckedChange = toggle,
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = colors.onAccent,

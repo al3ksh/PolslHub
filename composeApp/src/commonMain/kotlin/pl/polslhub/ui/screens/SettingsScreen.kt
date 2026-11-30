@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -112,6 +113,7 @@ fun SettingsScreen(
     onExportIcs: () -> Unit,
     onUpdateNotificationPrefs: ((NotificationPreferences) -> NotificationPreferences) -> Unit = {},
     onSetCloseToTray: (Boolean) -> Unit = {},
+    onSetOverlayBlur: (Boolean) -> Unit = {},
     onSendTestNotification: () -> Unit = {},
     onSetAutostartEnabled: (Boolean) -> Unit = {},
     onSaveNotesSyncConfig: (NotesSyncMode, String, String?) -> Unit = { _, _, _ -> },
@@ -344,6 +346,20 @@ fun SettingsScreen(
                         isWide = isWide,
                         onSelectTheme = onSelectTheme,
                     )
+                    if (PlatformInfo.hasOverlayBlurSetting) {
+                        SwitchRow(
+                            title = "Rozmycie tła",
+                            subtitle = if (PlatformInfo.supportsOverlayBlur) {
+                                "Okna i menu rozmywają to, co za nimi"
+                            } else {
+                                "Wymaga Androida 12+"
+                            },
+                            icon = Icons.Outlined.BlurOn,
+                            checked = state.overlayBlurEnabled && PlatformInfo.supportsOverlayBlur,
+                            onCheckedChange = onSetOverlayBlur,
+                            enabled = PlatformInfo.supportsOverlayBlur,
+                        )
+                    }
                 }
             }
 
