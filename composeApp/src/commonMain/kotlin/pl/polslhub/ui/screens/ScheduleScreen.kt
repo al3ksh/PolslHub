@@ -132,7 +132,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import pl.polslhub.ui.components.LongPressMenuBox
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -191,6 +194,7 @@ fun ScheduleScreen(
     contentBottomPadding: PaddingValues,
     onRefresh: () -> Unit,
     onSelectMode: (ScheduleViewMode) -> Unit,
+    onDrillIntoDay: (ScheduleViewMode) -> Unit = onSelectMode,
     onSelectDate: (LocalDate) -> Unit,
     onShiftDays: (Int) -> Unit,
     onJumpToday: () -> Unit,
@@ -300,6 +304,21 @@ fun ScheduleScreen(
         shownDate != state.todayDate
     } else {
         !isTodayVisibleInWeek
+    }
+
+    // Re-tapping "Plan" bumps the tick; the today timeline scrolls to now once, then clears the flag.
+    val weekOpenCourse: ((Lesson) -> Unit)? = when {
+        onOpenCoursesForLesson != null -> onOpenCoursesForLesson
+        onOpenCourses != null -> ({ lesson: Lesson -> onInspectLesson(lesson); onOpenCourses() })
+        else -> null
+    }
+    var pendingScrollNow by remember { mutableStateOf(false) }
+    LaunchedEffect(state.scrollToNowTick) {
+        if (state.scrollToNowTick > 0) {
+            pendingScrollNow = true
+            kotlinx.coroutines.delay(1500)
+            pendingScrollNow = false
+        }
     }
 
     // Phone Day timeline scroll -> LargeTitleHeader collapse. Only read in layout/draw lambdas.
@@ -419,10 +438,8 @@ fun ScheduleScreen(
                 todayDate = state.todayDate,
                 periodLabel = periodLabel,
                 periodOrder = periodOrder,
-                showTodayButton = showTodayButton,
                 datesWithEvents = lessonsByDay.keys,
                 onPickDate = onSelectDate,
-                onJumpToday = onJumpToday,
                 onSelectMode = onSelectMode,
             )
         }
@@ -537,10 +554,12 @@ fun ScheduleScreen(
                                 nowMs = nowMs,
                                 onSelectDay = { date ->
                                     onSelectDate(date)
-                                    onSelectMode(ScheduleViewMode.DAY)
+                                    onDrillIntoDay(ScheduleViewMode.DAY)
                                 },
                                 onLessonClick = { lesson -> onInspectLesson(lesson) },
                                 onAssignmentClick = onInspectAssignment,
+                                onAddNote = { lesson -> onInspectLesson(lesson) },
+                                onOpenCourse = weekOpenCourse,
                             )
                         } else {
                             val dayLessonsOfPage = lessonsByDay[pageDate].orEmpty()
@@ -564,6 +583,8 @@ fun ScheduleScreen(
                                 },
                                 onCollapse = { headerCollapse.floatValue = it },
                                 active = pageDate == shownDate,
+                                scrollToNow = pendingScrollNow,
+                                onScrollToNowConsumed = { pendingScrollNow = false },
                                 nextLessonHint = if (dayLessonsOfPage.isEmpty()) {
                                     nextLessonDayHint(pageDate, state.todayDate, lessonsByDay)
                                 } else null,
@@ -616,10 +637,12 @@ fun ScheduleScreen(
                                     nowMs = nowMs,
                                     onSelectDay = { date ->
                                         onSelectDate(date)
-                                        onSelectMode(ScheduleViewMode.DAY)
+                                        onDrillIntoDay(ScheduleViewMode.DAY)
                                     },
                                     onLessonClick = { lesson -> onInspectLesson(lesson) },
                                     onAssignmentClick = onInspectAssignment,
+                                    onAddNote = { lesson -> onInspectLesson(lesson) },
+                                    onOpenCourse = weekOpenCourse,
                                 )
                             } else {
                                 PhoneWeekOverviewGrid(
@@ -635,10 +658,12 @@ fun ScheduleScreen(
                                     nowMs = nowMs,
                                     onSelectDay = { date ->
                                         onSelectDate(date)
-                                        onSelectMode(ScheduleViewMode.DAY)
+                                        onDrillIntoDay(ScheduleViewMode.DAY)
                                     },
                                     onLessonClick = { lesson -> onInspectLesson(lesson) },
                                     onAssignmentClick = onInspectAssignment,
+                                    onAddNote = { lesson -> onInspectLesson(lesson) },
+                                    onOpenCourse = weekOpenCourse,
                                 )
                             }
                         } else {
@@ -1175,6 +1200,8 @@ private fun WeekProportionalTimetable(
     onSelectDay: (LocalDate) -> Unit,
     onLessonClick: (Lesson) -> Unit,
     onAssignmentClick: (MoodleAssignment) -> Unit,
+    onAddNote: (Lesson) -> Unit = {},
+    onOpenCourse: ((Lesson) -> Unit)? = null,
 ) {
     val colors = LocalPolslColors.current
     val density = LocalDensity.current
@@ -1587,6 +1614,8 @@ private fun WeekProportionalTimetable(
                                         liveProgress = liveProgress,
                                         remainingMinutes = remainingMinutes,
                                         onClick = { onLessonClick(item.lesson) },
+                                        onAddNote = onAddNote,
+                                        onOpenCourse = onOpenCourse,
                                         modifier = Modifier
                                             .offset(x = leftOffset, y = topDp + 1.dp)
                                             .width(blockWidth)
@@ -1658,6 +1687,45 @@ private fun TimetableLessonBlock(
     liveProgress: Float?,
     remainingMinutes: Long?,
     onClick: () -> Unit,
+    onAddNote: (Lesson) -> Unit,
+    onOpenCourse: ((Lesson) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val clipboard = LocalClipboardManager.current
+    val actions = remember(lesson.id, onOpenCourse != null) {
+        lessonLongPressActions(lesson, onAddNote, onOpenCourse) { clipboard.setText(AnnotatedString(it)) }
+    }
+    // Tap opens the lesson sheet, long-press (touch) / right-click (desktop) opens the action menu.
+    LongPressMenuBox(
+        actions = actions,
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        modifier = modifier,
+    ) {
+        TimetableLessonBlockBody(
+            lesson = lesson,
+            blockHeight = blockHeight,
+            isSelected = isSelected,
+            isPast = isPast,
+            isLive = isLive,
+            hasNote = hasNote,
+            liveProgress = liveProgress,
+            remainingMinutes = remainingMinutes,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Composable
+private fun TimetableLessonBlockBody(
+    lesson: Lesson,
+    blockHeight: Dp,
+    isSelected: Boolean,
+    isPast: Boolean,
+    isLive: Boolean,
+    hasNote: Boolean,
+    liveProgress: Float?,
+    remainingMinutes: Long?,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPolslColors.current
@@ -1687,8 +1755,7 @@ private fun TimetableLessonBlock(
             .clip(RoundedCornerShape(10.dp))
             .background(blockFill)
             .border(if (isSelected || isLive) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(10.dp))
-            .hoverable(interactionSource = interactionSource)
-            .interactiveClick(onClick = onClick),
+            .hoverable(interactionSource = interactionSource),
     ) {
         if (liveProgress != null) {
             Canvas(modifier = Modifier.matchParentSize()) {
@@ -1865,6 +1932,8 @@ private fun PhoneWeekOverviewGrid(
     onSelectDay: (LocalDate) -> Unit,
     onLessonClick: (Lesson) -> Unit,
     onAssignmentClick: (MoodleAssignment) -> Unit,
+    onAddNote: (Lesson) -> Unit = {},
+    onOpenCourse: ((Lesson) -> Unit)? = null,
 ) {
     val colors = LocalPolslColors.current
     val density = LocalDensity.current
@@ -2231,6 +2300,8 @@ private fun PhoneWeekOverviewGrid(
                                         ),
                                         liveProgress = liveProgress,
                                         onClick = { onLessonClick(item.lesson) },
+                                        onAddNote = onAddNote,
+                                        onOpenCourse = onOpenCourse,
                                         modifier = Modifier
                                             .offset(x = leftOffset, y = topDp + 1.dp)
                                             .width(blockWidth)
@@ -2293,6 +2364,46 @@ private fun PhoneWeekLessonBlock(
     hasNote: Boolean,
     liveProgress: Float?,
     onClick: () -> Unit,
+    onAddNote: (Lesson) -> Unit,
+    onOpenCourse: ((Lesson) -> Unit)?,
+    modifier: Modifier = Modifier,
+    isFocus: Boolean = false,
+) {
+    val clipboard = LocalClipboardManager.current
+    val actions = remember(lesson.id, onOpenCourse != null) {
+        lessonLongPressActions(lesson, onAddNote, onOpenCourse) { clipboard.setText(AnnotatedString(it)) }
+    }
+    // Tap opens the lesson sheet; long-press opens the action menu (same as the Day timeline).
+    // The long-press is cancelled by the pager's horizontal drag, so swiping between weeks still works.
+    LongPressMenuBox(
+        actions = actions,
+        onClick = onClick,
+        shape = RoundedCornerShape(7.dp),
+        modifier = modifier,
+    ) {
+        PhoneWeekLessonBlockBody(
+            lesson = lesson,
+            blockHeight = blockHeight,
+            isSelected = isSelected,
+            isPast = isPast,
+            isLive = isLive,
+            hasNote = hasNote,
+            liveProgress = liveProgress,
+            isFocus = isFocus,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Composable
+private fun PhoneWeekLessonBlockBody(
+    lesson: Lesson,
+    blockHeight: Dp,
+    isSelected: Boolean,
+    isPast: Boolean,
+    isLive: Boolean,
+    hasNote: Boolean,
+    liveProgress: Float?,
     modifier: Modifier = Modifier,
     isFocus: Boolean = false,
 ) {
@@ -2335,8 +2446,7 @@ private fun PhoneWeekLessonBlock(
                 if (isSelected) Modifier.border(1.dp, style.color, shape)
                 else if (focus) Modifier.border(1.dp, colors.accent.copy(alpha = 0.55f), shape)
                 else Modifier,
-            )
-            .interactiveClick(onClick = onClick),
+            ),
     ) {
         if (liveProgress != null) {
             Canvas(modifier = Modifier.matchParentSize()) {

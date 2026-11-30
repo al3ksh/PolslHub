@@ -79,6 +79,7 @@ import pl.polslhub.ui.components.GlassPill
 import pl.polslhub.ui.components.GlassTextField
 import pl.polslhub.ui.components.HairlineDivider
 import pl.polslhub.ui.components.SegmentedPillBar
+import pl.polslhub.ui.components.SubtleSegmentSwitch
 import pl.polslhub.ui.components.SkeletonCardList
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.theme.LocalPolslColors
@@ -353,11 +354,10 @@ fun GradesScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SegmentedPillBar(
+                    SubtleSegmentSwitch(
                         options = GradesTab.entries.map { it to it.label },
                         selected = state.gradesTab,
                         onSelect = onSelectTab,
-                        compact = true,
                     )
                     if (showExpandAllToggle) {
                         GlassIconButton(

@@ -277,7 +277,7 @@ private fun MenuLine(
     }
 }
 
-/** Row under the header: period picker + "Dziś" jump on the left, "Dzień · Tydzień" text toggle on the right. */
+/** Row under the header: period picker on the left, "Dzień · Tydzień" text toggle on the right. */
 @Composable
 internal fun PhoneModeRow(
     mode: ScheduleViewMode,
@@ -285,10 +285,8 @@ internal fun PhoneModeRow(
     todayDate: LocalDate,
     periodLabel: String,
     periodOrder: Long,
-    showTodayButton: Boolean,
     datesWithEvents: Set<LocalDate>,
     onPickDate: (LocalDate) -> Unit,
-    onJumpToday: () -> Unit,
     onSelectMode: (ScheduleViewMode) -> Unit,
 ) {
     val colors = LocalPolslColors.current
@@ -329,17 +327,6 @@ internal fun PhoneModeRow(
                 datesWithEvents = datesWithEvents,
                 onPick = onPickDate,
                 onDismiss = { picker = false },
-            )
-        }
-        if (showTodayButton) {
-            Text(
-                text = "Dziś",
-                style = MaterialTheme.typography.labelLarge.copy(color = colors.accent, fontWeight = FontWeight.Bold),
-                modifier = Modifier
-                    .padding(start = 6.dp)
-                    .clip(CircleShape)
-                    .interactiveClick(onClick = onJumpToday)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
         Spacer(Modifier.weight(1f))

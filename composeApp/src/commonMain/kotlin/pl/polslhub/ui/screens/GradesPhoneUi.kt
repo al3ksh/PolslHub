@@ -66,7 +66,7 @@ import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.components.LongPressAction
 import pl.polslhub.ui.components.LongPressMenuBox
 import pl.polslhub.ui.components.ProminentCard
-import pl.polslhub.ui.components.SegmentedPillBar
+import pl.polslhub.ui.components.SubtleSegmentSwitch
 import pl.polslhub.ui.components.SkeletonCardList
 import pl.polslhub.ui.components.TypeTag
 import pl.polslhub.ui.components.interactiveClick
@@ -153,11 +153,10 @@ internal fun GradesPhoneContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SegmentedPillBar(
+                SubtleSegmentSwitch(
                     options = GradesTab.entries.map { it to it.label },
                     selected = state.gradesTab,
                     onSelect = onSelectTab,
-                    compact = true,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (state.gradesTab == GradesTab.USOS && state.newUsosGradesCount > 0) {

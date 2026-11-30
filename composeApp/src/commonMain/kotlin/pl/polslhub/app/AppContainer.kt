@@ -526,6 +526,15 @@ class AppContainer(
         runCatching { onThemeChanged() }
     }
 
+    /** Last Plan view mode ("DAY" / "WEEK") the user picked, or null when never chosen. */
+    fun getScheduleViewModeName(): String? = runCatching {
+        database.settingQueries.selectSetting(KEY_SCHEDULE_VIEW_MODE).executeAsOneOrNull()
+    }.getOrNull()
+
+    fun setScheduleViewModeName(name: String) {
+        runCatching { database.settingQueries.upsertSetting(KEY_SCHEDULE_VIEW_MODE, name) }
+    }
+
     fun getNotificationPreferences(): NotificationPreferences = NotificationPreferences.parse(
         runCatching {
             database.settingQueries.selectSetting(KEY_NOTIFICATION_PREFS).executeAsOneOrNull()
@@ -638,6 +647,7 @@ class AppContainer(
 
     companion object {
         const val KEY_THEME_PRESET = "theme_preset"
+        const val KEY_SCHEDULE_VIEW_MODE = "schedule_view_mode"
         const val KEY_SYNC_INTERVAL_DAYS = "sync_interval_days"
         const val KEY_NOTIFICATION_PREFS = "notification_prefs"
         const val KEY_CLOSE_TO_TRAY = "close_to_tray"

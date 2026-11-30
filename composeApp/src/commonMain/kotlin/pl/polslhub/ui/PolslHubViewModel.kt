@@ -127,6 +127,8 @@ data class PolslHubUiState(
     val scheduleModeUserSelected: Boolean = false,
     val selectedDate: LocalDate = DateTimeFormatters.today(),
     val todayDate: LocalDate = DateTimeFormatters.today(),
+    /** Bumped when "Plan" is re-tapped while open: phone Day timeline scrolls to now. */
+    val scrollToNowTick: Int = 0,
     val themePreset: ThemePreset = ThemePreset.OBSIDIAN,
     val syncIntervalDays: Int = AppContainer.DEFAULT_SYNC_INTERVAL_DAYS,
     val notificationPreferences: NotificationPreferences = NotificationPreferences(),
@@ -251,8 +253,13 @@ class PolslHubViewModel(
     private val scope: CoroutineScope = externalScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val ownsScope: Boolean = externalScope == null
 
+    private val restoredScheduleMode: ScheduleViewMode? =
+        ScheduleViewMode.entries.firstOrNull { it.name == container.getScheduleViewModeName() }
+
     private val _uiState = MutableStateFlow(
         PolslHubUiState(
+            scheduleMode = restoredScheduleMode ?: ScheduleViewMode.DAY,
+            scheduleModeUserSelected = restoredScheduleMode != null,
             selectedDate = DateTimeFormatters.today(clockMillis()),
             todayDate = DateTimeFormatters.today(clockMillis()),
             themePreset = container.getThemePreset(),
@@ -588,8 +595,10 @@ class PolslHubViewModel(
         }
     }
 
-    fun selectScheduleMode(mode: ScheduleViewMode) {
+    /** [persist] = false for programmatic switches (e.g. drilling into a day) that must not become the saved choice. */
+    fun selectScheduleMode(mode: ScheduleViewMode, persist: Boolean = true) {
         _uiState.update { it.copy(scheduleMode = mode, scheduleModeUserSelected = true) }
+        if (persist) container.setScheduleViewModeName(mode.name)
     }
 
     fun applyResponsiveDefaultScheduleMode(isWide: Boolean) {
@@ -614,7 +623,7 @@ class PolslHubViewModel(
 
     fun jumpToToday() {
         val today = DateTimeFormatters.today(clockMillis())
-        _uiState.update { it.copy(selectedDate = today, todayDate = today) }
+        _uiState.update { it.copy(selectedDate = today, todayDate = today, scrollToNowTick = it.scrollToNowTick + 1) }
     }
 
     fun setThemePreset(preset: ThemePreset) {

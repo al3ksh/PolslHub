@@ -80,6 +80,7 @@ import pl.polslhub.ui.components.GlassTextField
 import pl.polslhub.ui.components.HairlineDivider
 import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.components.SegmentedPillBar
+import pl.polslhub.ui.components.SubtleSegmentSwitch
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.theme.LocalPolslColors
@@ -830,11 +831,10 @@ private fun MailConnectedTopBar(
                     placeholder = "Szukaj w poczcie...",
                     modifier = Modifier.weight(1f),
                 )
-                SegmentedPillBar(
+                SubtleSegmentSwitch(
                     options = listOf(false to "Wszystkie", true to "Nowe"),
                     selected = unreadOnly,
                     onSelect = onUnreadOnlyChange,
-                    compact = true,
                 )
             }
         }

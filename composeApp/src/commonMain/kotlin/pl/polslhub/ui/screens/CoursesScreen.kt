@@ -106,6 +106,7 @@ import pl.polslhub.ui.components.GlassFinderField
 import pl.polslhub.ui.components.GlassGroupCard
 import pl.polslhub.ui.components.GlassHeader
 import pl.polslhub.ui.components.SegmentedPillBar
+import pl.polslhub.ui.components.SubtleSegmentSwitch
 import pl.polslhub.ui.components.GlassIconButton
 import pl.polslhub.ui.components.GlassPill
 import pl.polslhub.ui.components.HairlineDivider
@@ -405,36 +406,12 @@ fun CoursesDeadlinesSwitch(
         }
         return
     }
-    val colors = LocalPolslColors.current
-    Row(
-        modifier = modifier
-            .padding(horizontal = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.glassSubtleTint)
-            .padding(2.dp),
-    ) {
-        listOf(false to "Kursy", true to "Terminy").forEach { (isDeadlines, label) ->
-            val selected = isDeadlines == showDeadlines
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) colors.surfaceElevated else Color.Transparent)
-                    .interactiveClick { if (!selected) onSelect(isDeadlines) }
-                    .padding(horizontal = 18.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        color = if (selected) colors.textPrimary else colors.textSecondary,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        fontSize = 13.sp,
-                    ),
-                    maxLines = 1,
-                )
-            }
-        }
-    }
+    SubtleSegmentSwitch(
+        options = listOf(false to "Kursy", true to "Terminy"),
+        selected = showDeadlines,
+        onSelect = onSelect,
+        modifier = modifier.padding(horizontal = 4.dp),
+    )
 }
 
 private fun kursyCountLabel(n: Int): String = when {
@@ -686,12 +663,10 @@ private fun CourseDetailView(
         ),
         verticalArrangement = if (isWide) Arrangement.spacedBy(12.dp) else Arrangement.Top,
     ) {
-        item {
+        if (isWide) item {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = if (isWide) 0.dp else 8.dp)
-                    .padding(end = if (!isWide) LocalCompactTopEndReserve.current else 0.dp),
+                    .fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -716,31 +691,6 @@ private fun CourseDetailView(
                             Text(
                                 text = "Wszystkie kursy",
                                 style = MaterialTheme.typography.labelLarge.copy(color = colors.textPrimary),
-                                maxLines = 1,
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .interactiveClick(onClick = onBack)
-                                .padding(start = 0.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "Wszystkie kursy",
-                                tint = colors.accent,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Kursy",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    color = colors.accent,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
-                                ),
                                 maxLines = 1,
                             )
                         }
@@ -799,7 +749,11 @@ private fun CourseDetailView(
         }
 
         if (!isWide) item {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+            ) {
+            Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp, top = 0.dp, bottom = 6.dp)) {
                 Text(
                     text = "${course.instanceId.uppercase()} · ${course.shortName}".uppercase(),
                     style = MaterialTheme.typography.labelMedium.copy(
@@ -876,6 +830,25 @@ private fun CourseDetailView(
                         )
                     }
                 }
+            }
+            GlassPill(
+                onClick = onBack,
+                tint = colors.surfaceElevated,
+                strongBorder = true,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = null,
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Wróć",
+                    style = MaterialTheme.typography.labelLarge.copy(color = colors.textPrimary),
+                )
+            }
             }
         }
 

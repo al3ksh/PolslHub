@@ -137,6 +137,9 @@ internal fun PhoneDayTimeline(
     nextLessonHint: String? = null,
     /** Only the page that is currently shown drives the header collapse. */
     active: Boolean = true,
+    /** One-shot request to scroll the (today) timeline to the live / next lesson. */
+    scrollToNow: Boolean = false,
+    onScrollToNowConsumed: () -> Unit = {},
 ) {
     if (dayLessons.isEmpty() && dayAssignments.isEmpty()) {
         val latestEmpty by rememberUpdatedState(onCollapse)
@@ -158,6 +161,16 @@ internal fun PhoneDayTimeline(
                 else (listState.firstVisibleItemScrollOffset / thresholdPx).coerceIn(0f, 1f)
             }.collect { latest(it) }
         }
+    }
+
+    val latestConsumed by rememberUpdatedState(onScrollToNowConsumed)
+    LaunchedEffect(scrollToNow, active, isToday) {
+        if (!scrollToNow || !active || !isToday) return@LaunchedEffect
+        val bannerOffset = if (dayAssignments.isNotEmpty()) 1 else 0
+        val idx = entries.indexOfFirst { it is TimelineEntry.Next }
+            .takeIf { it >= 0 } ?: entries.indexOfFirst { it is TimelineEntry.Now }
+        listState.animateScrollToItem(if (idx >= 0) (idx + bannerOffset).coerceAtLeast(0) else 0)
+        latestConsumed()
     }
 
     LazyColumn(
@@ -207,6 +220,25 @@ internal fun PhoneDayTimeline(
                     onOpenCourse = onOpenCourse,
                 )
             }
+        }
+    }
+}
+
+/** Long-press / right-click menu of a lesson, shared by the Day timeline and the Week grids. */
+internal fun lessonLongPressActions(
+    lesson: Lesson,
+    onAddNote: (Lesson) -> Unit,
+    onOpenCourse: ((Lesson) -> Unit)?,
+    clipboard: (String) -> Unit,
+): List<LongPressAction> {
+    val copyable = roomForClipboard(lesson.room)
+    return buildList {
+        add(LongPressAction("Dodaj notatkę", Icons.Outlined.StickyNote2) { onAddNote(lesson) })
+        if (onOpenCourse != null) {
+            add(LongPressAction("Otwórz kurs Moodle", Icons.Outlined.School) { onOpenCourse(lesson) })
+        }
+        if (copyable != null) {
+            add(LongPressAction("Kopiuj salę", Icons.Outlined.ContentCopy) { clipboard(copyable) })
         }
     }
 }
@@ -375,15 +407,7 @@ private fun LessonLine(
     val colors = LocalPolslColors.current
     val copyable = roomForClipboard(lesson.room)
     val actions = remember(lesson.id, copyable, onOpenCourse != null) {
-        buildList {
-            add(LongPressAction("Dodaj notatkę", Icons.Outlined.StickyNote2) { onAddNote(lesson) })
-            if (onOpenCourse != null) {
-                add(LongPressAction("Otwórz kurs Moodle", Icons.Outlined.School) { onOpenCourse(lesson) })
-            }
-            if (copyable != null) {
-                add(LongPressAction("Kopiuj salę", Icons.Outlined.ContentCopy) { clipboard(copyable) })
-            }
-        }
+        lessonLongPressActions(lesson, onAddNote, onOpenCourse, clipboard)
     }
     val shape = RoundedCornerShape(if (kind == LineKind.NEXT) 20.dp else 16.dp)
     val location = shortLocation(lesson.room, lesson.building)

@@ -317,6 +317,10 @@ class PolslHubViewModelTest {
                 vm.selectScheduleMode(ScheduleViewMode.DAY)
                 vm.applyResponsiveDefaultScheduleMode(isWide = true)
                 assertEquals(ScheduleViewMode.DAY, vm.uiState.value.scheduleMode)
+                assertEquals("DAY", container.getScheduleViewModeName())
+                vm.selectScheduleMode(ScheduleViewMode.WEEK, persist = false)
+                assertEquals("DAY", container.getScheduleViewModeName())
+                vm.selectScheduleMode(ScheduleViewMode.DAY)
 
                 vm.setSyncIntervalDays(3)
                 assertEquals(3, vm.uiState.value.syncIntervalDays)

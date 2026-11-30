@@ -208,6 +208,14 @@ fun App(
     }
 
     val state by viewModel.uiState.collectAsState()
+    // Re-tapping "Plan" while the Plan tab is open jumps to today (day pager + scroll to now).
+    val onNavSelect: (AppDestination) -> Unit = { destination ->
+        if (destination == AppDestination.TIMETABLE && state.currentDestination == AppDestination.TIMETABLE) {
+            viewModel.jumpToToday()
+        } else {
+            viewModel.selectDestination(destination)
+        }
+    }
     val chromeHazeState = remember { HazeState() }
 
     LaunchedEffect(state.banner?.id) {
@@ -364,7 +372,7 @@ fun App(
                 if (isWide) {
                     FloatingGlassNavigationRail(
                         state = state,
-                        onSelectDestination = viewModel::selectDestination,
+                        onSelectDestination = onNavSelect,
                         onOpenCommandPalette = viewModel::openCommandPalette,
                         modifier = Modifier
                             .align(Alignment.CenterStart)
@@ -431,7 +439,7 @@ fun App(
 
                     FloatingGlassPillBottomBar(
                         state = state,
-                        onSelectDestination = viewModel::selectDestination,
+                        onSelectDestination = onNavSelect,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
@@ -692,6 +700,7 @@ private fun ScreenContent(
                     contentBottomPadding = contentBottomPadding,
                     onRefresh = viewModel::syncAllNow,
                     onSelectMode = viewModel::selectScheduleMode,
+                    onDrillIntoDay = { viewModel.selectScheduleMode(it, persist = false) },
                     onSelectDate = viewModel::selectDate,
                     onShiftDays = viewModel::shiftDate,
                     onJumpToday = viewModel::jumpToToday,
