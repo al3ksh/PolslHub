@@ -67,6 +67,7 @@ import pl.polslhub.ui.components.planKindIcon
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.util.DateTimeFormatters
 import pl.polslhub.ui.components.overlayCard
+import pl.polslhub.ui.components.rememberOverlayFade
 import pl.polslhub.ui.components.overlayContainerColor
 
 /** Up to two initials from a display name, skipping titles such as "dr" / "prof." / "inż.". */
@@ -181,12 +182,13 @@ internal fun PhoneScheduleHeader(
                             .background(colors.accentRose),
                     )
                 }
+                val menuFade = rememberOverlayFade(menu)
                 DropdownMenu(
-                    expanded = menu,
+                    expanded = menuFade.expanded,
                     onDismissRequest = { menu = false },
                     containerColor = overlayContainerColor(),
                     shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.overlayCard(RoundedCornerShape(18.dp)),
+                    modifier = Modifier.overlayCard(RoundedCornerShape(18.dp), menuFade.alpha),
                     offset = DpOffset(0.dp, 6.dp),
                 ) {
                     Column(

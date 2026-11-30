@@ -11,6 +11,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -70,12 +78,13 @@ fun overlayContainerColor(): Color =
  * clipped to [shape]; or the opaque surface when blur is unavailable. Apply to the card itself.
  */
 @Composable
-fun Modifier.overlayCard(shape: Shape): Modifier {
+fun Modifier.overlayCard(shape: Shape, alpha: () -> Float = { 1f }): Modifier {
     val hazeState = LocalOverlayHazeState.current
     val colors = LocalPolslColors.current
-    if (hazeState == null) return this.clip(shape).background(colors.dialogSurface, shape)
+    val faded = this.graphicsLayer { this.alpha = alpha() }
+    if (hazeState == null) return faded.clip(shape).background(colors.dialogSurface, shape)
     val tint = overlaySurfaceColor(colors.dialogSurface, blurActive = true, isLightTheme = colors.isLight)
-    return this.clip(shape).hazeEffect(
+    return faded.clip(shape).hazeEffect(
         state = hazeState,
         style = HazeStyle(
             backgroundColor = Color.Transparent,
@@ -83,7 +92,31 @@ fun Modifier.overlayCard(shape: Shape): Modifier {
             blurRadius = 28.dp,
             noiseFactor = 0.03f,
         ),
-    )
+    ) { this.alpha = alpha() }
+}
+
+/** Visibility of a dropdown plus the alpha of its fade-out; see [rememberOverlayFade]. */
+class OverlayFade(val expanded: Boolean, val alpha: () -> Float)
+
+/**
+ * Keeps a dropdown open while its card fades out, so a frosted (Haze) card doesn't vanish abruptly:
+ * the blur layer ignores the menu's own exit animation. Pass [OverlayFade.expanded] to DropdownMenu
+ * and [OverlayFade.alpha] to [overlayCard]. Opening is instant here; the menu's enter animation runs.
+ */
+@Composable
+fun rememberOverlayFade(expanded: Boolean, durationMillis: Int = 160): OverlayFade {
+    val anim = remember { Animatable(if (expanded) 1f else 0f) }
+    var shown by remember { mutableStateOf(expanded) }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            anim.snapTo(1f)
+            shown = true
+        } else if (shown) {
+            anim.animateTo(0f, tween(durationMillis))
+            shown = false
+        }
+    }
+    return OverlayFade(expanded = shown, alpha = { anim.value })
 }
 
 /**

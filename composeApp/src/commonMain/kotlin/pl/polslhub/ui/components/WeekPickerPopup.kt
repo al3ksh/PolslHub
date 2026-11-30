@@ -66,12 +66,13 @@ fun WeekPickerPopup(
 ) {
     val colors = LocalPolslColors.current
     val haptics = LocalHapticFeedback.current
+    val fade = rememberOverlayFade(expanded)
     DropdownMenu(
-        expanded = expanded,
+        expanded = fade.expanded,
         onDismissRequest = onDismiss,
         containerColor = overlayContainerColor(),
         shape = RoundedCornerShape(22.dp),
-        modifier = Modifier.overlayCard(RoundedCornerShape(22.dp)),
+        modifier = Modifier.overlayCard(RoundedCornerShape(22.dp), fade.alpha),
         offset = DpOffset(0.dp, 6.dp),
     ) {
         var visibleMonth by remember { mutableStateOf(firstOfMonth(selectedDate)) }
