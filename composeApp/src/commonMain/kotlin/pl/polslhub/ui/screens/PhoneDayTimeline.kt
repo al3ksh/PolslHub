@@ -27,8 +27,14 @@ import androidx.compose.material.icons.outlined.StickyNote2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -125,20 +131,37 @@ internal fun PhoneDayTimeline(
     onAssignmentClick: (MoodleAssignment) -> Unit,
     onAddNote: (Lesson) -> Unit,
     onOpenCourse: ((Lesson) -> Unit)?,
+    /** Receives the header collapse progress 0..1 derived from the list scroll (state write only, no recomposition). */
+    onCollapse: ((Float) -> Unit)? = null,
+    /** "Następne zajęcia: wtorek, 1 gru" shown under "Wolne" on an empty day. */
+    nextLessonHint: String? = null,
+    /** Only the page that is currently shown drives the header collapse. */
+    active: Boolean = true,
 ) {
     if (dayLessons.isEmpty() && dayAssignments.isEmpty()) {
-        GlassEmptyState(
-            icon = Icons.Outlined.CalendarMonth,
-            title = "Brak zajęć (${DateTimeFormatters.formatRelativeDayLabel(selectedDate, todayDate)})",
-            message = DateTimeFormatters.formatFullDate(selectedDate),
-        )
+        val latestEmpty by rememberUpdatedState(onCollapse)
+        LaunchedEffect(active) { if (active) latestEmpty?.invoke(0f) }
+        FreeDayState(hint = nextLessonHint)
         return
     }
     val isToday = selectedDate == todayDate
     val entries = remember(dayLessons, isToday, nowMs) { buildTimeline(dayLessons, isToday, nowMs) }
     val clipboard = LocalClipboardManager.current
+    val listState = rememberLazyListState()
+    if (onCollapse != null) {
+        val thresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
+        val latest by rememberUpdatedState(onCollapse)
+        LaunchedEffect(listState, thresholdPx, active) {
+            if (!active) return@LaunchedEffect
+            snapshotFlow {
+                if (listState.firstVisibleItemIndex > 0) 1f
+                else (listState.firstVisibleItemScrollOffset / thresholdPx).coerceIn(0f, 1f)
+            }.collect { latest(it) }
+        }
+    }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 6.dp, bottom = 12.dp),
     ) {
@@ -184,6 +207,44 @@ internal fun PhoneDayTimeline(
                     onOpenCourse = onOpenCourse,
                 )
             }
+        }
+    }
+}
+
+/** Calm empty day: no card, just "Wolne" and a hint about the next lesson day. */
+@Composable
+private fun FreeDayState(hint: String?) {
+    val colors = LocalPolslColors.current
+    Column(
+        modifier = Modifier.fillMaxSize().padding(bottom = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(colors.accent.copy(alpha = if (colors.isLight) 0.10f else 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.CalendarMonth, null, tint = colors.accent, modifier = Modifier.size(26.dp))
+        }
+        Text(
+            text = "Wolne",
+            style = MaterialTheme.typography.headlineSmall.copy(
+                color = colors.textPrimary,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.4).sp,
+            ),
+            modifier = Modifier.padding(top = 14.dp),
+        )
+        if (hint != null) {
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp, start = 24.dp, end = 24.dp),
+            )
         }
     }
 }

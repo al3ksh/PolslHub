@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
@@ -91,6 +92,7 @@ internal fun PhoneScheduleHeader(
     onOpenManagePlans: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenSettings: () -> Unit,
+    collapse: () -> Float = { 0f },
 ) {
     val colors = LocalPolslColors.current
     val eyebrow: String
@@ -118,6 +120,11 @@ internal fun PhoneScheduleHeader(
         title = title,
         subtitle = subtitle,
         modifier = Modifier.padding(horizontal = 4.dp),
+        collapse = collapse,
+        compactTitle = if (mode == ScheduleViewMode.DAY) {
+            title + ", " + DateTimeFormatters.formatFullDate(shownDate).split(", ").getOrNull(1).orEmpty()
+                .split(" ").let { p -> if (p.size >= 2) p[0] + " " + p[1].take(3) else p.joinToString(" ") }
+        } else null,
         trailing = {
             Box {
                 Box(
@@ -273,14 +280,24 @@ internal fun PhoneModeRow(
                 modifier = Modifier.clip(CircleShape).interactiveClick { picker = true }
                     .padding(horizontal = 4.dp, vertical = 6.dp),
             ) {
-                AnimatedPeriodText(
-                    text = periodLabel,
-                    order = periodOrder,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        color = colors.textSecondary,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                )
+                if (mode == ScheduleViewMode.WEEK) {
+                    AnimatedPeriodText(
+                        text = periodLabel,
+                        order = periodOrder,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = colors.textSecondary,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    )
+                } else {
+                    // Day mode: the date already lives in the header subtitle, keep only the picker.
+                    Icon(
+                        Icons.Outlined.CalendarMonth,
+                        contentDescription = "Wybierz dzień",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
             WeekPickerPopup(
                 expanded = picker,

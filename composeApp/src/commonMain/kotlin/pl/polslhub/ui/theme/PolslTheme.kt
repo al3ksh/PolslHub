@@ -657,55 +657,8 @@ private fun DrawScope.drawPolslBackdrop(preset: ThemePreset) {
         val dy = 0f
 
         when (preset) {
-            ThemePreset.LIGHT -> {
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colorStops = arrayOf(
-                            0.00f to Color(0xFFEEF3FA),
-                            0.50f to Color(0xFFE9F0FA),
-                            1.00f to Color(0xFFE4ECF8),
-                        ),
-                        start = Offset(0f, 0f),
-                        end = Offset(w, h),
-                    ),
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFFBFDBFE).copy(alpha = 0.55f),
-                            Color.Transparent,
-                        ),
-                        center = Offset(w * 0.18f + dx, h * 0.16f + dy),
-                        radius = radiusMax * 0.58f,
-                    ),
-                    radius = radiusMax * 0.58f,
-                    center = Offset(w * 0.18f + dx, h * 0.16f + dy),
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFF93C5FD).copy(alpha = 0.34f),
-                            Color.Transparent,
-                        ),
-                        center = Offset(w * 0.82f - dx, h * 0.26f - dy),
-                        radius = radiusMax * 0.52f,
-                    ),
-                    radius = radiusMax * 0.52f,
-                    center = Offset(w * 0.82f - dx, h * 0.26f - dy),
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFFDBEAFE).copy(alpha = 0.45f),
-                            Color.Transparent,
-                        ),
-                        center = Offset(w * 0.78f + dx * 0.4f, h * 0.88f - dy),
-                        radius = radiusMax * 0.56f,
-                    ),
-                    radius = radiusMax * 0.56f,
-                    center = Offset(w * 0.78f + dx * 0.4f, h * 0.88f - dy),
-                )
-            }
+            // LIGHT / OBSIDIAN are flat and returned early above.
+            ThemePreset.LIGHT, ThemePreset.OBSIDIAN -> Unit
 
             ThemePreset.LIGHT_PEACH -> {
                 drawRect(
@@ -930,44 +883,6 @@ private fun DrawScope.drawPolslBackdrop(preset: ThemePreset) {
                     ),
                     radius = radiusMax * 0.62f,
                     center = Offset(w * 0.84f - dx, h * 0.72f - dy),
-                )
-            }
-
-            ThemePreset.OBSIDIAN -> {
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colorStops = arrayOf(
-                            0.00f to Color(0xFF040507),
-                            0.50f to Color(0xFF090B10),
-                            1.00f to Color(0xFF050609),
-                        ),
-                        start = Offset(0f, 0f),
-                        end = Offset(w, h),
-                    ),
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFF60A5FA).copy(alpha = 0.055f),
-                            Color.Transparent,
-                        ),
-                        center = Offset(w * 0.20f + dx, h * 0.18f + dy),
-                        radius = radiusMax * 0.55f,
-                    ),
-                    radius = radiusMax * 0.55f,
-                    center = Offset(w * 0.20f + dx, h * 0.18f + dy),
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFF1E293B).copy(alpha = 0.10f),
-                            Color.Transparent,
-                        ),
-                        center = Offset(w * 0.82f - dx, h * 0.78f - dy),
-                        radius = radiusMax * 0.58f,
-                    ),
-                    radius = radiusMax * 0.58f,
-                    center = Offset(w * 0.82f - dx, h * 0.78f - dy),
                 )
             }
 
