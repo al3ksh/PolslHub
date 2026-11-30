@@ -85,7 +85,7 @@ import pl.polslhub.ui.theme.LocalPolslColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private data class MoodleCourseGradeGroup(
+internal data class MoodleCourseGradeGroup(
     val key: String,
     val instanceSlug: String,
     val courseName: String,
@@ -93,7 +93,7 @@ private data class MoodleCourseGradeGroup(
     val totalDisplay: String?,
 )
 
-private data class UsosTermGradeGroup(
+internal data class UsosTermGradeGroup(
     val key: String,
     val label: String,
     val grades: List<UsosGrade>,
@@ -102,7 +102,7 @@ private data class UsosTermGradeGroup(
     val ectsTotal: Double,
 )
 
-private data class GradeAverageMetrics(
+internal data class GradeAverageMetrics(
     val average: Double?,
     val isWeighted: Boolean,
     val totalEcts: Double,
@@ -117,12 +117,12 @@ private data class SimulatedGradeRow(
     val ects: Int,
 )
 
-private data class IndentedTestNode(
+internal data class IndentedTestNode(
     val node: UsosTestNode,
     val depth: Int,
 )
 
-private data class UsosTestRootGroup(
+internal data class UsosTestRootGroup(
     val rootId: String,
     val courseName: String,
     val termLabel: String,
@@ -250,6 +250,33 @@ fun GradesScreen(
                 }
             }
         }
+    }
+
+    if (!isWide) {
+        fun <T> Set<T>.toggled(item: T): Set<T> = if (item in this) this - item else this + item
+        GradesPhoneContent(
+            state = state,
+            contentBottomPadding = contentBottomPadding,
+            usosTermGroups = usosTermGroups,
+            testRootGroups = testRootGroups,
+            moodleCourseGroups = moodleCourseGroups,
+            expandedUsosTerms = expandedUsosTerms,
+            expandedTestRoots = expandedTestRoots,
+            expandedMoodleCourses = expandedMoodleCourses,
+            onToggleUsosTerm = { expandedUsosTerms = expandedUsosTerms.toggled(it) },
+            onToggleTestRoot = { expandedTestRoots = expandedTestRoots.toggled(it) },
+            onToggleMoodleCourse = { expandedMoodleCourses = expandedMoodleCourses.toggled(it) },
+            showExpandAllToggle = showExpandAllToggle,
+            activeAllExpanded = activeAllExpanded,
+            onToggleExpandAll = toggleExpandAll,
+            onSelectTab = onSelectTab,
+            onMarkUsosGradesSeen = onMarkUsosGradesSeen,
+            onRefresh = onRefresh,
+            onStartUsosLogin = onStartUsosLogin,
+            onReauthorizeUsosForCrstests = onReauthorizeUsosForCrstests,
+            onOpenMoodleLogin = onOpenMoodleLogin,
+        )
+        return
     }
 
     LazyColumn(
@@ -527,7 +554,7 @@ private fun ExpandCollapseAllPill(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WhatIfSimulatorCard(grades: List<UsosGrade>) {
+internal fun WhatIfSimulatorCard(grades: List<UsosGrade>) {
     val colors = LocalPolslColors.current
     val focusManager = LocalFocusManager.current
     val baseMetrics = remember(grades) { computeGradeMetrics(grades) }
@@ -1422,10 +1449,10 @@ private fun StatColumn(value: String, label: String) {
 
 private val SIMULATOR_GRADES: List<Double> = listOf(2.0, 3.0, 3.5, 4.0, 4.5, 5.0)
 
-private fun parseNumericGrade(symbol: String): Double? =
+internal fun parseNumericGrade(symbol: String): Double? =
     symbol.replace(',', '.').toDoubleOrNull()?.takeIf { it in 2.0..5.5 }
 
-private fun computeGradeMetrics(grades: List<UsosGrade>): GradeAverageMetrics {
+internal fun computeGradeMetrics(grades: List<UsosGrade>): GradeAverageMetrics {
     val weightedItems = grades.mapNotNull { g ->
         val numeric = parseNumericGrade(g.valueSymbol)
         val ects = g.ects?.takeIf { it > 0.0 }
@@ -1484,7 +1511,7 @@ private fun computeSimulatedAverage(
     return combined.average()
 }
 
-private fun formatAverage(value: Double?): String? {
+internal fun formatAverage(value: Double?): String? {
     if (value == null || !value.isFinite()) return null
     val hundredths = ((value * 100.0) + 0.5).toInt()
     return "${hundredths / 100}.${(hundredths % 100).toString().padStart(2, '0')}"
@@ -1503,7 +1530,7 @@ private fun formatGradeOption(grade: Double): String {
     return "${tenths / 10}.${tenths % 10}"
 }
 
-private fun formatEcts(ects: Double): String {
+internal fun formatEcts(ects: Double): String {
     val tenths = (ects * 10.0).roundToInt()
     return if (tenths % 10 == 0) {
         (tenths / 10).toString()
@@ -1512,7 +1539,7 @@ private fun formatEcts(ects: Double): String {
     }
 }
 
-private fun formatNumberCompact(value: Double): String {
+internal fun formatNumberCompact(value: Double): String {
     val hundredths = (value * 100.0).roundToInt()
     return when {
         hundredths % 100 == 0 -> (hundredths / 100).toString()
@@ -1521,7 +1548,7 @@ private fun formatNumberCompact(value: Double): String {
     }
 }
 
-private fun formatPointsPill(earned: Double?, max: Double?): String? = when {
+internal fun formatPointsPill(earned: Double?, max: Double?): String? = when {
     earned != null && max != null -> "${formatNumberCompact(earned)} / ${formatNumberCompact(max)} pkt"
     earned != null -> "${formatNumberCompact(earned)} pkt"
     max != null -> "0 / ${formatNumberCompact(max)} pkt"
@@ -1581,7 +1608,7 @@ private fun buildUsosTestGroups(nodes: List<UsosTestNode>): List<UsosTestRootGro
         .sortedWith(compareByDescending<UsosTestRootGroup> { it.termLabel }.thenBy { it.courseName })
 }
 
-private fun isMoodleCourseTotalRow(itemName: String): Boolean {
+internal fun isMoodleCourseTotalRow(itemName: String): Boolean {
     val norm = itemName.trim().lowercase()
     return norm.isEmpty() ||
         norm == "ocena końcowa" ||
@@ -1589,7 +1616,7 @@ private fun isMoodleCourseTotalRow(itemName: String): Boolean {
         norm == "course total"
 }
 
-private fun formatMoodleGradeDisplay(grade: MoodleGrade): String =
+internal fun formatMoodleGradeDisplay(grade: MoodleGrade): String =
     grade.gradeFormatted?.takeIf { it.isNotBlank() }
         ?: if (grade.gradeRaw != null && grade.gradeMax != null) {
             "${grade.gradeRaw}/${grade.gradeMax}"
@@ -1597,13 +1624,13 @@ private fun formatMoodleGradeDisplay(grade: MoodleGrade): String =
             "—"
         }
 
-private fun formatPolishItemsCount(count: Int): String = when {
+internal fun formatPolishItemsCount(count: Int): String = when {
     count == 1 -> "1 pozycja"
     count % 10 in 2..4 && count % 100 !in 12..14 -> "$count pozycje"
     else -> "$count pozycji"
 }
 
-private fun formatPolishGradesCount(count: Int): String = when {
+internal fun formatPolishGradesCount(count: Int): String = when {
     count == 1 -> "1 ocena"
     count % 10 in 2..4 && count % 100 !in 12..14 -> "$count oceny"
     else -> "$count ocen"

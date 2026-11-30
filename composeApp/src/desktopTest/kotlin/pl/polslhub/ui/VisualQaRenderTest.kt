@@ -686,6 +686,16 @@ class VisualQaRenderTest {
                                 vm.selectDestination(AppDestination.TIMETABLE)
                                 vm.selectScheduleMode(ScheduleViewMode.DAY)
                             },
+                            "phone_grades_usos.png" to {
+                                vm.selectDestination(AppDestination.GRADES)
+                                vm.selectGradesTab(GradesTab.USOS)
+                            },
+                            "phone_grades_tests.png" to {
+                                vm.selectGradesTab(GradesTab.TESTS)
+                            },
+                            "phone_grades_moodle.png" to {
+                                vm.selectGradesTab(GradesTab.MOODLE)
+                            },
                         ),
                     )
 
