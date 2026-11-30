@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.0 — 2026-11-30
+
+- **Nowy wygląd całej aplikacji:** duże nagłówki, płaskie listy, plakietki typu zajęć, spokojniejsze karty; dolny pasek bez szklanych efektów.
+- **Plan (telefon):** oś czasu dnia z linią „teraz”, pasek tygodnia z obciążeniem dni, inicjały w prawym górnym rogu. Ponowne dotknięcie „Plan” w pasku przewija do dziś. Aplikacja pamięta wybrany widok (Dzień/Tydzień).
+- **Przytrzymanie elementów:** menu kontekstowe na zajęciach (także w widoku tygodnia), kursach, plikach i notatkach — kopiowanie sali, otwarcie kursu, notatka do zajęć i inne.
+- **Ikona aplikacji do wyboru:** sześć wariantów w Ustawienia → Wygląd (motyw i ikona w jednym arkuszu).
+- **Rozmycie tła:** menu, kalendarz, arkusze i dialogi są matowe — rozmywają tylko to, co pod nimi (Android 12+, można wyłączyć w Ustawienia → Wygląd).
+- **Kursy:** przycisk „← Wróć” w prawym górnym rogu, zmiana kursu z tytułu, wyraźny przycisk „Otwórz w Moodle”.
+- **Oceny i Poczta:** subtelny przełącznik zamiast pigułek.
+- **Notatki:** potwierdzenie usuwania, nowy wybór przedmiotu z wyszukiwarką.
+- **Wprowadzenie:** odświeżony wygląd z animacjami; przełączniki powiadomień reagują niezawodnie.
+- **Poprawki:** „Zarządzaj planami” prowadzi prosto do sekcji planów, komunikaty na Poczcie i popup kalendarza nie prześwitują.
+
 ## 1.3.2 — 2026-11-29
 
 - **Aktualizacje bez górnego paska:** o nowej wersji informuje kropka na ikonie Ustawień, a w Ustawieniach jest karta „Aktualizacja”: dostępna wersja → pobieranie z postępem → „Pobrano — gotowe do instalacji” z przyciskiem „Zainstaluj” (instalacja to osobny krok). Przy błędzie można ponowić.
