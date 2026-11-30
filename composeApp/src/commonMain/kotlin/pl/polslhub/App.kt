@@ -709,6 +709,11 @@ private fun ScreenContent(
                     } else {
                         null
                     },
+                    onOpenCoursesForLesson = if (state.moodleCourses.isNotEmpty()) {
+                        viewModel::openCoursesForLesson
+                    } else {
+                        null
+                    },
                 )
 
                 AppDestination.CHANGES -> ChangesScreen(
