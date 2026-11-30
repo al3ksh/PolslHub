@@ -32,8 +32,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import pl.polslhub.platform.NotificationPreferences
 import pl.polslhub.ui.components.GlassActionButton
-import pl.polslhub.ui.components.FlatSettingsRow
-import pl.polslhub.ui.components.HairlineDivider
 import pl.polslhub.ui.components.SegmentedPillBar
 import pl.polslhub.ui.theme.LocalPolslColors
 
@@ -62,7 +60,7 @@ internal fun NotificationSettingsContent(
         checked = prefs.planChangesEnabled,
         onCheckedChange = { v -> onUpdate { it.copy(planChangesEnabled = v) } },
     )
-    HairlineDivider(startIndent = 52.dp)
+    SettingsDivider()
     SwitchRow(
         title = "Nowe oceny",
         subtitle = "Wpisy w USOS",
@@ -70,7 +68,7 @@ internal fun NotificationSettingsContent(
         checked = prefs.gradesEnabled,
         onCheckedChange = { v -> onUpdate { it.copy(gradesEnabled = v) } },
     )
-    HairlineDivider(startIndent = 52.dp)
+    SettingsDivider()
     SwitchRow(
         title = "Terminy zadań",
         subtitle = "Moodle, ${prefs.deadlineLeadHours} h przed terminem",
@@ -92,7 +90,7 @@ internal fun NotificationSettingsContent(
             )
         }
     }
-    HairlineDivider(startIndent = 52.dp)
+    SettingsDivider()
     SwitchRow(
         title = "Poczta",
         subtitle = "Nowe nieprzeczytane wiadomości",
@@ -100,15 +98,15 @@ internal fun NotificationSettingsContent(
         checked = prefs.mailEnabled,
         onCheckedChange = { v -> onUpdate { it.copy(mailEnabled = v) } },
     )
-    HairlineDivider(startIndent = 52.dp)
-    FlatSettingsRow(
+    SettingsDivider()
+    SettingsRow(
         title = "Przypomnienie przed zajęciami",
         subtitle = if (prefs.lessonReminderMinutes > 0) {
             "${prefs.lessonReminderMinutes} min przed startem, dla aktywnego planu"
         } else {
             "Wyłączone, wybierz liczbę minut przed startem"
         },
-        leadingIcon = Icons.Outlined.Schedule,
+        icon = Icons.Outlined.Schedule,
     )
     ChoiceRow {
         SegmentedPillBar(
@@ -121,7 +119,7 @@ internal fun NotificationSettingsContent(
             compact = true,
         )
     }
-    HairlineDivider(startIndent = 52.dp)
+    SettingsDivider()
     SwitchRow(
         title = "Cisza nocna",
         subtitle = "Bez powiadomień ${hourLabel(prefs.quietHoursStart)}–${hourLabel(prefs.quietHoursEnd)}",
@@ -145,7 +143,7 @@ internal fun NotificationSettingsContent(
         }
     }
     if (showTrayOption) {
-        HairlineDivider(startIndent = 52.dp)
+        SettingsDivider()
         SwitchRow(
             title = "Zamykaj do zasobnika",
             subtitle = "Krzyżyk chowa okno, a przypomnienia działają dalej",
@@ -155,7 +153,7 @@ internal fun NotificationSettingsContent(
         )
     }
     if (showAutostartOption) {
-        HairlineDivider(startIndent = 52.dp)
+        SettingsDivider()
         SwitchRow(
             title = "Uruchamiaj przy starcie systemu",
             subtitle = if (showTrayOption) {
@@ -168,9 +166,9 @@ internal fun NotificationSettingsContent(
             onCheckedChange = onAutostartChange,
         )
     }
-    HairlineDivider(startIndent = 18.dp)
+    SettingsDivider(startIndent = 16.dp)
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         GlassActionButton(
             text = "Wyślij testowe powiadomienie",
@@ -194,10 +192,10 @@ internal fun SwitchRow(
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         onCheckedChange(value)
     }
-    FlatSettingsRow(
+    SettingsRow(
         title = title,
         subtitle = subtitle,
-        leadingIcon = icon,
+        icon = icon,
         onClick = { toggle(!checked) },
         trailing = {
             Switch(
@@ -224,7 +222,7 @@ private fun ChoiceRow(content: @Composable () -> Unit) {
             .fillMaxWidth()
             // Scroll first, pad inside: chips scroll to the card edge and keep end padding when fully scrolled.
             .horizontalScroll(rememberScrollState())
-            .padding(start = 52.dp, end = 18.dp, bottom = 12.dp),
+            .padding(start = SettingsTextIndent, end = 16.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.Start,
     ) {

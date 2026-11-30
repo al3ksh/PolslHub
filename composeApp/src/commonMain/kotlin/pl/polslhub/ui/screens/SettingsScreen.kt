@@ -1,8 +1,5 @@
 package pl.polslhub.ui.screens
 
-import pl.polslhub.config.AppBuildConfig
-import pl.polslhub.platform.PlatformInfo
-import pl.polslhub.platform.NotificationPreferences
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,11 +20,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -36,6 +30,7 @@ import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Mail
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.RadioButtonChecked
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Refresh
@@ -62,19 +57,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.polslhub.app.AppContainer
 import pl.polslhub.app.ThemePreset
+import pl.polslhub.config.AppBuildConfig
 import pl.polslhub.model.PlanKind
 import pl.polslhub.notes.NotesSyncMode
+import pl.polslhub.platform.AppIconPlatform
+import pl.polslhub.platform.NotificationPreferences
+import pl.polslhub.platform.PlatformInfo
 import pl.polslhub.ui.PolslHubUiState
 import pl.polslhub.ui.components.AboutAppDialog
 import pl.polslhub.ui.components.ApiKeysDialog
-import pl.polslhub.ui.components.FlatSettingsRow
 import pl.polslhub.ui.components.GlassActionButton
 import pl.polslhub.ui.components.GlassBadge
-import pl.polslhub.ui.components.GlassGroupCard
-import pl.polslhub.ui.components.GlassHeader
 import pl.polslhub.ui.components.GlassPill
 import pl.polslhub.ui.components.GlassTextField
-import pl.polslhub.ui.components.HairlineDivider
+import pl.polslhub.ui.components.LargeTitleHeader
+import pl.polslhub.ui.components.ProminentCard
 import pl.polslhub.ui.components.SegmentedPillBar
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.theme.LocalPolslColors
@@ -135,13 +132,13 @@ fun SettingsScreen(
                 top = 12.dp,
                 bottom = contentBottomPadding.calculateBottomPadding() + 24.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             item {
-                GlassHeader(
-                    eyebrow = "",
+                LargeTitleHeader(
+                    eyebrow = null,
                     title = "Ustawienia",
-                    subtitle = "Konta, plany zajęć, wygląd i synchronizacja",
+                    modifier = Modifier.padding(horizontal = 4.dp),
                     trailing = {
                         // Phone: back sits on the title row (right), like the actions on other screens.
                         if (!isWide && onBack != null) {
@@ -168,10 +165,19 @@ fun SettingsScreen(
                 )
             }
 
-            // 0. Aktualizacja (only when an update is available / in progress)
+            // Profile: the one prominent surface (USOS identity + connected services).
+            item {
+                ProfileCard(
+                    state = state,
+                    onLogin = onStartUsosLogin,
+                    onLogout = onLogoutUsos,
+                )
+            }
+
+            // Update (only when an update is available / in progress)
             if (state.update.showsUpdateCard()) {
                 item {
-                    SettingsGroupBlock(title = "AKTUALIZACJA") {
+                    SettingsSection(title = "Aktualizacja") {
                         UpdateStatusCard(
                             update = state.update,
                             onDownload = onDownloadUpdate,
@@ -182,144 +188,45 @@ fun SettingsScreen(
                 }
             }
 
-            // 1. Konto USOS
+            // Moodle
             item {
-                SettingsGroupBlock(title = "KONTO USOS") {
-                    val displayName = state.usosUserDisplayName?.takeIf { it.isNotBlank() } ?: "Konto USOS"
-                    val initials = computeInitials(state.usosUserDisplayName)
-                    val statusText = if (state.isUsosLoggedIn) "Połączono · usosapi.polsl.pl" else "Niepołączono"
-
-                    FlatSettingsRow(
-                        title = displayName,
-                        subtitle = statusText,
-                        leadingContent = {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (state.isUsosLoggedIn) {
-                                            colors.accent.copy(alpha = if (colors.isLight) 0.14f else 0.28f)
-                                        } else {
-                                            colors.glassSubtleTint
-                                        },
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = initials,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        color = if (state.isUsosLoggedIn) colors.accent else colors.textSecondary,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                )
-                            }
-                        },
-                        trailing = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(if (state.isUsosLoggedIn) colors.accentEmerald else colors.textTertiary),
-                                )
-                                if (state.isUsosLoggedIn) {
-                                    GlassActionButton(
-                                        text = "Wyloguj",
-                                        icon = Icons.AutoMirrored.Outlined.Logout,
-                                        onClick = onLogoutUsos,
-                                        compact = true,
-                                    )
-                                } else {
-                                    GlassActionButton(
-                                        text = "Zaloguj",
-                                        icon = Icons.AutoMirrored.Outlined.Login,
-                                        onClick = onStartUsosLogin,
-                                        accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.45f),
-                                        compact = true,
-                                    )
-                                }
-                            }
-                        },
-                    )
-                }
-            }
-
-            // 2. Platforma Moodle
-            item {
-                SettingsGroupBlock(
-                    title = "PLATFORMA MOODLE",
+                SettingsSection(
+                    title = "Moodle",
                     trailingAction = {
-                        GlassPill(
-                            onClick = { onOpenMoodleLogin(null) },
-                            tint = colors.accentCoral.copy(alpha = if (colors.isLight) 0.14f else 0.26f),
-                            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = null,
-                                tint = if (colors.isLight) colors.accentCoral else colors.textPrimary,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Dodaj wydział",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    color = if (colors.isLight) colors.accentCoral else colors.textPrimary,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                            )
-                        }
+                        SectionTextAction(text = "Dodaj wydział", onClick = { onOpenMoodleLogin(null) })
                     },
                 ) {
                     if (state.moodleInstances.isEmpty()) {
-                        FlatSettingsRow(
+                        SettingsRow(
                             title = "Brak podłączonych wydziałów",
                             subtitle = "Dodaj wydział, aby widzieć terminy zadań i kursy.",
-                            leadingIcon = Icons.Outlined.School,
-                            leadingIconTint = colors.accentCoral,
+                            icon = Icons.Outlined.School,
+                            iconTint = colors.accentCoral,
                             onClick = { onOpenMoodleLogin(null) },
                         )
                     } else {
                         state.moodleInstances.forEachIndexed { idx, inst ->
-                            if (idx > 0) HairlineDivider(startIndent = 18.dp)
+                            if (idx > 0) SettingsDivider()
                             val userText = inst.fullName ?: inst.username ?: "Zalogowano"
                             val syncText = DateTimeFormatters.formatRelativeSync(inst.lastSyncedAtEpochMs)
-                            FlatSettingsRow(
+                            SettingsRow(
                                 title = inst.displayName,
                                 subtitle = "${inst.slug.uppercase()} · $userText · $syncText",
+                                icon = Icons.Outlined.School,
+                                iconTint = colors.accentCoral,
                                 trailing = {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .interactiveClick { onSyncMoodleInstance(inst.id) },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Refresh,
-                                            contentDescription = "Synchronizuj wydział",
-                                            tint = colors.textSecondary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .interactiveClick { onLogoutMoodleInstance(inst.id) },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.DeleteOutline,
-                                            contentDescription = "Odłącz wydział",
-                                            tint = colors.accentRose,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
+                                    SettingsIconButton(
+                                        icon = Icons.Outlined.Refresh,
+                                        description = "Synchronizuj wydział",
+                                        tint = colors.textSecondary,
+                                        onClick = { onSyncMoodleInstance(inst.id) },
+                                    )
+                                    SettingsIconButton(
+                                        icon = Icons.Outlined.DeleteOutline,
+                                        description = "Odłącz wydział",
+                                        tint = colors.accentRose,
+                                        onClick = { onLogoutMoodleInstance(inst.id) },
+                                    )
                                 },
                             )
                         }
@@ -327,23 +234,17 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. Poczta Outlook
+            // Outlook
             item {
-                SettingsGroupBlock(title = "POCZTA OUTLOOK") {
+                SettingsSection(title = "Poczta") {
                     if (state.isOutlookLoggedIn) {
                         val mailAddress = state.outlookEmail?.takeIf { it.isNotBlank() } ?: "@student.polsl.pl"
-                        FlatSettingsRow(
+                        SettingsRow(
                             title = mailAddress,
-                            subtitle = "Połączono · Microsoft 365",
-                            leadingIcon = Icons.Outlined.Mail,
-                            leadingIconTint = colors.accent,
+                            subtitle = "Outlook · Microsoft 365",
+                            icon = Icons.Outlined.Mail,
+                            iconTint = colors.accent,
                             trailing = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.accentEmerald),
-                                )
                                 if (isWide) {
                                     GlassActionButton(
                                         text = "Otwórz Outlook",
@@ -352,20 +253,20 @@ fun SettingsScreen(
                                         compact = true,
                                     )
                                 }
-                                GlassActionButton(
-                                    text = "Wyloguj",
+                                SettingsIconButton(
                                     icon = Icons.AutoMirrored.Outlined.Logout,
+                                    description = "Wyloguj z Outlooka",
+                                    tint = colors.textSecondary,
                                     onClick = onLogoutOutlook,
-                                    compact = true,
                                 )
                             },
                         )
                     } else {
-                        FlatSettingsRow(
+                        SettingsRow(
                             title = "Poczta studencka",
                             subtitle = "Niepołączono · @student.polsl.pl",
-                            leadingIcon = Icons.Outlined.Mail,
-                            leadingIconTint = colors.textSecondary,
+                            icon = Icons.Outlined.Mail,
+                            iconTint = colors.textSecondary,
                             trailing = {
                                 GlassActionButton(
                                     text = "Konfiguruj",
@@ -379,35 +280,16 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. Plany zajęć
+            // Plans
             item {
-                SettingsGroupBlock(
-                    title = "PLANY ZAJĘĆ",
+                SettingsSection(
+                    title = "Plany zajęć",
                     trailingAction = {
-                        GlassPill(
-                            onClick = onOpenAddPlan,
-                            tint = colors.accent.copy(alpha = if (colors.isLight) 0.14f else 0.26f),
-                            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = null,
-                                tint = if (colors.isLight) colors.accent else colors.textPrimary,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Dodaj plan",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    color = if (colors.isLight) colors.accent else colors.textPrimary,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                            )
-                        }
+                        SectionTextAction(text = "Dodaj plan", onClick = onOpenAddPlan)
                     },
                 ) {
                     state.plans.forEachIndexed { idx, plan ->
-                        if (idx > 0) HairlineDivider(startIndent = 52.dp)
+                        if (idx > 0) SettingsDivider()
                         val kindLabel = when (plan.kind) {
                             PlanKind.ME -> "Własny"
                             PlanKind.LECTURER -> "Prowadzący"
@@ -415,28 +297,21 @@ fun SettingsScreen(
                             PlanKind.GROUP -> "Grupa"
                         }
                         val syncText = DateTimeFormatters.formatRelativeSync(plan.lastSyncedAtEpochMs)
-                        FlatSettingsRow(
+                        SettingsRow(
                             title = plan.name,
                             subtitle = "$kindLabel · Synch.: $syncText",
-                            leadingIcon = if (plan.isActive) Icons.Outlined.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked,
-                            leadingIconTint = if (plan.isActive) colors.accent else colors.textTertiary,
+                            icon = if (plan.isActive) Icons.Outlined.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked,
+                            iconTint = if (plan.isActive) colors.accent else colors.textTertiary,
                             onClick = { onSelectPlan(plan.id) },
+                            chevron = false,
                             trailing = if (plan.id != "me") {
                                 {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .interactiveClick { onDeletePlan(plan.id) },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.DeleteOutline,
-                                            contentDescription = "Usuń plan",
-                                            tint = colors.accentRose,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
+                                    SettingsIconButton(
+                                        icon = Icons.Outlined.DeleteOutline,
+                                        description = "Usuń plan",
+                                        tint = colors.accentRose,
+                                        onClick = { onDeletePlan(plan.id) },
+                                    )
                                 }
                             } else {
                                 null
@@ -446,30 +321,40 @@ fun SettingsScreen(
                 }
             }
 
-            // 5. Wygląd (5 Jasnych + 5 Ciemnych)
+            // Appearance: theme swatches (5 light + 5 dark) and the app icon
             item {
                 val lightPresets = remember { ThemePreset.entries.filter { it.isLight } }
                 val darkPresets = remember { ThemePreset.entries.filter { !it.isLight } }
-                SettingsGroupBlock(title = "WYGLĄD") {
+                SettingsSection(title = "Wygląd") {
                     ThemePresetGroup(
-                        title = "JASNE",
+                        title = "Jasne",
                         presets = lightPresets,
                         selectedPreset = state.themePreset,
                         onSelectTheme = onSelectTheme,
                     )
-                    HairlineDivider(startIndent = 14.dp)
+                    SettingsDivider(startIndent = 16.dp)
                     ThemePresetGroup(
-                        title = "CIEMNE",
+                        title = "Ciemne",
                         presets = darkPresets,
                         selectedPreset = state.themePreset,
                         onSelectTheme = onSelectTheme,
                     )
+                    if (AppIconPlatform.isSupported) {
+                        SettingsDivider(startIndent = 16.dp)
+                        SettingsRow(
+                            title = "Ikona aplikacji",
+                            icon = Icons.Outlined.Palette,
+                            iconTint = colors.accentCoral,
+                            chevron = false,
+                        )
+                        AppIconPickerRow()
+                    }
                 }
             }
 
-            // 6. Powiadomienia i system
+            // Notifications and system
             item {
-                SettingsGroupBlock(title = "POWIADOMIENIA I SYSTEM") {
+                SettingsSection(title = "Powiadomienia") {
                     NotificationSettingsContent(
                         prefs = state.notificationPreferences,
                         onUpdate = onUpdateNotificationPrefs,
@@ -484,7 +369,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 7. Synchronizacja i eksport (plan, eksport .ics, synchronizacja notatek)
+            // Sync, export and notes sync
             item {
                 val focusManager = LocalFocusManager.current
                 var selectedMode by remember(state.notesSyncConfig.mode) {
@@ -495,30 +380,14 @@ fun SettingsScreen(
                 }
                 var tokenInput by remember { mutableStateOf("") }
 
-                SettingsGroupBlock(title = "SYNCHRONIZACJA I EKSPORT") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Automatyczne odświeżanie planu",
-                                    style = MaterialTheme.typography.titleMedium.copy(color = colors.textPrimary),
-                                )
-                                Text(
-                                    text = "Częstotliwość synchronizacji w tle",
-                                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-                                )
-                            }
-                            if (isWide) {
-                                Spacer(modifier = Modifier.width(12.dp))
+                SettingsSection(title = "Synchronizacja") {
+                    SettingsRow(
+                        title = "Odświeżanie planu",
+                        subtitle = "Jak często synchronizować w tle",
+                        icon = Icons.Outlined.Refresh,
+                        iconTint = colors.accent,
+                        trailing = if (isWide) {
+                            {
                                 SegmentedPillBar(
                                     options = AppContainer.ALLOWED_SYNC_INTERVAL_DAYS.map { it to "${it}d" },
                                     selected = state.syncIntervalDays,
@@ -526,8 +395,12 @@ fun SettingsScreen(
                                     compact = true,
                                 )
                             }
-                        }
-                        if (!isWide) {
+                        } else {
+                            null
+                        },
+                    )
+                    if (!isWide) {
+                        Box(modifier = Modifier.padding(start = SettingsTextIndent, end = 16.dp, bottom = 12.dp)) {
                             SegmentedPillBar(
                                 options = AppContainer.ALLOWED_SYNC_INTERVAL_DAYS.map { it to "${it}d" },
                                 selected = state.syncIntervalDays,
@@ -537,12 +410,12 @@ fun SettingsScreen(
                         }
                     }
 
-                    HairlineDivider(startIndent = 18.dp)
+                    SettingsDivider(startIndent = 16.dp)
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         GlassActionButton(
@@ -563,36 +436,15 @@ fun SettingsScreen(
                         )
                     }
 
-                    HairlineDivider(startIndent = 18.dp)
+                    SettingsDivider(startIndent = 16.dp)
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.CloudSync,
-                                contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Synchronizacja notatek",
-                                    style = MaterialTheme.typography.titleMedium.copy(color = colors.textPrimary),
-                                )
-                                Text(
-                                    text = "Domyślnie wyłącznie offline · opcjonalnie własny serwer lub WebDAV",
-                                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-                                )
-                            }
-                        }
-
+                    SettingsRow(
+                        title = "Synchronizacja notatek",
+                        subtitle = "Domyślnie tylko offline · opcjonalnie własny serwer lub WebDAV",
+                        icon = Icons.Outlined.CloudSync,
+                        iconTint = colors.accentEmerald,
+                    )
+                    SettingsBlock(verticalSpacing = 12.dp) {
                         SegmentedPillBar(
                             options = listOf(
                                 NotesSyncMode.DISABLED to "Tylko lokalnie",
@@ -693,65 +545,43 @@ fun SettingsScreen(
                 }
             }
 
-            // 7. Zaawansowane i informacje
+            // Advanced and about
             item {
-                SettingsGroupBlock(title = "ZAAWANSOWANE I INFORMACJE") {
+                SettingsSection(title = "Zaawansowane") {
                     val keysStatus = when {
                         state.hasConsumerOverride -> "Własne klucze zapisane"
                         state.hasConsumerCredentials -> "Skonfigurowane"
                         else -> "Wymagają konfiguracji"
                     }
-                    FlatSettingsRow(
+                    SettingsRow(
                         title = "Klucze USOS API",
-                        subtitle = keysStatus,
-                        leadingIcon = Icons.Outlined.Key,
+                        value = keysStatus,
+                        icon = Icons.Outlined.Key,
+                        iconTint = colors.textSecondary,
                         onClick = { showApiKeysDialog = true },
-                        trailing = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = colors.textTertiary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
                     )
-                    HairlineDivider(startIndent = 52.dp)
-                    FlatSettingsRow(
+                    SettingsDivider()
+                    SettingsRow(
                         title = "Pokaż wprowadzenie",
-                        subtitle = "Ponownie otwórz ekran powitalny",
-                        leadingIcon = Icons.Outlined.School,
+                        icon = Icons.Outlined.School,
+                        iconTint = colors.textSecondary,
                         onClick = onReopenOnboarding,
-                        trailing = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = colors.textTertiary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
                     )
                     if (state.update.supported) {
-                        HairlineDivider(startIndent = 52.dp)
+                        SettingsDivider()
                         UpdateSettingsRows(
                             update = state.update,
                             onCheck = onCheckUpdates,
                             onAutoCheckChange = onSetAutoCheckUpdates,
                         )
                     }
-                    HairlineDivider(startIndent = 52.dp)
-                    FlatSettingsRow(
+                    SettingsDivider()
+                    SettingsRow(
                         title = "O aplikacji PolslHub",
-                        subtitle = "v${AppBuildConfig.VERSION} · Dane wyłącznie lokalnie",
-                        leadingIcon = Icons.Outlined.Info,
+                        value = "v${AppBuildConfig.VERSION}",
+                        icon = Icons.Outlined.Info,
+                        iconTint = colors.textSecondary,
                         onClick = { showAboutDialog = true },
-                        trailing = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = colors.textTertiary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
                     )
                 }
             }
@@ -774,35 +604,132 @@ fun SettingsScreen(
     )
 }
 
+/** Avatar, name and connected services; the single prominent card of the screen. */
 @Composable
-private fun SettingsGroupBlock(
-    title: String,
-    trailingAction: (@Composable () -> Unit)? = null,
-    content: @Composable () -> Unit,
+private fun ProfileCard(
+    state: PolslHubUiState,
+    onLogin: () -> Unit,
+    onLogout: () -> Unit,
 ) {
     val colors = LocalPolslColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val loggedIn = state.isUsosLoggedIn
+    val displayName = state.usosUserDisplayName?.takeIf { it.isNotBlank() } ?: if (loggedIn) "Konto USOS" else "Nie zalogowano"
+    val services = buildList {
+        if (loggedIn) add("USOS")
+        if (state.moodleInstances.isNotEmpty()) add("Moodle ${state.moodleInstances.size}")
+        if (state.isOutlookLoggedIn) add("Outlook")
+    }
+    val status = if (services.isEmpty()) "Połącz konto USOS, aby pobrać plan" else services.joinToString(" · ")
+
+    ProminentCard(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    color = colors.textTertiary,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
-                ),
-            )
-            trailingAction?.invoke()
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(colors.accent.copy(alpha = if (colors.isLight) 0.16f else 0.30f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (loggedIn) {
+                    Text(
+                        text = computeInitials(state.usosUserDisplayName),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = colors.accent,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.Login,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = displayName,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary, fontSize = 13.sp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            if (loggedIn) {
+                GlassActionButton(
+                    text = "Wyloguj",
+                    icon = Icons.AutoMirrored.Outlined.Logout,
+                    onClick = onLogout,
+                    compact = true,
+                )
+            } else {
+                GlassActionButton(
+                    text = "Zaloguj",
+                    icon = Icons.AutoMirrored.Outlined.Login,
+                    onClick = onLogin,
+                    accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.45f),
+                    compact = true,
+                )
+            }
         }
-        GlassGroupCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-        ) {
-            content()
-        }
+    }
+}
+
+/** Quiet accent text action shown on the right of a section caption. */
+@Composable
+private fun SectionTextAction(text: String, onClick: () -> Unit) {
+    val colors = LocalPolslColors.current
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge.copy(
+            color = colors.accent,
+            fontWeight = FontWeight.SemiBold,
+        ),
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .interactiveClick(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+private fun SettingsIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .interactiveClick(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = tint,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 
@@ -817,17 +744,16 @@ private fun ThemePresetGroup(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.labelSmall.copy(
-                color = colors.textTertiary,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp,
+            style = MaterialTheme.typography.labelMedium.copy(
+                color = colors.textSecondary,
+                fontWeight = FontWeight.SemiBold,
             ),
-            modifier = Modifier.padding(horizontal = 2.dp),
+            modifier = Modifier.padding(horizontal = 4.dp),
         )
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val columns = if (maxWidth >= 440.dp) 5 else 3
@@ -882,11 +808,9 @@ private fun ThemeSwatchTile(
             .clip(RoundedCornerShape(14.dp))
             .then(
                 if (selected) {
-                    Modifier
-                        .background(colors.glassActivePillTint)
-                        .border(1.5.dp, colors.accent, RoundedCornerShape(14.dp))
+                    Modifier.border(1.5.dp, colors.accent, RoundedCornerShape(14.dp))
                 } else {
-                    Modifier.background(colors.glassSubtleTint)
+                    Modifier
                 },
             )
             .interactiveClick(onClick = onClick)
