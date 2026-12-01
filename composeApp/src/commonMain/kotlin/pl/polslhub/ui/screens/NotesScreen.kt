@@ -334,6 +334,7 @@ fun NotesScreen(
                                 onOpen = { onSelectNote(group.prominent.id) },
                                 actions = noteActions(group.prominent, onTogglePin, requestDelete),
                                 enableHover = isWide,
+                                selected = isWide && state.selectedNoteId == group.prominent.id,
                             )
                         }
                     }
@@ -350,6 +351,7 @@ fun NotesScreen(
                                     actions = noteActions(note, onTogglePin, requestDelete),
                                     modifier = Modifier.weight(1f),
                                     enableHover = isWide,
+                                    selected = isWide && state.selectedNoteId == note.id,
                                 )
                             }
                             repeat((columns - rowNotes.size).coerceAtLeast(0)) {

@@ -21,8 +21,8 @@ internal object DesktopOs {
 }
 
 actual object PlatformInfo {
-    actual val hasOverlayBlurSetting: Boolean = false
-    actual val supportsOverlayBlur: Boolean = false
+    actual val hasOverlayBlurSetting: Boolean = true
+    actual val supportsOverlayBlur: Boolean = true
     actual val supportsTray: Boolean by lazy {
         if (GraphicsEnvironment.isHeadless()) return@lazy false
         // AWT SystemTray relies on legacy XEmbed, which is absent on pure Wayland compositors

@@ -122,6 +122,7 @@ import pl.polslhub.ui.util.DateTimeFormatters
 import pl.polslhub.ui.theme.LocalChromeHazeState
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.PerfFlags
 import pl.polslhub.ui.theme.PolslFrostedBackdrop
 import pl.polslhub.ui.theme.PolslHubTheme
 import pl.polslhub.ui.theme.PolslShapes
@@ -236,9 +237,9 @@ fun App(
     }
 
     // Overlay cards (menus, sheets, dialogs, banner) blur the app content beneath their own bounds through
-    // this state. Off on desktop / API < 31 / when the setting is off / on Mail (native WebView can't be sampled).
+    // this state. Off on API < 31 / when the setting is off / when POLSLHUB_NO_BLUR=1 / on Mail (native WebView).
     val overlayHaze = if (state.overlayBlurEnabled && PlatformInfo.supportsOverlayBlur &&
-        state.currentDestination != AppDestination.MAIL
+        !PerfFlags.noBlur && state.currentDestination != AppDestination.MAIL
     ) chromeHazeState else null
 
     PolslHubTheme(

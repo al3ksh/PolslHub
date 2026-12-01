@@ -2,6 +2,7 @@ package pl.polslhub.ui
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
@@ -283,6 +284,79 @@ class PlanWideVisualQaTest {
                         vm.uiState.first { it.activePlan?.id == "lecturer:108" }
                     }
                     capture("wide_plan_other_plan.png")
+
+                    // Frosted overlays on desktop over the wide Plan (Obsidian, own plan)
+                    vm.selectActivePlan("me")
+                    vm.selectDate(today)
+                    withTimeout(2_000L) {
+                        vm.uiState.first { it.activePlan?.id == "me" }
+                    }
+                    // 1) CommandPaletteDialog (in-scene frosted overlay)
+                    vm.openCommandPalette()
+                    capture("wide_plan_frosted_palette.png", frames = 6)
+                    vm.closeCommandPalette()
+
+                    // 2) GlassDialog (AddPlanDialog)
+                    vm.openAddPlanDialog()
+                    capture("wide_plan_frosted_dialog.png", frames = 6)
+                    vm.dismissAddPlanDialog()
+                    repeat(3) { scene.render(nanoTime); nanoTime += 300_000_000L }
+
+                    // 3) Right-click context menu (DropdownMenu / Popup) over Wednesday 10:15 block
+                    val ctxPos = Offset(760f * density, 380f * density)
+                    scene.sendPointerEvent(PointerEventType.Move, ctxPos)
+                    scene.render(nanoTime); nanoTime += 16_000_000L
+                    scene.sendPointerEvent(
+                        eventType = PointerEventType.Press,
+                        position = ctxPos,
+                        buttons = PointerButtons(isSecondaryPressed = true),
+                    )
+                    scene.sendPointerEvent(
+                        eventType = PointerEventType.Release,
+                        position = ctxPos,
+                        buttons = PointerButtons(isSecondaryPressed = false),
+                    )
+                    capture("wide_plan_frosted_context_menu.png", frames = 6)
+
+                    // Dismiss context menu by clicking empty area, then open PlanPickerPopup
+                    val dismissPos = Offset(400f * density, 700f * density)
+                    scene.sendPointerEvent(PointerEventType.Press, dismissPos)
+                    scene.sendPointerEvent(PointerEventType.Release, dismissPos)
+                    repeat(4) { scene.render(nanoTime); nanoTime += 300_000_000L }
+                    val planBtnPos = Offset(268f * density, 88f * density)
+                    scene.sendPointerEvent(PointerEventType.Move, planBtnPos)
+                    scene.sendPointerEvent(PointerEventType.Press, planBtnPos)
+                    scene.sendPointerEvent(PointerEventType.Release, planBtnPos)
+                    capture("wide_plan_frosted_plan_menu.png", frames = 6)
+
+                    // Dismiss plan menu, then open WeekPickerPopup
+                    scene.sendPointerEvent(PointerEventType.Press, dismissPos)
+                    scene.sendPointerEvent(PointerEventType.Release, dismissPos)
+                    repeat(4) { scene.render(nanoTime); nanoTime += 300_000_000L }
+                    val calBtnPos = Offset(996f * density, 82f * density)
+                    scene.sendPointerEvent(PointerEventType.Move, calBtnPos)
+                    scene.sendPointerEvent(PointerEventType.Press, calBtnPos)
+                    scene.sendPointerEvent(PointerEventType.Release, calBtnPos)
+                    capture("wide_plan_frosted_week_picker.png", frames = 6)
+
+                    // Dismiss calendar, then show FloatingStatusBanner
+                    scene.sendPointerEvent(PointerEventType.Press, dismissPos)
+                    scene.sendPointerEvent(PointerEventType.Release, dismissPos)
+                    repeat(4) { scene.render(nanoTime); nanoTime += 300_000_000L }
+                    vm.exportActivePlanToIcs()
+                    withTimeout(2_000L) {
+                        vm.uiState.first { it.banner != null }
+                    }
+                    capture("wide_plan_frosted_banner.png", frames = 6)
+                    vm.dismissBanner()
+
+                    // Light theme frosted menu check
+                    vm.setThemePreset(ThemePreset.LIGHT)
+                    repeat(4) { scene.render(nanoTime); nanoTime += 300_000_000L }
+                    scene.sendPointerEvent(PointerEventType.Move, planBtnPos)
+                    scene.sendPointerEvent(PointerEventType.Press, planBtnPos)
+                    scene.sendPointerEvent(PointerEventType.Release, planBtnPos)
+                    capture("wide_plan_light_frosted_menu.png", frames = 6)
                 } finally {
                     scene.close()
                 }

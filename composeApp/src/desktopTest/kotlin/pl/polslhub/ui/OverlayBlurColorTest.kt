@@ -1,6 +1,7 @@
 package pl.polslhub.ui
 
 import androidx.compose.ui.graphics.Color
+import pl.polslhub.platform.PlatformInfo
 import pl.polslhub.ui.components.overlaySurfaceColor
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -8,6 +9,12 @@ import kotlin.test.assertTrue
 
 class OverlayBlurColorTest {
     private val base = Color(0xFAFFFFFF)
+
+    @Test
+    fun desktopSupportsOverlayBlurAndSetting() {
+        assertTrue(PlatformInfo.hasOverlayBlurSetting)
+        assertTrue(PlatformInfo.supportsOverlayBlur)
+    }
 
     @Test
     fun blurActiveIsTranslucent() {

@@ -139,6 +139,7 @@ class NotesChangesVisualQaRenderTest {
                     density: Float,
                     prepare: () -> Unit,
                     tapDp: Offset? = null,
+                    hoverDp: Offset? = null,
                 ) {
                     val scene = ImageComposeScene(
                         width = (widthDp * density).toInt(),
@@ -151,6 +152,11 @@ class NotesChangesVisualQaRenderTest {
                         prepare()
                         var t = 0L
                         repeat(4) { scene.render(t); t += 300_000_000L }
+                        if (hoverDp != null) {
+                            val p = Offset(hoverDp.x * density, hoverDp.y * density)
+                            scene.sendPointerEvent(PointerEventType.Move, p)
+                            repeat(4) { scene.render(t); t += 300_000_000L }
+                        }
                         if (tapDp != null) {
                             val p = Offset(tapDp.x * density, tapDp.y * density)
                             scene.sendPointerEvent(PointerEventType.Press, p)
@@ -178,7 +184,17 @@ class NotesChangesVisualQaRenderTest {
                 }, tapDp = PLAN_CHIP_DP)
                 render("notes_desktop.png", 1220, 820, 1.5f, {
                     vm.selectDestination(AppDestination.NOTES)
+                    vm.selectNote(null)
                 })
+                render("notes_desktop_hover.png", 1220, 820, 1.5f, {
+                    vm.selectDestination(AppDestination.NOTES)
+                    vm.selectNote(null)
+                }, hoverDp = Offset(340f, 260f))
+                render("notes_desktop_selected.png", 1220, 820, 1.5f, {
+                    vm.selectDestination(AppDestination.NOTES)
+                    vm.selectNote("n1")
+                })
+                vm.selectNote(null)
                 render("changes_desktop.png", 1220, 820, 1.5f, {
                     vm.selectDestination(AppDestination.CHANGES)
                 })

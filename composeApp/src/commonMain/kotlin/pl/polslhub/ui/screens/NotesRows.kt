@@ -1,6 +1,7 @@
 package pl.polslhub.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,13 +25,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import pl.polslhub.model.StudentNote
 import pl.polslhub.ui.components.LongPressAction
@@ -114,6 +119,19 @@ private fun courseColor(name: String?): Color {
 
 private val Tabular = TextStyle(fontFeatureSettings = "tnum")
 
+private fun Modifier.selectedLeftAccentBar(color: Color, insetY: Dp = 8.dp): Modifier =
+    drawBehind {
+        val barW = 3.dp.toPx()
+        val insetPx = insetY.toPx()
+        val barH = (size.height - insetPx * 2f).coerceAtLeast(0f)
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(-barW, insetPx),
+            size = Size(barW * 2f, barH),
+            cornerRadius = CornerRadius(barW, barW),
+        )
+    }
+
 /** Light list row: title, one/two line preview, subject with colour dot, relative date. No card. */
 @Composable
 internal fun NoteRow(
@@ -122,62 +140,99 @@ internal fun NoteRow(
     actions: List<LongPressAction>,
     modifier: Modifier = Modifier,
     enableHover: Boolean = false,
+    selected: Boolean = false,
 ) {
     val colors = LocalPolslColors.current
-    LongPressMenuBox(
-        actions = actions,
-        onClick = onOpen,
-        modifier = modifier,
-        shape = if (enableHover) RectangleShape else RoundedCornerShape(12.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (enableHover) Modifier.wideHoverRow(enabled = true, showHandCursor = true) else Modifier)
-                .lightRow(hairline = true)
-                .padding(horizontal = 4.dp, vertical = 12.dp),
+    if (!enableHover) {
+        LongPressMenuBox(
+            actions = actions,
+            onClick = onOpen,
+            modifier = modifier,
+            shape = RoundedCornerShape(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .lightRow(hairline = true)
+                    .padding(horizontal = 4.dp, vertical = 12.dp),
             ) {
-                Text(
-                    text = note.title.ifBlank { "Bez tytułu" },
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        color = colors.textPrimary,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (note.pinned) {
-                    Icon(
-                        imageVector = Icons.Filled.PushPin,
-                        contentDescription = "Przypięta",
-                        tint = colors.accent,
-                        modifier = Modifier.size(13.dp),
+                NoteRowContent(note = note, selected = false)
+            }
+        }
+        return
+    }
+
+    val rowShape = RoundedCornerShape(10.dp)
+    val selectedBg = colors.accent.copy(alpha = if (colors.isLight) 0.10f else 0.14f)
+    val accentColor = colors.accent
+    Column(modifier = modifier.lightRow(hairline = true)) {
+        LongPressMenuBox(
+            actions = actions,
+            onClick = onOpen,
+            modifier = Modifier.fillMaxWidth(),
+            shape = rowShape,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(rowShape)
+                    .then(
+                        if (selected) {
+                            Modifier.background(selectedBg).selectedLeftAccentBar(accentColor)
+                        } else {
+                            Modifier
+                        },
                     )
-                }
-                Text(
-                    text = DateTimeFormatters.formatRelativeSync(note.updatedAtEpochMs),
-                    style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary).merge(Tabular),
-                    maxLines = 1,
-                )
+                    .padding(start = 12.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
+            ) {
+                NoteRowContent(note = note, selected = selected)
             }
-            if (note.body.isNotBlank()) {
-                Text(
-                    text = note.body.trim().replace(Regex("\\s*\\n\\s*"), " · "),
-                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-            SubjectLine(note, modifier = Modifier.padding(top = 6.dp))
         }
     }
+}
+
+@Composable
+private fun NoteRowContent(note: StudentNote, selected: Boolean) {
+    val colors = LocalPolslColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = note.title.ifBlank { "Bez tytułu" },
+            style = MaterialTheme.typography.titleSmall.copy(
+                color = if (selected) colors.accent else colors.textPrimary,
+                fontWeight = FontWeight.Bold,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (note.pinned) {
+            Icon(
+                imageVector = Icons.Filled.PushPin,
+                contentDescription = "Przypięta",
+                tint = colors.accent,
+                modifier = Modifier.size(13.dp),
+            )
+        }
+        Text(
+            text = DateTimeFormatters.formatRelativeSync(note.updatedAtEpochMs),
+            style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary).merge(Tabular),
+            maxLines = 1,
+        )
+    }
+    if (note.body.isNotBlank()) {
+        Text(
+            text = note.body.trim().replace(Regex("\\s*\\n\\s*"), " · "),
+            style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+    SubjectLine(note, modifier = Modifier.padding(top = 6.dp))
 }
 
 @Composable
@@ -207,26 +262,47 @@ internal fun ProminentNote(
     onOpen: () -> Unit,
     actions: List<LongPressAction>,
     enableHover: Boolean = false,
+    selected: Boolean = false,
 ) {
     val colors = LocalPolslColors.current
+    val cardShape = RoundedCornerShape(20.dp)
+    val accentColor = colors.accent
     LongPressMenuBox(
         actions = actions,
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = cardShape,
     ) {
         ProminentCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (enableHover) Modifier.wideHoverRow(enabled = true, showHandCursor = true) else Modifier)
+                    .then(
+                        if (enableHover && selected) {
+                            Modifier
+                                .border(1.dp, accentColor.copy(alpha = 0.45f), cardShape)
+                                .drawBehind {
+                                    val barW = 3.dp.toPx()
+                                    val insetY = 12.dp.toPx()
+                                    val barH = (size.height - insetY * 2f).coerceAtLeast(0f)
+                                    drawRoundRect(
+                                        color = accentColor,
+                                        topLeft = Offset(-barW, insetY),
+                                        size = Size(barW * 2f, barH),
+                                        cornerRadius = CornerRadius(barW, barW),
+                                    )
+                                }
+                        } else {
+                            Modifier
+                        },
+                    )
                     .padding(16.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = note.title.ifBlank { "Bez tytułu" },
                         style = MaterialTheme.typography.titleMedium.copy(
-                            color = colors.textPrimary,
+                            color = if (enableHover && selected) colors.accent else colors.textPrimary,
                             fontWeight = FontWeight.ExtraBold,
                         ),
                         maxLines = 2,
