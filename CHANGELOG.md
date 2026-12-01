@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.0 — 2026-12-01
+
+- **Nowy wygląd na komputerze:** płaski pasek boczny z wyszukiwarką (Ctrl K), duże nagłówki, płaskie listy bez ramek. Wiersze podświetlają się pod kursorem, a prawy klik otwiera menu kontekstowe.
+- **Plan (komputer):** czytelniejsza siatka tygodnia z linią „teraz”, podpowiedź po najechaniu na zajęcia, paski obciążenia dni i informacja o następnych zajęciach.
+- **Kursy (komputer):** lista kursów po lewej, szczegóły po prawej — bez przechodzenia tam i z powrotem.
+- **Rozmycie tła na komputerze:** menu, kalendarz, wybór planu i paleta komend są matowe.
+- **Notatki:** wybrana notatka wyróżniona paskiem akcentu.
+- **Poprawki:** po ręcznym sprawdzeniu aktualizacji lista przewija się do samej góry; plan tygodnia na telefonie nie wysypuje się przy zajęciach kończących się późnym wieczorem.
+
 ## 1.4.1 — 2026-11-30
 
 - **Rozmycie tła:** szczegóły zajęć (przeciągany arkusz) i paleta komend też są matowe — rozmycie podąża za arkuszem przy przeciąganiu. Pozostałe okna bez rozmycia mają pełne tło, nic nie prześwituje.
