@@ -355,7 +355,7 @@ private fun WideCourseMasterRow(
         actions = actions,
         onClick = onSelect,
         modifier = Modifier.fillMaxWidth(),
-        shape = RectangleShape,
+        shape = RoundedCornerShape(10.dp),
     ) {
         Column(
             modifier = Modifier

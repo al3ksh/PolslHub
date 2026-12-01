@@ -26,7 +26,8 @@ class PolslSyncWorker(
 }
 
 /**
- * Daily WorkManager job checking new USOS/Moodle grades and upcoming 24h assignment deadlines.
+ * Light WorkManager job (every 6 h): plan changes in the coming weeks, new USOS/Moodle grades,
+ * mail and upcoming 24h assignment deadlines.
  */
 class DailyGradesAndDeadlinesWorker(
     appContext: Context,

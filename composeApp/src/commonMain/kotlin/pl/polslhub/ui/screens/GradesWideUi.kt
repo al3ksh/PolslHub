@@ -1,5 +1,6 @@
 package pl.polslhub.ui.screens
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -206,7 +207,7 @@ private fun WideSectionHeaderRow(
         actions = actions,
         onClick = onToggle,
         modifier = Modifier.fillMaxWidth(),
-        shape = RectangleShape,
+        shape = RoundedCornerShape(10.dp),
     ) {
         Row(
             modifier = Modifier
@@ -319,7 +320,7 @@ private fun WideUsosGradeRow(grade: UsosGrade, hairline: Boolean) {
         actions = actions,
         onClick = {},
         modifier = Modifier.fillMaxWidth().padding(start = 28.dp).lightRow(hairline),
-        shape = RectangleShape,
+        shape = RoundedCornerShape(10.dp),
     ) {
         Row(
             modifier = Modifier

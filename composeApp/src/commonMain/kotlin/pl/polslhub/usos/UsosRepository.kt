@@ -15,6 +15,7 @@ import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.atTime
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.plus
@@ -209,7 +210,11 @@ class UsosRepository(
         return syncPlan(active.id)
     }
 
-    suspend fun syncPlan(planId: String): SyncResult {
+    /**
+     * Syncs [planId] from USOS. With [windowDays] only the next [windowDays] days (from today) are fetched,
+     * compared and replaced; lessons outside that window stay as they are. Used by the cheap daily check.
+     */
+    suspend fun syncPlan(planId: String, windowDays: Int? = null): SyncResult {
         val plan = planQueries.selectPlanById(planId).executeAsOneOrNull()?.toDomain()
             ?: return SyncResult.Error("Nie znaleziono planu o ID '$planId'.", isNetworkOrServerError = false)
 
@@ -222,11 +227,23 @@ class UsosRepository(
 
         return try {
             val nowMs = clockMillis()
-            val newLessons = fetchSemesterLessons(plan, nowMs)
-
-            val oldLessons = planQueries.selectLessonsByPlan(plan.id)
+            val allOldLessons = planQueries.selectLessonsByPlan(plan.id)
                 .executeAsList()
                 .map { it.toDomain() }
+            val today = Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(timeZone).date
+            val window: LongRange? = windowDays?.let { daysCount ->
+                val fromMs = today.atStartOfDayIn(timeZone).toEpochMilliseconds()
+                val toMs = today.plus(daysCount, DateTimeUnit.DAY).atStartOfDayIn(timeZone).toEpochMilliseconds()
+                fromMs until toMs
+            }
+            val newLessons = if (windowDays != null && window != null) {
+                fetchLessons(plan, nowMs, today, today.plus(windowDays - 1, DateTimeUnit.DAY))
+                    .filter { it.startEpochMs in window }
+            } else {
+                fetchSemesterLessons(plan, nowMs)
+            }
+            val oldLessons = if (window != null) allOldLessons.filter { it.startEpochMs in window } else allOldLessons
+            val keptLessons = if (window != null) allOldLessons.filter { it.startEpochMs !in window } else emptyList()
 
             val shouldDiff = plan.lastSyncedAtEpochMs != null || oldLessons.isNotEmpty()
             val detectedChanges = if (shouldDiff) {
@@ -243,7 +260,7 @@ class UsosRepository(
 
             database.transaction {
                 planQueries.deleteLessonsByPlan(plan.id)
-                for (lesson in newLessons) {
+                for (lesson in keptLessons + newLessons) {
                     planQueries.upsertLesson(
                         id = lesson.id,
                         plan_id = lesson.planId,
@@ -326,7 +343,10 @@ class UsosRepository(
     private suspend fun fetchSemesterLessons(plan: Plan, nowMs: Long): List<Lesson> {
         val today = Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(timeZone).date
         val (startDate, endDate) = resolveSemesterWindow(today)
+        return fetchLessons(plan, nowMs, startDate, endDate)
+    }
 
+    private suspend fun fetchLessons(plan: Plan, nowMs: Long, startDate: LocalDate, endDate: LocalDate): List<Lesson> {
         val rawActivities = fetchActivitiesSequentially(plan, startDate, endDate)
 
         val lecturerIds = rawActivities

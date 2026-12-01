@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.1 — 2026-12-01
+
+- **Sprawdzanie w tle co 6 godzin** (ok. 2:00, 8:00, 14:00, 20:00): plan na najbliższe 3 tygodnie, oceny, Moodle i poczta — powiadomienia o zmianach przychodzą szybciej. Cały semestr nadal pobierany co kilka dni lub ręcznie.
+- **Komputer:** po aktualizacji aplikacja sama uruchamia się ponownie.
+- **Komputer:** tylko jedna działająca kopia aplikacji — ponowne uruchomienie pokazuje już otwarte okno.
+- **Komputer:** zaokrąglone podświetlenie wierszy pod kursorem zamiast kanciastej ramki.
+
 ## 1.5.0 — 2026-12-01
 
 - **Nowy wygląd na komputerze:** płaski pasek boczny z wyszukiwarką (Ctrl K), duże nagłówki, płaskie listy bez ramek. Wiersze podświetlają się pod kursorem, a prawy klik otwiera menu kontekstowe.

@@ -1519,7 +1519,7 @@ internal fun ModuleFlatRow(
         LongPressMenuBox(
             actions = actions,
             onClick = { if (safeUrl != null) onOpenUrl(safeUrl) else if (hasFile) onDownload() },
-            shape = if (wideHover) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(10.dp),
         ) { rowContent() }
     } else {
         rowContent()

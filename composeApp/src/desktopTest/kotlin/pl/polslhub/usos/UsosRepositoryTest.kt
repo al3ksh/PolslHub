@@ -831,4 +831,63 @@ class UsosRepositoryTest {
         assertEquals(9.0, nodesById["201"]?.points)
         assertEquals(10.0, nodesById["201"]?.maxPoints)
     }
+    @Test
+    fun windowedDailySyncFetchesOnlyComingWeekAndKeepsLaterLessons() = runTest {
+        val db = createPolslHubDatabase(InMemoryDatabaseDriverFactory())
+        var room = "123"
+        val nowMs = LocalDateTime.parse("2026-10-05T07:00:00").toInstant(tz).toEpochMilliseconds()
+        val ttRequests = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/services/terms/terms_index" -> respond(
+                    content = """[{"id":"2026/2027-Z","name":{"pl":"Z","en":"W"},"start_date":"2026-10-05","end_date":"2026-10-18","finish_date":"2026-10-18","order_key":95.0,"is_active":true}]""",
+                    status = HttpStatusCode.OK,
+                    headers = jsonHeaders,
+                )
+                "/services/tt/user" -> {
+                    val start = request.url.parameters["start"] ?: ""
+                    ttRequests.add("$start/${request.url.parameters["days"]}")
+                    val body = if (start == "2026-10-05") "[{\"type\":\"classgroup\",\"start_time\":\"2026-10-05 10:00:00\",\"end_time\":\"2026-10-05 11:30:00\",\"name\":{\"pl\":\"Algorytmy - Wykład\",\"en\":\"\"},\"course_id\":\"RAU-ALG\",\"course_name\":{\"pl\":\"Algorytmy\",\"en\":\"Algorithms\"},\"classtype_name\":{\"pl\":\"Wykład\",\"en\":\"Lecture\"},\"group_number\":1,\"building_name\":{\"pl\":\"AEiI\",\"en\":\"\"},\"room_number\":\"${room}\",\"lecturer_ids\":[10],\"unit_id\":\"u-alg\",\"frequency\":\"every_week\"}]" else "[{\"type\":\"classgroup\",\"start_time\":\"2026-10-12 10:00:00\",\"end_time\":\"2026-10-12 11:30:00\",\"name\":{\"pl\":\"Algorytmy - Wykład\",\"en\":\"\"},\"course_id\":\"RAU-ALG\",\"course_name\":{\"pl\":\"Algorytmy\",\"en\":\"Algorithms\"},\"classtype_name\":{\"pl\":\"Wykład\",\"en\":\"Lecture\"},\"group_number\":1,\"building_name\":{\"pl\":\"AEiI\",\"en\":\"\"},\"room_number\":\"123\",\"lecturer_ids\":[10],\"unit_id\":\"u-alg\",\"frequency\":\"every_week\"}]"
+                    respond(body, HttpStatusCode.OK, jsonHeaders)
+                }
+                "/services/users/users" -> respond(
+                    content = """{"10":{"id":"10","first_name":"Jan","last_name":"Kowalski","titles":{"before":"dr inż.","after":null}}}""",
+                    status = HttpStatusCode.OK,
+                    headers = jsonHeaders,
+                )
+                else -> respond("Not found", HttpStatusCode.NotFound)
+            }
+        }
+        val http = HttpClient(engine)
+        val oauth = UsosOAuthClient(http, loggedInSecrets())
+        val api = UsosApiClient(http, oauth, retryDelaysMs = listOf(1L, 1L))
+        val repo = UsosRepository(db, api, oauth, clockMillis = { nowMs })
+        val plan = repo.ensureDefaultPlan()
+
+        assertIs<SyncResult.Success>(repo.syncPlan(plan.id))
+        assertEquals(2, repo.getLessonsForPlan(plan.id).size)
+
+        room = "204"
+        ttRequests.clear()
+        val res = repo.syncPlan(plan.id, windowDays = 7)
+        assertIs<SyncResult.Success>(res)
+        // One timetable request for the coming week, no semester lookup.
+        assertEquals(listOf("2026-10-05/7"), ttRequests)
+        assertEquals(2, repo.getLessonsForPlan(plan.id).size)
+        assertEquals("204", repo.getLessonsForDay(plan.id, LocalDate(2026, 10, 5))[0].room)
+        assertEquals("123", repo.getLessonsForDay(plan.id, LocalDate(2026, 10, 12))[0].room)
+        val changes = repo.getChangesByPlan(plan.id)
+        assertEquals(1, changes.size)
+        assertEquals(ChangeKind.ROOM, changes[0].kind)
+    }
+
+    @Test
+    fun lightCheckRunsAtFixedSixHourSlots() {
+        fun at(iso: String) = LocalDateTime.parse(iso).toInstant(tz).toEpochMilliseconds()
+        fun next(iso: String) = pl.polslhub.platform.BackgroundSyncRegistry.millisUntilNextLightCheck(at(iso))
+        assertEquals(60L * 60_000L, next("2026-12-01T19:00:00"))
+        assertEquals(6L * 3_600_000L, next("2026-12-01T20:00:00"))
+        assertEquals(5L * 3_600_000L, next("2026-12-01T21:00:00"))
+        assertEquals(30L * 60_000L, next("2026-12-01T07:30:00"))
+    }
 }

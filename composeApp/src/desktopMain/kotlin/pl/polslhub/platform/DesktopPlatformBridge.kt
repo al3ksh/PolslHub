@@ -356,9 +356,10 @@ class DesktopPlatformBridge :
             }
         }
 
+        // Light check every 6 h (2:00, 8:00, 14:00, 20:00) while the app (or its tray icon) is running.
         dailySyncJob = scope.launch {
             while (isActive) {
-                delay(DAILY_INTERVAL_MS)
+                delay(BackgroundSyncRegistry.millisUntilNextLightCheck(System.currentTimeMillis()))
                 runCatching { BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_DAILY) }
             }
         }
@@ -433,7 +434,6 @@ class DesktopPlatformBridge :
     }
 
     companion object {
-        private const val DAILY_INTERVAL_MS = 24L * 3_600_000L
         private const val LINUX_NOTIFY_EXPIRE_MS = 6_500
 
         internal fun buildLinuxNotifySendCommand(title: String, body: String): List<String> = listOf(

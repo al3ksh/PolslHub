@@ -412,7 +412,7 @@ private fun ChangeRow(
         actions = actions,
         onClick = { if (!change.seen) onMarkSeen() },
         modifier = Modifier.fillMaxWidth(),
-        shape = if (isWide) RectangleShape else RoundedCornerShape(12.dp),
+        shape = if (isWide) RoundedCornerShape(10.dp) else RoundedCornerShape(12.dp),
     ) {
         Column(
             modifier = Modifier

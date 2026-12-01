@@ -162,9 +162,13 @@ class SyncCoordinator(
         val scheduleResult: SyncResult = when (trigger) {
             SyncTrigger.MANUAL,
             SyncTrigger.PERIODIC_SCHEDULE,
+            SyncTrigger.PERIODIC_DAILY,
             -> {
                 val maxChangeIdBefore = usosRepository.getAllChanges().maxOfOrNull { it.id } ?: 0L
-                val result = usosRepository.syncPlan(activePlan.id)
+                // The frequent light check only looks at the coming weeks: a few cheap USOS requests.
+                // The whole semester is fetched by PERIODIC_SCHEDULE (every few days) and MANUAL.
+                val windowDays = if (trigger == SyncTrigger.PERIODIC_DAILY) DAILY_PLAN_WINDOW_DAYS else null
+                val result = usosRepository.syncPlan(activePlan.id, windowDays)
                 val newChanges = usosRepository.getChangesByPlan(activePlan.id)
                     .filter { it.id > maxChangeIdBefore }
                 newChangesCount = newChanges.size
@@ -183,10 +187,6 @@ class SyncCoordinator(
                 }
                 result
             }
-            SyncTrigger.PERIODIC_DAILY -> SyncResult.Success(
-                syncedAtEpochMs = clockMillis(),
-                itemsUpdated = 0,
-            )
         }
 
         val gradesResult = if (usosLoggedIn) {
@@ -417,6 +417,7 @@ class SyncCoordinator(
         const val KEY_NOTIFIED_DEADLINES = "notified_deadline_ids"
         const val DEADLINE_DEDUP_WINDOW_MS = 48L * 3_600_000L
         const val NOTIF_ID_PLAN_CHANGES = 1001
+        const val DAILY_PLAN_WINDOW_DAYS = 21
         const val NOTIF_ID_GRADES = 1002
         const val NOTIF_ID_DEADLINES = 1003
         const val NOTIF_ID_MAIL = 1004

@@ -57,6 +57,8 @@ private const val TEST_NOTIFICATION_ID = 1999
 
 fun main(args: Array<String>) {
     pl.polslhub.ui.theme.PerfFlags.noBlur = System.getenv("POLSLHUB_NO_BLUR") == "1"
+    // A second launch only brings the running window to the front.
+    if (!pl.polslhub.platform.SingleInstance.acquire()) return
     runApp(args)
 }
 
@@ -124,6 +126,12 @@ private fun runApp(args: Array<String>) = application {
     val openMainWindow: () -> Unit = {
         windowVisible = true
         bringToFrontRequest++
+    }
+    DisposableEffect(Unit) {
+        pl.polslhub.platform.SingleInstance.onShowRequested = {
+            javax.swing.SwingUtilities.invokeLater { openMainWindow() }
+        }
+        onDispose { pl.polslhub.platform.SingleInstance.onShowRequested = null }
     }
     var mainWindowFocused by remember { mutableStateOf("--minimized" !in args) }
     val toastQueue = remember { mutableStateListOf<InAppNotification>() }

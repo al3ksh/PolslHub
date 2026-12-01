@@ -65,7 +65,7 @@ internal fun Modifier.wideHoverRow(
     return this
         .then(if (showHandCursor && enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
         .hoverable(interactionSource = interactionSource, enabled = enabled)
-        .background(bg)
+        .background(bg, RoundedCornerShape(10.dp))
         .then(
             if (selected && showLeftAccentBar) {
                 Modifier.clipToBounds().drawBehind {

@@ -187,13 +187,20 @@ class AndroidPlatformBridge(
             periodicSyncRequest,
         )
 
+        // Light check every 6 h (~2:00, 8:00, 14:00, 20:00): plan for the coming weeks, grades, Moodle, mail.
         val dailyRequest = PeriodicWorkRequestBuilder<DailyGradesAndDeadlinesWorker>(
-            24L,
+            BackgroundSyncRegistry.LIGHT_CHECK_INTERVAL_HOURS.toLong(),
             TimeUnit.HOURS,
         )
             .setConstraints(networkConstraints)
+            .setInitialDelay(
+                BackgroundSyncRegistry.millisUntilNextLightCheck(System.currentTimeMillis()),
+                TimeUnit.MILLISECONDS,
+            )
             .build()
 
+        // Older versions ran this job once a day at a random hour under a different name.
+        workManager.cancelUniqueWork(WORK_DAILY_SYNC_LEGACY)
         workManager.enqueueUniquePeriodicWork(
             WORK_DAILY_SYNC,
             ExistingPeriodicWorkPolicy.KEEP,
@@ -239,7 +246,8 @@ class AndroidPlatformBridge(
     companion object {
         private const val EXPORTS_DIR_NAME = "exports"
         const val WORK_PERIODIC_SYNC = "polslhub_periodic_sync"
-        const val WORK_DAILY_SYNC = "polslhub_daily_sync"
+        const val WORK_DAILY_SYNC = "polslhub_light_check_6h"
+        private const val WORK_DAILY_SYNC_LEGACY = "polslhub_daily_sync"
         const val WORK_WIDGET_REFRESH = "polslhub_widget_refresh"
 
         fun ensureNotificationChannels(context: Context) {

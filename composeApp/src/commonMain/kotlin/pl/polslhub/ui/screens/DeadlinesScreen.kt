@@ -498,7 +498,7 @@ private fun DeadlineRow(
         actions = assignmentActions(assignment, onClick),
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = if (isWide) RectangleShape else RoundedCornerShape(14.dp),
+        shape = if (isWide) RoundedCornerShape(10.dp) else RoundedCornerShape(14.dp),
     ) {
         Row(
             modifier = Modifier
