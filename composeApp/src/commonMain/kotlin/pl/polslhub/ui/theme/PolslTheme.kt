@@ -617,13 +617,18 @@ fun Modifier.glassSurface(
 ): Modifier = frostedGlass(hazeState, shape, tint, bevelBrush, blurRadius, borderWidth, enableLiveBlur)
 
 /**
- * Full-bleed static organic multi-stop mesh backdrop.
+ * Full-bleed static organic multi-stop mesh backdrop, or solid theme background when [solid] is true.
  */
 @Composable
 fun PolslFrostedBackdrop(
     preset: ThemePreset,
     modifier: Modifier = Modifier,
+    solid: Boolean = false,
 ) {
+    if (solid) {
+        Spacer(modifier = modifier.fillMaxSize().background(presetBackgroundColor(preset)))
+        return
+    }
     if (PerfFlags.cacheBackdrop) {
         // Desktop: the three full-screen radial gradients were being re-recorded and re-rasterised on every
         // frame of every transition. Rasterise once per (size, preset) and just blit the bitmap afterwards.
@@ -1007,4 +1012,5 @@ private fun DrawScope.drawPolslBackdrop(preset: ThemePreset) {
 fun FrostedBackdrop(
     preset: ThemePreset,
     modifier: Modifier = Modifier,
-) = PolslFrostedBackdrop(preset = preset, modifier = modifier)
+    solid: Boolean = false,
+) = PolslFrostedBackdrop(preset = preset, modifier = modifier, solid = solid)

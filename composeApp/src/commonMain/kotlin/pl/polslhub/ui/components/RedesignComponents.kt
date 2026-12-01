@@ -7,7 +7,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,7 +39,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -43,10 +50,22 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -267,11 +286,16 @@ fun Modifier.lightRow(hairline: Boolean = false): Modifier {
 // Long-press / context menu
 // ---------------------------------------------------------------------------------------------
 
-/** One entry of [LongPressMenuBox]. A [destructive] entry is drawn red below a divider. */
+/**
+ * One entry of [LongPressMenuBox]. A [destructive] entry is drawn red below a divider.
+ * Optional [shortcut] (e.g. "N", "M", "R", "C") is shown as a right-aligned hint and triggers
+ * the action while the menu is open.
+ */
 data class LongPressAction(
     val label: String,
     val icon: ImageVector,
     val destructive: Boolean = false,
+    val shortcut: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -280,7 +304,7 @@ data class LongPressAction(
  *  - tap -> [onClick];
  *  - long press (touch / mouse) or right click (desktop) -> haptic LongPress, the content scales up
  *    slightly and a rounded popup menu with [actions] opens anchored to the content.
- * Empty [actions] degrades to a plain clickable.
+ * Empty [actions] degrades to a plain clickable with hover + hand cursor.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -293,36 +317,54 @@ fun LongPressMenuBox(
 ) {
     val colors = LocalPolslColors.current
     val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
     var expanded by remember { mutableStateOf(false) }
+    var menuOffset by remember { mutableStateOf(DpOffset(24.dp, 0.dp)) }
+    var boxHeightPx by remember { mutableStateOf(0) }
     val scale = animateFloatAsState(
         targetValue = if (expanded) 1.025f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "lpScale",
     )
     val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
+                .onSizeChanged { boxHeightPx = it.height }
                 .graphicsLayer {
                     scaleX = scale.value
                     scaleY = scale.value
                 }
                 .then(
-                    if (expanded) {
-                        Modifier
+                    when {
+                        expanded -> Modifier
                             .clip(shape)
                             .background(colors.dialogSurface.copy(alpha = 1f))
                             .border(1.dp, colors.accent.copy(alpha = 0.35f), shape)
-                    } else Modifier,
+                        hovered -> Modifier
+                            .clip(shape)
+                            .background(colors.hoverFill)
+                        else -> Modifier
+                    },
                 )
                 .then(
-                    if (actions.isEmpty()) Modifier else Modifier.pointerInput(Unit) {
-                        // Desktop right click opens the same menu.
+                    if (actions.isEmpty()) Modifier else Modifier.pointerInput(actions.isNotEmpty()) {
+                        // Desktop right click opens the same menu near the pointer.
                         awaitPointerEventScope {
                             while (true) {
                                 val ev = awaitPointerEvent(PointerEventPass.Initial)
                                 if (ev.type == PointerEventType.Press && ev.buttons.isSecondaryPressed) {
+                                    val pos = ev.changes.firstOrNull()?.position
                                     ev.changes.forEach { it.consume() }
+                                    menuOffset = if (pos != null) {
+                                        with(density) {
+                                            DpOffset(pos.x.toDp(), (pos.y - boxHeightPx).toDp())
+                                        }
+                                    } else {
+                                        DpOffset(24.dp, 0.dp)
+                                    }
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     expanded = true
                                 }
@@ -331,11 +373,14 @@ fun LongPressMenuBox(
                     },
                 )
                 .clip(shape)
+                .pointerHoverIcon(PointerIcon.Hand)
+                .hoverable(interactionSource = interaction)
                 .combinedClickable(
                     interactionSource = interaction,
                     indication = null,
                     onClick = onClick,
                     onLongClick = if (actions.isEmpty()) null else ({
+                        menuOffset = DpOffset(24.dp, 0.dp)
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         expanded = true
                     }),
@@ -350,9 +395,46 @@ fun LongPressMenuBox(
                 shadowElevation = 0.dp,
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.overlayCard(RoundedCornerShape(18.dp)),
-                offset = DpOffset(24.dp, 0.dp),
+                offset = menuOffset,
             ) {
-                Column(modifier = Modifier.widthIn(min = 210.dp).padding(horizontal = 4.dp)) {
+                val menuFocusRequester = remember { FocusRequester() }
+                LaunchedEffect(Unit) {
+                    runCatching { menuFocusRequester.requestFocus() }
+                }
+                Column(
+                    modifier = Modifier
+                        .widthIn(min = 220.dp)
+                        .padding(horizontal = 4.dp)
+                        .focusRequester(menuFocusRequester)
+                        .focusable()
+                        .onPreviewKeyEvent { keyEvent ->
+                            if (keyEvent.type != KeyEventType.KeyDown ||
+                                keyEvent.isCtrlPressed ||
+                                keyEvent.isAltPressed ||
+                                keyEvent.isMetaPressed
+                            ) {
+                                false
+                            } else if (keyEvent.key == Key.Escape) {
+                                expanded = false
+                                true
+                            } else {
+                                val pressedChar = keyEvent.utf16CodePoint
+                                    .takeIf { it > 0 }
+                                    ?.let { Char(it).uppercaseChar().toString() }
+                                val matched = actions.firstOrNull { action ->
+                                    val sc = action.shortcut?.trim()?.uppercase()
+                                    !sc.isNullOrEmpty() && (sc == pressedChar || matchesShortcutKey(sc, keyEvent.key))
+                                }
+                                if (matched != null) {
+                                    expanded = false
+                                    matched.onClick()
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                        },
+                ) {
                     actions.forEach { action ->
                         if (action.destructive) {
                             HorizontalDivider(
@@ -361,18 +443,46 @@ fun LongPressMenuBox(
                             )
                         }
                         val fg = if (action.destructive) colors.accentRose else colors.textPrimary
+                        val itemInteraction = remember(action.label) { MutableInteractionSource() }
+                        val itemHovered by itemInteraction.collectIsHoveredAsState()
+                        val itemBg = if (itemHovered) {
+                            if (action.destructive) {
+                                colors.accentRose.copy(alpha = if (colors.isLight) 0.10f else 0.16f)
+                            } else {
+                                colors.accent.copy(alpha = if (colors.isLight) 0.12f else 0.18f)
+                            }
+                        } else {
+                            Color.Transparent
+                        }
                         DropdownMenuItem(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(itemBg)
+                                .pointerHoverIcon(PointerIcon.Hand),
+                            interactionSource = itemInteraction,
                             text = {
                                 Text(
                                     action.label,
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        color = fg,
+                                        color = if (itemHovered && !action.destructive) colors.textPrimary else fg,
                                         fontWeight = FontWeight.Medium,
                                     ),
                                 )
                             },
                             leadingIcon = {
                                 Icon(action.icon, null, tint = fg, modifier = Modifier.size(18.dp))
+                            },
+                            trailingIcon = action.shortcut?.let { hint ->
+                                {
+                                    Text(
+                                        text = hint,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = colors.textTertiary,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                    )
+                                }
                             },
                             onClick = {
                                 expanded = false
@@ -384,6 +494,46 @@ fun LongPressMenuBox(
             }
         }
     }
+}
+
+private fun matchesShortcutKey(shortcut: String, key: Key): Boolean = when (shortcut) {
+    "A" -> key == Key.A
+    "B" -> key == Key.B
+    "C" -> key == Key.C
+    "D" -> key == Key.D
+    "E" -> key == Key.E
+    "F" -> key == Key.F
+    "G" -> key == Key.G
+    "H" -> key == Key.H
+    "I" -> key == Key.I
+    "J" -> key == Key.J
+    "K" -> key == Key.K
+    "L" -> key == Key.L
+    "M" -> key == Key.M
+    "N" -> key == Key.N
+    "O" -> key == Key.O
+    "P" -> key == Key.P
+    "Q" -> key == Key.Q
+    "R" -> key == Key.R
+    "S" -> key == Key.S
+    "T" -> key == Key.T
+    "U" -> key == Key.U
+    "V" -> key == Key.V
+    "W" -> key == Key.W
+    "X" -> key == Key.X
+    "Y" -> key == Key.Y
+    "Z" -> key == Key.Z
+    "0" -> key == Key.Zero
+    "1" -> key == Key.One
+    "2" -> key == Key.Two
+    "3" -> key == Key.Three
+    "4" -> key == Key.Four
+    "5" -> key == Key.Five
+    "6" -> key == Key.Six
+    "7" -> key == Key.Seven
+    "8" -> key == Key.Eight
+    "9" -> key == Key.Nine
+    else -> false
 }
 
 // ---------------------------------------------------------------------------------------------

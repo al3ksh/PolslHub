@@ -18,6 +18,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -67,6 +71,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -335,6 +341,7 @@ fun App(
                 ) {
                     PolslFrostedBackdrop(
                         preset = state.themePreset,
+                        solid = isWide,
                         modifier = Modifier.fillMaxSize(),
                     )
 
@@ -346,7 +353,20 @@ fun App(
                                 .statusBarsPadding()
                                 .navigationBarsPadding(),
                         ) {
-                            Spacer(modifier = Modifier.width(238.dp))
+                            FlatNavigationSidebar(
+                                state = state,
+                                onSelectDestination = onNavSelect,
+                                onOpenCommandPalette = viewModel::openCommandPalette,
+                                modifier = Modifier
+                                    .width(214.dp)
+                                    .fillMaxHeight(),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .width(1.dp)
+                                    .background(LocalPolslColors.current.divider),
+                            )
                             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                                 ScreenContent(
                                     state = effectiveState,
@@ -378,21 +398,8 @@ fun App(
                     }
                 }
 
-                // Layer 2: Floating Frosted Navigation Chrome
-                if (isWide) {
-                    FloatingGlassNavigationRail(
-                        state = state,
-                        onSelectDestination = onNavSelect,
-                        onOpenCommandPalette = viewModel::openCommandPalette,
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .statusBarsPadding()
-                            .navigationBarsPadding()
-                            .padding(start = 14.dp, top = 14.dp, bottom = 14.dp)
-                            .width(216.dp)
-                            .fillMaxHeight(),
-                    )
-                } else {
+                // Layer 2: Floating Frosted Navigation Chrome (phone only; wide uses docked FlatNavigationSidebar)
+                if (!isWide) {
                     AnimatedVisibility(
                         visible = state.currentDestination != AppDestination.SETTINGS &&
                             state.currentDestination != AppDestination.TIMETABLE &&
@@ -995,44 +1002,42 @@ private fun UpdateDotBadge(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun FloatingGlassNavigationRail(
+private fun FlatNavigationSidebar(
     state: PolslHubUiState,
     onSelectDestination: (AppDestination) -> Unit,
     onOpenCommandPalette: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPolslColors.current
-    val chromeHaze = LocalChromeHazeState.current
-    val brandSubtitle = state.usosUserDisplayName?.takeIf { it.isNotBlank() } ?: "USOS · Moodle"
+    val brandSubtitle = state.usosUserDisplayName?.takeIf { it.isNotBlank() }
+    val sidebarBg = if (colors.isLight) {
+        Color.White.copy(alpha = 0.58f)
+    } else {
+        Color.Black.copy(alpha = 0.22f)
+    }
 
     Column(
         modifier = modifier
-            .frostedGlass(
-                hazeState = chromeHaze,
-                shape = PolslShapes.Rail,
-                tint = colors.glassPillTint,
-                bevelBrush = colors.bevelBrush,
-                blurRadius = 26.dp,
-            )
-            .padding(horizontal = 12.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+            .background(sidebarBg)
+            .padding(top = 18.dp, bottom = 12.dp),
     ) {
-        Column {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-            ) {
-                PolslHubGeometricEmblem(size = 34.dp)
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "PolslHub",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        maxLines = 1,
-                    )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 18.dp, end = 12.dp, bottom = 14.dp),
+        ) {
+            PolslHubGeometricEmblem(size = 26.dp)
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "PolslHub",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = colors.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    maxLines = 1,
+                )
+                if (brandSubtitle != null) {
                     Text(
                         text = brandSubtitle,
                         style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary),
@@ -1041,165 +1046,182 @@ private fun FloatingGlassNavigationRail(
                     )
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(
+        val searchInteraction = remember { MutableInteractionSource() }
+        val searchHovered by searchInteraction.collectIsHoveredAsState()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (searchHovered) colors.hoverFill else Color.Transparent)
+                .border(1.dp, colors.divider, RoundedCornerShape(10.dp))
+                .pointerHoverIcon(PointerIcon.Hand)
+                .hoverable(interactionSource = searchInteraction)
+                .clickable(
+                    interactionSource = searchInteraction,
+                    indication = null,
+                    onClick = onOpenCommandPalette,
+                )
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Search,
+                contentDescription = "Szukaj",
+                tint = if (searchHovered) colors.textSecondary else colors.textTertiary,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = "Szukaj",
+                style = MaterialTheme.typography.labelLarge.copy(
+                    color = if (searchHovered) colors.textPrimary else colors.textTertiary,
+                    fontWeight = FontWeight.Medium,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(CircleShape)
-                    .background(colors.glassSubtleTint, CircleShape)
-                    .border(0.75.dp, colors.borderTop, CircleShape)
-                    .interactiveClick(onClick = onOpenCommandPalette)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .border(1.dp, colors.divider, RoundedCornerShape(5.dp))
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = "Szukaj",
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "Szukaj…",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            color = colors.textSecondary,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                    )
-                }
                 Text(
-                    text = "Ctrl+K",
+                    text = "Ctrl K",
                     style = MaterialTheme.typography.labelSmall.copy(
                         color = colors.textTertiary,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                     ),
                 )
             }
+        }
 
-            Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                AppDestination.desktopTabs.forEach { destination ->
-                    val selected = destination.isNavSelected(state.currentDestination)
-                    val badgeCount = navBadgeCountFor(destination, state)
-                    val activeBg = colors.accent.copy(alpha = if (colors.isLight) 0.12f else 0.22f)
-                    val activeFg = colors.accent
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(CircleShape)
-                            .then(
-                                if (selected) {
-                                    Modifier
-                                        .background(activeBg, CircleShape)
-                                        .then(
-                                            if (!colors.isLight) {
-                                                Modifier.border(0.75.dp, colors.borderTop, CircleShape)
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .interactiveClick { onSelectDestination(destination) }
-                            .padding(horizontal = 13.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = destination.icon,
-                            contentDescription = destination.label,
-                            tint = if (selected) activeFg else colors.textSecondary,
-                            modifier = Modifier.size(19.dp),
-                        )
-                        Spacer(modifier = Modifier.width(11.dp))
-                        Text(
-                            text = destination.label,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                color = if (selected) activeFg else colors.textSecondary,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (badgeCount > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(colors.accentCoral)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                            ) {
-                                Text(
-                                    text = badgeCount.toString(),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            AppDestination.primaryTabs.forEach { destination ->
+                SidebarNavItem(
+                    destination = destination,
+                    selected = destination.isNavSelected(state.currentDestination),
+                    badgeCount = navBadgeCountFor(destination, state),
+                    showUpdateDot = false,
+                    onClick = { onSelectDestination(destination) },
+                )
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            HairlineDivider()
+        Spacer(modifier = Modifier.weight(1f))
 
-            val settingsSelected = state.currentDestination == AppDestination.SETTINGS
-            val settingsActiveBg = if (colors.isLight) colors.accent else colors.glassActivePillTint
-            val settingsActiveFg = if (colors.isLight) colors.onAccent else colors.textPrimary
+        HairlineDivider(modifier = Modifier.padding(horizontal = 12.dp))
 
-            Row(
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            SidebarNavItem(
+                destination = AppDestination.CHANGES,
+                selected = state.currentDestination == AppDestination.CHANGES,
+                badgeCount = state.unseenNotificationsCount,
+                showUpdateDot = false,
+                onClick = { onSelectDestination(AppDestination.CHANGES) },
+            )
+            SidebarNavItem(
+                destination = AppDestination.SETTINGS,
+                selected = state.currentDestination == AppDestination.SETTINGS,
+                badgeCount = 0,
+                showUpdateDot = state.update.hasPendingUpdate,
+                onClick = { onSelectDestination(AppDestination.SETTINGS) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SidebarNavItem(
+    destination: AppDestination,
+    selected: Boolean,
+    badgeCount: Int,
+    showUpdateDot: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalPolslColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+    val itemShape = RoundedCornerShape(10.dp)
+    val bg = when {
+        selected -> colors.accent.copy(alpha = if (colors.isLight) 0.12f else 0.14f)
+        hovered -> colors.hoverFill
+        else -> Color.Transparent
+    }
+    val fg = when {
+        selected -> colors.accent
+        hovered -> colors.textPrimary
+        else -> colors.textSecondary
+    }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        if (selected) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(CircleShape)
-                    .then(
-                        if (settingsSelected) {
-                            Modifier
-                                .background(settingsActiveBg, CircleShape)
-                                .then(
-                                    if (!colors.isLight) {
-                                        Modifier.border(0.75.dp, colors.borderTop, CircleShape)
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                        } else {
-                            Modifier
-                        },
+                    .align(Alignment.CenterStart)
+                    .width(3.dp)
+                    .height(20.dp)
+                    .clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp))
+                    .background(colors.accent),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .clip(itemShape)
+                .background(bg)
+                .pointerHoverIcon(PointerIcon.Hand)
+                .hoverable(interactionSource = interactionSource)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = destination.icon,
+                contentDescription = destination.label,
+                tint = fg,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(11.dp))
+            Text(
+                text = destination.label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    color = fg,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (badgeCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(colors.accentCoral)
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                ) {
+                    Text(
+                        text = badgeCount.toString(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
                     )
-                    .interactiveClick { onSelectDestination(AppDestination.SETTINGS) }
-                    .padding(horizontal = 13.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = AppDestination.SETTINGS.icon,
-                    contentDescription = AppDestination.SETTINGS.label,
-                    tint = if (settingsSelected) settingsActiveFg else colors.textSecondary,
-                    modifier = Modifier.size(19.dp),
-                )
-                Spacer(modifier = Modifier.width(11.dp))
-                Text(
-                    text = AppDestination.SETTINGS.label,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        color = if (settingsSelected) settingsActiveFg else colors.textSecondary,
-                        fontWeight = if (settingsSelected) FontWeight.Bold else FontWeight.Medium,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (state.update.hasPendingUpdate) UpdateDotBadge()
+                }
+            } else if (showUpdateDot) {
+                UpdateDotBadge()
             }
         }
     }

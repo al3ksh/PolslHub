@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -126,10 +128,54 @@ fun SettingsScreen(
     var showAboutDialog by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
-    val plansIndex = if (state.update.showsUpdateCard()) 5 else 4
-    LaunchedEffect(scrollTarget) {
-        if (scrollTarget == SettingsScrollTarget.PLANS) {
-            listState.animateScrollToItem(plansIndex)
+    val showUpdateCard = state.update.showsUpdateCard()
+    val sectionKeys = remember(showUpdateCard) {
+        buildList {
+            add("header")
+            add("profile")
+            if (showUpdateCard) add("update")
+            add("moodle")
+            add("mail")
+            add("plans")
+            add("appearance")
+            add("notifications")
+            add("sync")
+            add("advanced")
+        }
+    }
+    val plansIndex = sectionKeys.indexOf("plans")
+    var wasShowingUpdate by remember { mutableStateOf(showUpdateCard) }
+    LaunchedEffect(showUpdateCard) {
+        val appeared = showUpdateCard && !wasShowingUpdate
+        wasShowingUpdate = showUpdateCard
+        if (appeared && scrollTarget != SettingsScrollTarget.PLANS) {
+            snapshotFlow {
+                listState.layoutInfo.visibleItemsInfo.isNotEmpty() &&
+                    listState.layoutInfo.totalItemsCount >= sectionKeys.size
+            }.first { it }
+            repeat(3) {
+                if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) return@repeat
+                listState.animateScrollToItem(0)
+            }
+            if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
+                listState.scrollToItem(0)
+            }
+        }
+    }
+    LaunchedEffect(scrollTarget, plansIndex) {
+        if (scrollTarget == SettingsScrollTarget.PLANS && plansIndex >= 0) {
+            snapshotFlow { listState.layoutInfo.totalItemsCount }
+                .first { it > plansIndex }
+            repeat(2) {
+                if (listState.firstVisibleItemIndex == plansIndex && listState.firstVisibleItemScrollOffset == 0) return@repeat
+                listState.animateScrollToItem(plansIndex)
+            }
+            if (listState.firstVisibleItemIndex != plansIndex &&
+                ((listState.firstVisibleItemIndex < plansIndex && listState.canScrollForward) ||
+                    (listState.firstVisibleItemIndex > plansIndex && listState.canScrollBackward))
+            ) {
+                listState.scrollToItem(plansIndex)
+            }
             onScrollTargetConsumed()
         }
     }
@@ -150,7 +196,7 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            item {
+            item(key = "header") {
                 LargeTitleHeader(
                     eyebrow = null,
                     title = "Ustawienia",
@@ -182,7 +228,7 @@ fun SettingsScreen(
             }
 
             // Profile: the one prominent surface (USOS identity + connected services).
-            item {
+            item(key = "profile") {
                 ProfileCard(
                     state = state,
                     onLogin = onStartUsosLogin,
@@ -191,8 +237,8 @@ fun SettingsScreen(
             }
 
             // Update (only when an update is available / in progress)
-            if (state.update.showsUpdateCard()) {
-                item {
+            if (showUpdateCard) {
+                item(key = "update") {
                     SettingsSection(title = "Aktualizacja") {
                         UpdateStatusCard(
                             update = state.update,
@@ -205,7 +251,7 @@ fun SettingsScreen(
             }
 
             // Moodle
-            item {
+            item(key = "moodle") {
                 SettingsSection(
                     title = "Moodle",
                     trailingAction = {
@@ -251,7 +297,7 @@ fun SettingsScreen(
             }
 
             // Outlook
-            item {
+            item(key = "mail") {
                 SettingsSection(title = "Poczta") {
                     if (state.isOutlookLoggedIn) {
                         val mailAddress = state.outlookEmail?.takeIf { it.isNotBlank() } ?: "@student.polsl.pl"
@@ -297,7 +343,7 @@ fun SettingsScreen(
             }
 
             // Plans
-            item {
+            item(key = "plans") {
                 SettingsSection(
                     title = "Plany zajęć",
                     trailingAction = {
@@ -339,7 +385,7 @@ fun SettingsScreen(
 
 
             // Appearance: one compact row; theme + app icon live in a sheet
-            item {
+            item(key = "appearance") {
                 SettingsSection(title = "Wygląd") {
                     AppearanceRow(
                         selectedPreset = state.themePreset,
@@ -364,7 +410,7 @@ fun SettingsScreen(
             }
 
             // Notifications and system
-            item {
+            item(key = "notifications") {
                 SettingsSection(title = "Powiadomienia") {
                     NotificationSettingsContent(
                         prefs = state.notificationPreferences,
@@ -381,7 +427,7 @@ fun SettingsScreen(
             }
 
             // Sync, export and notes sync
-            item {
+            item(key = "sync") {
                 val focusManager = LocalFocusManager.current
                 var selectedMode by remember(state.notesSyncConfig.mode) {
                     mutableStateOf(state.notesSyncConfig.mode)
@@ -557,7 +603,7 @@ fun SettingsScreen(
             }
 
             // Advanced and about
-            item {
+            item(key = "advanced") {
                 SettingsSection(title = "Zaawansowane") {
                     val keysStatus = when {
                         state.hasConsumerOverride -> "Własne klucze zapisane"
