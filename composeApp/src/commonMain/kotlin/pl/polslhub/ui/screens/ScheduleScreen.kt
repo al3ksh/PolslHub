@@ -1257,8 +1257,8 @@ private fun PhoneWeekOverviewGrid(
                                 }
 
                                 placed.forEach { item ->
-                                    val clippedStart = item.startMinutes.coerceIn(gridStartMinutes, gridEndMinutes)
-                                    val clippedEnd = item.endMinutes.coerceIn(clippedStart + 20, gridEndMinutes)
+                                    val clippedStart = item.startMinutes.coerceIn(gridStartMinutes, (gridEndMinutes - 20).coerceAtLeast(gridStartMinutes))
+                                    val clippedEnd = item.endMinutes.coerceIn(minOf(clippedStart + 20, gridEndMinutes), gridEndMinutes)
                                     val topDp = PHONE_WEEK_HOUR_HEIGHT * ((clippedStart - gridStartMinutes) / 60f)
                                     val blockHeight = (PHONE_WEEK_HOUR_HEIGHT * ((clippedEnd - clippedStart) / 60f)).coerceAtLeast(24.dp)
                                     val xFraction = item.colIndex.toFloat() / item.totalCols.toFloat()
