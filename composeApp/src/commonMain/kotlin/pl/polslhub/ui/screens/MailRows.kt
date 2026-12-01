@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -174,6 +175,7 @@ internal fun MailMessageListRow(
     hairline: Boolean,
     onClick: () -> Unit,
     onOpenInBrowser: () -> Unit,
+    isWide: Boolean = false,
 ) {
     val colors = LocalPolslColors.current
     val clipboard = LocalClipboardManager.current
@@ -195,7 +197,7 @@ internal fun MailMessageListRow(
             )
         }
     }
-    val rowShape = RoundedCornerShape(14.dp)
+    val rowShape = if (isWide) RectangleShape else RoundedCornerShape(14.dp)
     LongPressMenuBox(
         actions = actions,
         onClick = onClick,
@@ -205,9 +207,22 @@ internal fun MailMessageListRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (selected) Modifier.background(colors.glassActivePillTint) else Modifier)
+                .then(
+                    if (isWide) {
+                        Modifier.wideHoverRow(enabled = true, selected = selected, showHandCursor = true)
+                    } else if (selected) {
+                        Modifier.background(colors.glassActivePillTint)
+                    } else {
+                        Modifier
+                    },
+                )
                 .lightRow(hairline)
-                .padding(horizontal = 6.dp, vertical = 11.dp),
+                .padding(
+                    start = if (isWide) 28.dp else 6.dp,
+                    end = if (isWide) 16.dp else 6.dp,
+                    top = if (isWide) 12.dp else 11.dp,
+                    bottom = if (isWide) 12.dp else 11.dp,
+                ),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

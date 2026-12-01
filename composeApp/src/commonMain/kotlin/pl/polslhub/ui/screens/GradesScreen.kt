@@ -36,7 +36,6 @@ import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DoneAll
-import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Remove
@@ -44,7 +43,6 @@ import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.UnfoldLess
 import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalFocusManager
@@ -70,18 +67,17 @@ import pl.polslhub.ui.GradesTab
 import pl.polslhub.ui.PolslHubUiState
 import pl.polslhub.ui.components.GlassActionButton
 import pl.polslhub.ui.components.GlassBadge
-import pl.polslhub.ui.components.GlassCard
 import pl.polslhub.ui.components.GlassEmptyState
 import pl.polslhub.ui.components.GlassGroupCard
-import pl.polslhub.ui.components.GlassHeader
 import pl.polslhub.ui.components.GlassIconButton
 import pl.polslhub.ui.components.GlassPill
 import pl.polslhub.ui.components.GlassTextField
 import pl.polslhub.ui.components.HairlineDivider
-import pl.polslhub.ui.components.SegmentedPillBar
+import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.components.SubtleSegmentSwitch
 import pl.polslhub.ui.components.SkeletonCardList
 import pl.polslhub.ui.components.interactiveClick
+import pl.polslhub.ui.components.lightRow
 import pl.polslhub.ui.theme.LocalPolslColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -280,94 +276,74 @@ fun GradesScreen(
         return
     }
 
+    val usosMetrics = remember(state.usosGrades) { computeGradeMetrics(state.usosGrades) }
+    val wideSubtitle = when (state.gradesTab) {
+        GradesTab.USOS -> {
+            val avg = formatAverage(usosMetrics.average)?.replace('.', ',')
+            val ects = if (usosMetrics.totalEcts > 0.0) "${formatEcts(usosMetrics.totalEcts).replace('.', ',')} ECTS" else null
+            listOfNotNull(avg?.let { "średnia $it" }, ects).joinToString(" · ")
+                .ifEmpty { "Oceny końcowe i symulator średniej" }
+        }
+        GradesTab.TESTS -> if (testRootGroups.isEmpty()) "Kolokwia i laboratoria" else
+            "${testRootGroups.size} ${if (testRootGroups.size == 1) "przedmiot" else "przedmiotów"} ze sprawdzianami"
+        GradesTab.MOODLE -> if (moodleCourseGroups.isEmpty()) "Oceny z kursów" else
+            "${moodleCourseGroups.size} ${if (moodleCourseGroups.size == 1) "kurs" else "kursów"} w dzienniku"
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = if (isWide) 24.dp else 16.dp,
-            end = if (isWide) 24.dp else 16.dp,
-            top = 12.dp,
-            bottom = contentBottomPadding.calculateBottomPadding() + 18.dp,
+            start = 28.dp,
+            end = 28.dp,
+            top = 16.dp,
+            bottom = contentBottomPadding.calculateBottomPadding() + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        item {
-            GlassHeader(
-                eyebrow = "WYNIKI NAUKI",
+        item(key = "wide_header") {
+            LargeTitleHeader(
+                eyebrow = "USOS · MOODLE",
                 title = "Oceny",
-                subtitle = when (state.gradesTab) {
-                    GradesTab.USOS -> "Oceny końcowe, punkty ECTS i symulator średniej"
-                    GradesTab.TESTS -> "Kolokwia, laboratoria i punkty ze sprawdzianów USOS"
-                    GradesTab.MOODLE -> "Oceny cząstkowe i końcowe z Moodle"
-                },
-            ) {
-                if (state.gradesTab == GradesTab.USOS && state.newUsosGradesCount > 0) {
-                    GlassPill(
-                        onClick = onMarkUsosGradesSeen,
-                        tint = colors.accent.copy(alpha = if (colors.isLight) 0.14f else 0.30f),
-                        strongBorder = true,
+                subtitle = wideSubtitle,
+                modifier = Modifier.padding(bottom = 12.dp),
+                trailing = {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DoneAll,
-                            contentDescription = null,
-                            tint = if (colors.isLight) colors.accent else colors.textPrimary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Nowe (${state.newUsosGradesCount})",
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                color = if (colors.isLight) colors.accent else colors.textPrimary,
-                            ),
+                        if (state.gradesTab == GradesTab.USOS && state.newUsosGradesCount > 0) {
+                            WideHeaderButton(
+                                label = "Nowe (${state.newUsosGradesCount})",
+                                icon = Icons.Outlined.DoneAll,
+                                accent = true,
+                                onClick = onMarkUsosGradesSeen,
+                            )
+                        }
+                        if (showExpandAllToggle) {
+                            WideHeaderButton(
+                                label = if (activeAllExpanded) "Zwiń wszystkie" else "Rozwiń wszystkie",
+                                icon = if (activeAllExpanded) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore,
+                                onClick = toggleExpandAll,
+                            )
+                        }
+                        WideHeaderIconButton(
+                            icon = Icons.Outlined.Refresh,
+                            contentDescription = "Odśwież oceny",
+                            onClick = onRefresh,
+                            isLoading = state.isSyncing,
                         )
                     }
-                }
-                if (isWide && showExpandAllToggle) {
-                    ExpandCollapseAllPill(
-                        allExpanded = activeAllExpanded,
-                        onToggle = toggleExpandAll,
-                    )
-                }
-                if (isWide) {
-                    GlassIconButton(
-                        icon = Icons.Outlined.Refresh,
-                        contentDescription = "Odśwież oceny",
-                        onClick = onRefresh,
-                        isLoading = state.isSyncing,
-                    )
-                }
-            }
+                },
+            )
         }
 
-        item {
-            if (isWide) {
-                SegmentedPillBar(
+        item(key = "wide_tabs") {
+            Box(modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+                SubtleSegmentSwitch(
                     options = GradesTab.entries.map { it to it.label },
                     selected = state.gradesTab,
                     onSelect = onSelectTab,
-                    compact = false,
                 )
-            } else {
-                // Phone refreshes via pull-to-refresh. Expand/collapse-all is an icon-only button
-                // at the end of the tab row so nothing wraps onto a second line.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SubtleSegmentSwitch(
-                        options = GradesTab.entries.map { it to it.label },
-                        selected = state.gradesTab,
-                        onSelect = onSelectTab,
-                    )
-                    if (showExpandAllToggle) {
-                        GlassIconButton(
-                            icon = if (activeAllExpanded) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore,
-                            contentDescription = if (activeAllExpanded) "Zwiń wszystkie" else "Rozwiń wszystkie",
-                            onClick = toggleExpandAll,
-                            size = 34.dp,
-                        )
-                    }
-                }
             }
         }
 
@@ -396,17 +372,19 @@ fun GradesScreen(
                         }
                     }
                 } else {
-                    item {
-                        UsosGradesSummaryCard(grades = state.usosGrades)
+                    item(key = "wide_usos_summary") {
+                        WideUsosSummaryCard(grades = state.usosGrades, metrics = usosMetrics)
                     }
 
-                    item {
-                        WhatIfSimulatorCard(grades = state.usosGrades)
+                    item(key = "wide_usos_sim") {
+                        Box(modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)) {
+                            WhatIfSimulatorCard(grades = state.usosGrades, flat = true)
+                        }
                     }
 
                     items(usosTermGroups, key = { "usos_term_${it.key}" }) { group ->
                         val isExpanded = group.key in expandedUsosTerms
-                        UsosTermAccordionCard(
+                        WideUsosTermSection(
                             group = group,
                             isExpanded = isExpanded,
                             onToggle = {
@@ -459,7 +437,7 @@ fun GradesScreen(
                 } else {
                     items(testRootGroups, key = { "usos_test_${it.rootId}" }) { group ->
                         val isExpanded = group.rootId in expandedTestRoots
-                        UsosTestAccordionCard(
+                        WideTestRootSection(
                             group = group,
                             isExpanded = isExpanded,
                             onToggle = {
@@ -500,7 +478,7 @@ fun GradesScreen(
                 } else {
                     items(moodleCourseGroups, key = { "moodle_course_${it.key}" }) { group ->
                         val isExpanded = group.key in expandedMoodleCourses
-                        MoodleCourseAccordionCard(
+                        WideMoodleCourseSection(
                             group = group,
                             isExpanded = isExpanded,
                             onToggle = {
@@ -518,43 +496,9 @@ fun GradesScreen(
     }
 }
 
-@Composable
-private fun ExpandCollapseAllPill(
-    allExpanded: Boolean,
-    onToggle: () -> Unit,
-    compact: Boolean = false,
-) {
-    val colors = LocalPolslColors.current
-    GlassPill(
-        onClick = onToggle,
-        contentPadding = if (compact) {
-            PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-        } else {
-            PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-        },
-    ) {
-        Icon(
-            imageVector = if (allExpanded) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore,
-            contentDescription = null,
-            tint = colors.textSecondary,
-            modifier = Modifier.size(15.dp),
-        )
-        Spacer(modifier = Modifier.width(5.dp))
-        Text(
-            text = if (allExpanded) "Zwiń wszystkie" else "Rozwiń wszystkie",
-            style = MaterialTheme.typography.labelMedium.copy(
-                color = colors.textSecondary,
-                fontWeight = FontWeight.SemiBold,
-            ),
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun WhatIfSimulatorCard(grades: List<UsosGrade>) {
+internal fun WhatIfSimulatorCard(grades: List<UsosGrade>, flat: Boolean = false) {
     val colors = LocalPolslColors.current
     val focusManager = LocalFocusManager.current
     val baseMetrics = remember(grades) { computeGradeMetrics(grades) }
@@ -583,15 +527,12 @@ internal fun WhatIfSimulatorCard(grades: List<UsosGrade>) {
         null
     }
 
-    GlassGroupCard(
-        modifier = Modifier.fillMaxWidth(),
-        tint = colors.surfaceCard,
-    ) {
+    val simulatorBody: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .interactiveClick { expanded = !expanded }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = if (flat) 4.dp else 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -649,7 +590,7 @@ internal fun WhatIfSimulatorCard(grades: List<UsosGrade>) {
             exit = shrinkVertically(animationSpec = tween(160, easing = FastOutSlowInEasing)) + fadeOut(tween(110)),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = if (flat) 4.dp else 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 HairlineDivider()
@@ -857,593 +798,17 @@ internal fun WhatIfSimulatorCard(grades: List<UsosGrade>) {
             }
         }
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun UsosTermAccordionCard(
-    group: UsosTermGradeGroup,
-    isExpanded: Boolean,
-    onToggle: () -> Unit,
-) {
-    val colors = LocalPolslColors.current
-    val newInTerm = group.grades.count { it.isNew }
-    val chevronAngle by animateFloatAsState(
-        targetValue = if (isExpanded) 90f else 0f,
-        animationSpec = tween(durationMillis = 180),
-        label = "usos_term_chevron",
-    )
-
-    GlassGroupCard(
-        modifier = Modifier.fillMaxWidth(),
-        tint = colors.surfaceCard,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .interactiveClick(onClick = onToggle)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.ChevronRight,
-                contentDescription = if (isExpanded) "Zwiń semestr" else "Rozwiń semestr",
-                tint = colors.textSecondary,
-                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = chevronAngle },
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = group.label,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        color = colors.textPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = formatPolishGradesCount(group.grades.size),
-                    style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary),
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (newInTerm > 0) {
-                    GlassBadge(
-                        text = "$newInTerm nowe",
-                        backgroundColor = colors.accent.copy(alpha = if (colors.isLight) 0.14f else 0.30f),
-                        textColor = if (colors.isLight) colors.accent else colors.textPrimary,
-                    )
-                }
-                if (group.ectsTotal > 0.0) {
-                    GlassBadge(text = "${formatEcts(group.ectsTotal)} ECTS")
-                }
-                group.averageDisplay?.let { avg ->
-                    GlassBadge(
-                        text = if (group.isWeighted) "Śr. waż. $avg" else "Śr. $avg",
-                        backgroundColor = colors.accentEmerald.copy(alpha = if (colors.isLight) 0.14f else 0.24f),
-                        textColor = if (colors.isLight) colors.accentEmerald else colors.textPrimary,
-                    )
-                }
-            }
+    if (flat) {
+        Column(modifier = Modifier.fillMaxWidth().lightRow(hairline = true)) {
+            simulatorBody()
         }
-
-        AnimatedVisibility(
-            visible = isExpanded,
-            enter = expandVertically(animationSpec = tween(200, easing = FastOutSlowInEasing)) + fadeIn(tween(160)),
-            exit = shrinkVertically(animationSpec = tween(160, easing = FastOutSlowInEasing)) + fadeOut(tween(110)),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                group.grades.forEach { grade ->
-                    HairlineDivider()
-                    UsosGradeFlatRow(grade = grade)
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun UsosGradeFlatRow(grade: UsosGrade) {
-    val colors = LocalPolslColors.current
-    val gradeAccent = when (grade.passes) {
-        true -> colors.accentEmerald
-        false -> colors.accentRose
-        null -> colors.accentBlue
-    }
-    val badgeBg = gradeAccent.copy(alpha = if (colors.isLight) 0.14f else 0.24f)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (grade.isNew) Modifier.background(colors.accent.copy(alpha = 0.06f)) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 56.dp, height = 48.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(badgeBg),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = grade.valueSymbol,
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    color = if (colors.isLight) gradeAccent else colors.textPrimary,
-                    fontSize = if (grade.valueSymbol.length > 3) 15.sp else 20.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                maxLines = 1,
-            )
-        }
-
-        Spacer(modifier = Modifier.width(14.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            val hasEcts = (grade.ects ?: 0.0) > 0.0
-            if (grade.isNew || grade.examSessionNumber != null || hasEcts) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (grade.isNew) {
-                        GlassBadge(
-                            text = "NOWA",
-                            backgroundColor = colors.accent.copy(alpha = if (colors.isLight) 0.14f else 0.32f),
-                            textColor = if (colors.isLight) colors.accent else colors.textPrimary,
-                        )
-                    }
-                    grade.examSessionNumber?.let { session ->
-                        GlassBadge(text = "Termin $session")
-                    }
-                    if (hasEcts) {
-                        GlassBadge(text = "${formatEcts(grade.ects!!)} ECTS")
-                    }
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-            Text(
-                text = grade.courseName,
-                style = MaterialTheme.typography.titleMedium.copy(color = colors.textPrimary),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            grade.valueDescription?.takeIf { it.isNotBlank() }?.let { desc ->
-                Text(
-                    text = desc,
-                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            grade.comment?.takeIf { it.isNotBlank() }?.let { comment ->
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = comment,
-                    style = MaterialTheme.typography.labelMedium.copy(color = colors.textSecondary),
-                )
-            }
-            grade.dateModified?.takeIf { it.isNotBlank() }?.let { dateMod ->
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Zmodyfikowano: $dateMod",
-                    style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary),
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun UsosTestAccordionCard(
-    group: UsosTestRootGroup,
-    isExpanded: Boolean,
-    onToggle: () -> Unit,
-) {
-    val colors = LocalPolslColors.current
-    val chevronAngle by animateFloatAsState(
-        targetValue = if (isExpanded) 90f else 0f,
-        animationSpec = tween(durationMillis = 180),
-        label = "usos_test_chevron",
-    )
-
-    GlassGroupCard(
-        modifier = Modifier.fillMaxWidth(),
-        tint = colors.surfaceCard,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .interactiveClick(onClick = onToggle)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.ChevronRight,
-                contentDescription = if (isExpanded) "Zwiń sprawdzian" else "Rozwiń sprawdzian",
-                tint = colors.textSecondary,
-                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = chevronAngle },
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = group.courseName,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        color = colors.textPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    GlassBadge(text = group.termLabel)
-                    if (group.rootNode != null && group.rootNode.name != group.courseName) {
-                        Text(
-                            text = group.rootNode.name,
-                            style = MaterialTheme.typography.labelMedium.copy(color = colors.textSecondary),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.align(Alignment.CenterVertically),
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                formatPointsPill(group.earnedPoints, group.maxPoints)?.let { pts ->
-                    GlassBadge(
-                        text = pts,
-                        backgroundColor = colors.accent.copy(alpha = if (colors.isLight) 0.14f else 0.28f),
-                        textColor = if (colors.isLight) colors.accent else colors.textPrimary,
-                    )
-                }
-                group.gradeSymbol?.let { sym ->
-                    GlassBadge(
-                        text = sym,
-                        backgroundColor = colors.accentEmerald.copy(alpha = if (colors.isLight) 0.14f else 0.26f),
-                        textColor = if (colors.isLight) colors.accentEmerald else colors.textPrimary,
-                    )
-                }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = isExpanded,
-            enter = expandVertically(animationSpec = tween(200, easing = FastOutSlowInEasing)) + fadeIn(tween(160)),
-            exit = shrinkVertically(animationSpec = tween(160, easing = FastOutSlowInEasing)) + fadeOut(tween(110)),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (group.items.isEmpty()) {
-                    HairlineDivider()
-                    Text(
-                        text = "Brak szczegółowych pozycji w tym sprawdzianie.",
-                        style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
-                } else {
-                    group.items.forEach { item ->
-                        HairlineDivider(startIndent = (16 + item.depth * 14).dp)
-                        UsosTestNodeRow(item = item)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun UsosTestNodeRow(item: IndentedTestNode) {
-    val colors = LocalPolslColors.current
-    val node = item.node
-    val isFolder = node.nodeType == "folder"
-    val startPad = (16 + item.depth.coerceIn(0, 4) * 14).dp
-    val maxPts = node.maxPoints?.takeIf { it > 0.0 }
-    val earnedPts = node.points
-    val ratio = if (earnedPts != null && maxPts != null) {
-        (earnedPts / maxPts).toFloat().coerceIn(0f, 1f)
     } else {
-        null
-    }
-    val pct = ratio?.let { (it * 100f).roundToInt().coerceIn(0, 999) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (isFolder) Modifier.background(colors.glassSubtleTint) else Modifier)
-            .padding(start = startPad, end = 16.dp, top = 11.dp, bottom = 11.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(
+        GlassGroupCard(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            tint = colors.surfaceCard,
         ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (isFolder) {
-                    Icon(
-                        imageVector = Icons.Outlined.FolderOpen,
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                Text(
-                    text = node.name,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        color = colors.textPrimary,
-                        fontWeight = if (isFolder) FontWeight.SemiBold else FontWeight.Medium,
-                    ),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                formatPointsPill(earnedPts, node.maxPoints)?.let { pts ->
-                    GlassBadge(
-                        text = if (pct != null) "$pts · $pct%" else pts,
-                        backgroundColor = if (isFolder) colors.glassSubtleTint else colors.accent.copy(alpha = if (colors.isLight) 0.12f else 0.24f),
-                        textColor = if (!isFolder && colors.isLight) colors.accent else colors.textPrimary,
-                    )
-                }
-                node.gradeSymbol?.takeIf { it.isNotBlank() }?.let { sym ->
-                    GlassBadge(
-                        text = sym,
-                        backgroundColor = colors.accentEmerald.copy(alpha = if (colors.isLight) 0.14f else 0.26f),
-                        textColor = if (colors.isLight) colors.accentEmerald else colors.textPrimary,
-                    )
-                }
-            }
+            simulatorBody()
         }
-
-        if (ratio != null) {
-            LinearProgressIndicator(
-                progress = { ratio },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(5.dp)
-                    .clip(CircleShape),
-                color = when {
-                    ratio >= 0.5f -> colors.accentEmerald
-                    else -> colors.accentAmber
-                },
-                trackColor = colors.divider,
-            )
-        }
-
-        node.comment?.takeIf { it.isNotBlank() }?.let { comment ->
-            Text(
-                text = comment,
-                style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-            )
-        }
-
-        node.lastChanged?.takeIf { it.isNotBlank() }?.let { changed ->
-            Text(
-                text = "Zmieniono: $changed",
-                style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary),
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MoodleCourseAccordionCard(
-    group: MoodleCourseGradeGroup,
-    isExpanded: Boolean,
-    onToggle: () -> Unit,
-) {
-    val colors = LocalPolslColors.current
-    val chevronAngle by animateFloatAsState(
-        targetValue = if (isExpanded) 90f else 0f,
-        animationSpec = tween(durationMillis = 180),
-        label = "moodle_course_chevron",
-    )
-    GlassGroupCard(
-        modifier = Modifier.fillMaxWidth(),
-        tint = colors.surfaceCard,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .interactiveClick(onClick = onToggle)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.ChevronRight,
-                contentDescription = if (isExpanded) "Zwiń kurs" else "Rozwiń kurs",
-                tint = colors.textSecondary,
-                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = chevronAngle },
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = group.courseName,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        color = colors.textPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    GlassBadge(
-                        text = group.instanceSlug,
-                        backgroundColor = colors.accentCoral.copy(alpha = if (colors.isLight) 0.14f else 0.26f),
-                        textColor = if (colors.isLight) colors.accentCoral else colors.textPrimary,
-                    )
-                    Text(
-                        text = formatPolishItemsCount(group.items.size),
-                        style = MaterialTheme.typography.labelMedium.copy(color = colors.textTertiary),
-                        modifier = Modifier.align(Alignment.CenterVertically),
-                    )
-                }
-            }
-            group.totalDisplay?.let { total ->
-                Spacer(modifier = Modifier.width(10.dp))
-                GlassBadge(
-                    text = total,
-                    backgroundColor = colors.accentEmerald.copy(alpha = if (colors.isLight) 0.14f else 0.26f),
-                    textColor = if (colors.isLight) colors.accentEmerald else colors.textPrimary,
-                )
-            }
-        }
-
-        AnimatedVisibility(
-            visible = isExpanded,
-            enter = expandVertically(animationSpec = tween(200, easing = FastOutSlowInEasing)) + fadeIn(tween(160)),
-            exit = shrinkVertically(animationSpec = tween(160, easing = FastOutSlowInEasing)) + fadeOut(tween(110)),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                group.items.forEach { grade ->
-                    HairlineDivider()
-                    MoodleGradeFlatRow(grade = grade)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MoodleGradeFlatRow(grade: MoodleGrade) {
-    val colors = LocalPolslColors.current
-    val gradeDisplay = formatMoodleGradeDisplay(grade)
-    val isTotal = isMoodleCourseTotalRow(grade.itemName)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (isTotal) Modifier.background(colors.glassSubtleTint) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = grade.itemName.ifBlank { "Suma w kursie" },
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    color = colors.textPrimary,
-                    fontWeight = if (isTotal) FontWeight.SemiBold else FontWeight.Medium,
-                ),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            grade.feedback?.takeIf { it.isNotBlank() }?.let { feedback ->
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = feedback,
-                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(horizontalAlignment = Alignment.End) {
-            GlassBadge(
-                text = gradeDisplay,
-                backgroundColor = if (isTotal) {
-                    colors.accentEmerald.copy(alpha = if (colors.isLight) 0.14f else 0.28f)
-                } else {
-                    colors.accentCoral.copy(alpha = if (colors.isLight) 0.14f else 0.28f)
-                },
-                textColor = if (colors.isLight) {
-                    if (isTotal) colors.accentEmerald else colors.accentCoral
-                } else {
-                    colors.textPrimary
-                },
-            )
-            grade.percentage?.takeIf { it.isNotBlank() }?.let { pct ->
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = pct,
-                    style = MaterialTheme.typography.labelSmall.copy(color = colors.textSecondary),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun UsosGradesSummaryCard(grades: List<UsosGrade>) {
-    val colors = LocalPolslColors.current
-    val passedCount = grades.count { it.passes == true }
-    val metrics = remember(grades) { computeGradeMetrics(grades) }
-    val avgFormatted = formatAverage(metrics.average) ?: "—"
-    val ectsFormatted = if (metrics.totalEcts > 0.0) formatEcts(metrics.totalEcts) else "—"
-
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        tint = colors.surfaceElevated,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatColumn(
-                value = avgFormatted,
-                label = if (metrics.isWeighted) "Średnia ważona" else "Średnia",
-            )
-            StatColumn(value = ectsFormatted, label = "Suma ECTS")
-            StatColumn(value = passedCount.toString(), label = "Zaliczonych")
-            StatColumn(value = grades.size.toString(), label = "Wszystkich")
-        }
-        if (!metrics.isWeighted && metrics.average != null) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = "Średnia arytmetyczna — wagi ECTS pojawią się po odświeżeniu ocen z USOS.",
-                style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary),
-            )
-        }
-    }
-}
-
-@Composable
-private fun StatColumn(value: String, label: String) {
-    val colors = LocalPolslColors.current
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.headlineMedium.copy(
-                color = colors.textPrimary,
-                fontWeight = FontWeight.Bold,
-                fontFeatureSettings = "tnum",
-            ),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(color = colors.textSecondary),
-        )
     }
 }
 

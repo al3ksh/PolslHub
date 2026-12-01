@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -46,7 +47,6 @@ import pl.polslhub.model.PlanChange
 import pl.polslhub.platform.NotificationChannelKind
 import pl.polslhub.ui.PolslHubUiState
 import pl.polslhub.ui.components.GlassEmptyState
-import pl.polslhub.ui.components.GlassIconButton
 import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.components.LongPressAction
 import pl.polslhub.ui.components.LongPressMenuBox
@@ -127,10 +127,10 @@ fun ChangesScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = if (isWide) 24.dp else 16.dp,
-            end = if (isWide) 24.dp else 16.dp,
-            top = 12.dp,
-            bottom = contentBottomPadding.calculateBottomPadding() + 18.dp,
+            start = if (isWide) 28.dp else 16.dp,
+            end = if (isWide) 28.dp else 16.dp,
+            top = if (isWide) 16.dp else 12.dp,
+            bottom = contentBottomPadding.calculateBottomPadding() + if (isWide) 24.dp else 18.dp,
         ),
     ) {
         item {
@@ -143,7 +143,7 @@ fun ChangesScreen(
                     else -> state.activePlan?.name ?: "Plan, oceny, terminy i poczta"
                 },
                 modifier = Modifier
-                    .padding(horizontal = 4.dp)
+                    .padding(horizontal = if (isWide) 0.dp else 4.dp)
                     .padding(bottom = 14.dp)
                     .padding(end = if (isWide) 0.dp else LocalCompactTopEndReserve.current),
                 trailing = {
@@ -151,7 +151,7 @@ fun ChangesScreen(
                         HeaderTextAction("Wyczyść", onClearHistory)
                     }
                     if (isWide) {
-                        GlassIconButton(
+                        WideHeaderIconButton(
                             icon = Icons.Outlined.Refresh,
                             contentDescription = "Odśwież",
                             onClick = onRefresh,
@@ -237,6 +237,7 @@ fun ChangesScreen(
                             change = change,
                             highlighted = !change.seen || change.id in state.highlightedChangeIds,
                             hairline = idx < entries.lastIndex,
+                            isWide = isWide,
                             onMarkSeen = { onMarkChangeSeen(change.id) },
                         )
                     }
@@ -386,6 +387,7 @@ private fun ChangeRow(
     change: PlanChange,
     highlighted: Boolean,
     hairline: Boolean,
+    isWide: Boolean = false,
     onMarkSeen: () -> Unit,
 ) {
     val colors = LocalPolslColors.current
@@ -410,11 +412,21 @@ private fun ChangeRow(
         actions = actions,
         onClick = { if (!change.seen) onMarkSeen() },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = if (isWide) RectangleShape else RoundedCornerShape(12.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (isWide) {
+                        Modifier.wideHoverRow(
+                            enabled = !change.seen || actions.isNotEmpty(),
+                            showHandCursor = !change.seen,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
                 .lightRow(hairline)
                 .padding(horizontal = 4.dp, vertical = 12.dp),
         ) {

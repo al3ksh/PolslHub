@@ -168,6 +168,25 @@ fun CoursesScreen(
         }
     }
 
+    if (isWide) {
+        WideCoursesMasterDetail(
+            state = state,
+            instanceById = instanceById,
+            filteredCourses = filteredCourses,
+            selectedCourse = selectedCourse,
+            contentBottomPadding = contentBottomPadding,
+            onSearchQueryChange = onSearchQueryChange,
+            onSelectCourse = onSelectCourse,
+            onRefreshCourse = onRefreshCourse,
+            onDownloadFile = onDownloadFile,
+            onOpenUrl = onOpenUrl,
+            onOpenMoodleLogin = onOpenMoodleLogin,
+            onRefreshAll = onRefreshAll,
+            onOpenDeadlines = onOpenDeadlines,
+        )
+        return
+    }
+
     PlatformBackHandler(enabled = !isWide && selectedCourse != null) { onSelectCourse(null) }
 
     // Keyed by course key only: module/loading updates never retrigger the transition.
@@ -398,32 +417,21 @@ fun CoursesDeadlinesSwitch(
     isWide: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    if (isWide) {
-        Row(modifier = modifier.fillMaxWidth()) {
-            SegmentedPillBar(
-                options = listOf(false to "Kursy", true to "Terminy"),
-                selected = showDeadlines,
-                onSelect = onSelect,
-                compact = false,
-            )
-        }
-        return
-    }
     SubtleSegmentSwitch(
         options = listOf(false to "Kursy", true to "Terminy"),
         selected = showDeadlines,
         onSelect = onSelect,
-        modifier = modifier.padding(horizontal = 4.dp),
+        modifier = if (isWide) modifier else modifier.padding(horizontal = 4.dp),
     )
 }
 
-private fun kursyCountLabel(n: Int): String = when {
+internal fun kursyCountLabel(n: Int): String = when {
     n == 1 -> "1 kurs"
     n % 10 in 2..4 && n % 100 !in 12..14 -> "$n kursy"
     else -> "$n kursów"
 }
 
-private fun courseWebUrl(baseUrl: String?, courseId: Long): String? =
+internal fun courseWebUrl(baseUrl: String?, courseId: Long): String? =
     baseUrl?.trimEnd('/')
         ?.takeIf { it.startsWith("https://platforma.polsl.pl/") }
         ?.let { "$it/course/view.php?id=$courseId" }
@@ -1339,13 +1347,14 @@ private fun moodleModuleVisual(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ModuleFlatRow(
+internal fun ModuleFlatRow(
     module: MoodleModule,
     isDownloading: Boolean,
     horizontalPadding: Dp,
     onDownload: () -> Unit,
     onOpenUrl: (String) -> Unit,
     phone: Boolean = false,
+    wideHover: Boolean = false,
 ) {
     val colors = LocalPolslColors.current
     val clipboard = LocalClipboardManager.current
@@ -1358,6 +1367,16 @@ private fun ModuleFlatRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (wideHover) {
+                    Modifier.wideHoverRow(
+                        enabled = true,
+                        showHandCursor = safeUrl != null || hasFile,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = horizontalPadding, vertical = 11.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -1487,7 +1506,7 @@ private fun ModuleFlatRow(
     }
     }
 
-    if (phone) {
+    if (phone || wideHover) {
         val actions = remember(safeUrl, hasFile, module.id) {
             buildList {
                 if (safeUrl != null) {
@@ -1500,7 +1519,7 @@ private fun ModuleFlatRow(
         LongPressMenuBox(
             actions = actions,
             onClick = { if (safeUrl != null) onOpenUrl(safeUrl) else if (hasFile) onDownload() },
-            shape = RoundedCornerShape(10.dp),
+            shape = if (wideHover) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(10.dp),
         ) { rowContent() }
     } else {
         rowContent()

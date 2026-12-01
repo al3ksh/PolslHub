@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -120,17 +121,19 @@ internal fun NoteRow(
     onOpen: () -> Unit,
     actions: List<LongPressAction>,
     modifier: Modifier = Modifier,
+    enableHover: Boolean = false,
 ) {
     val colors = LocalPolslColors.current
     LongPressMenuBox(
         actions = actions,
         onClick = onOpen,
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = if (enableHover) RectangleShape else RoundedCornerShape(12.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (enableHover) Modifier.wideHoverRow(enabled = true, showHandCursor = true) else Modifier)
                 .lightRow(hairline = true)
                 .padding(horizontal = 4.dp, vertical = 12.dp),
         ) {
@@ -203,6 +206,7 @@ internal fun ProminentNote(
     note: StudentNote,
     onOpen: () -> Unit,
     actions: List<LongPressAction>,
+    enableHover: Boolean = false,
 ) {
     val colors = LocalPolslColors.current
     LongPressMenuBox(
@@ -212,7 +216,12 @@ internal fun ProminentNote(
         shape = RoundedCornerShape(20.dp),
     ) {
         ProminentCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (enableHover) Modifier.wideHoverRow(enabled = true, showHandCursor = true) else Modifier)
+                    .padding(16.dp),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = note.title.ifBlank { "Bez tytułu" },

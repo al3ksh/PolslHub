@@ -75,7 +75,6 @@ import pl.polslhub.ui.components.GlassEmptyState
 import pl.polslhub.ui.components.GlassFinderField
 import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
-import pl.polslhub.ui.components.GlassIconButton
 import pl.polslhub.ui.components.GlassPill
 import pl.polslhub.ui.components.GlassTextField
 import pl.polslhub.ui.components.interactiveClick
@@ -182,9 +181,9 @@ fun NotesScreen(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = if (isWide) 24.dp else 16.dp,
-                end = if (isWide) 24.dp else 16.dp,
-                top = 12.dp,
+                start = if (isWide) 28.dp else 16.dp,
+                end = if (isWide) 28.dp else 16.dp,
+                top = if (isWide) 16.dp else 12.dp,
                 // Room for the floating "new note" button.
                 bottom = contentBottomPadding.calculateBottomPadding() + 88.dp,
             ),
@@ -226,12 +225,12 @@ fun NotesScreen(
                     title = "Notatki",
                     subtitle = "${formatNotesCount(state.notes.size)} · $syncLabel",
                     modifier = Modifier
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = if (isWide) 0.dp else 4.dp)
                         .padding(bottom = 2.dp)
                         .padding(end = if (isWide) 0.dp else LocalCompactTopEndReserve.current),
                     trailing = {
                         if (isWide && state.notesSyncConfig.mode != NotesSyncMode.DISABLED) {
-                            GlassIconButton(
+                            WideHeaderIconButton(
                                 icon = Icons.Outlined.Refresh,
                                 contentDescription = "Synchronizuj notatki",
                                 onClick = onSyncNow,
@@ -334,6 +333,7 @@ fun NotesScreen(
                                 note = group.prominent,
                                 onOpen = { onSelectNote(group.prominent.id) },
                                 actions = noteActions(group.prominent, onTogglePin, requestDelete),
+                                enableHover = isWide,
                             )
                         }
                     }
@@ -349,6 +349,7 @@ fun NotesScreen(
                                     onOpen = { onSelectNote(note.id) },
                                     actions = noteActions(note, onTogglePin, requestDelete),
                                     modifier = Modifier.weight(1f),
+                                    enableHover = isWide,
                                 )
                             }
                             repeat((columns - rowNotes.size).coerceAtLeast(0)) {
