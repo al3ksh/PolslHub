@@ -79,7 +79,6 @@ import pl.polslhub.ui.components.GlassPill
 import pl.polslhub.ui.components.GlassTextField
 import pl.polslhub.ui.components.HairlineDivider
 import pl.polslhub.ui.components.LargeTitleHeader
-import pl.polslhub.ui.components.SegmentedPillBar
 import pl.polslhub.ui.components.SubtleSegmentSwitch
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
@@ -163,13 +162,18 @@ fun MailScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(
-                    start = if (isWide) 24.dp else 16.dp,
-                    end = if (isWide) 24.dp else 16.dp,
-                    top = 12.dp,
-                    bottom = if (useSplitLayout) contentBottomPadding.calculateBottomPadding() + 14.dp else 0.dp,
+                .then(
+                    if (useSplitLayout) {
+                        Modifier
+                    } else {
+                        Modifier.padding(
+                            start = if (isWide) 24.dp else 16.dp,
+                            end = if (isWide) 24.dp else 16.dp,
+                            top = 12.dp,
+                        )
+                    },
                 ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = if (useSplitLayout) Arrangement.Top else Arrangement.spacedBy(12.dp),
         ) {
             MailConnectedTopBar(
                 email = state.outlookEmail,
@@ -182,24 +186,29 @@ fun MailScreen(
                 onSearchQueryChange = onSearchQueryChange,
                 onRefreshMail = onRefreshMail,
                 onOpenOutlookWeb = onOpenOutlookWeb,
+                modifier = if (useSplitLayout) {
+                    Modifier.padding(start = 28.dp, end = 28.dp, top = 16.dp, bottom = 12.dp)
+                } else {
+                    Modifier
+                },
             )
 
             if (useSplitLayout) {
+                val colors = LocalPolslColors.current
                 val activeMessage = state.selectedMailMessage ?: filteredMessages.firstOrNull()
+                HairlineDivider()
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    GlassGroupCard(
+                    Box(
                         modifier = Modifier
-                            .width(380.dp)
+                            .width(360.dp)
                             .fillMaxHeight(),
-                        shape = RoundedCornerShape(22.dp),
                     ) {
                         if (filteredMessages.isEmpty() && state.mailMessages.isEmpty() && (state.isRefreshingMail || state.isSyncing)) {
-                            Column(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+                            Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
                                 repeat(8) { SkeletonListRow() }
                             }
                         } else if (filteredMessages.isEmpty()) {
@@ -218,7 +227,9 @@ fun MailScreen(
                         } else {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                                contentPadding = PaddingValues(
+                                    bottom = contentBottomPadding.calculateBottomPadding() + 18.dp,
+                                ),
                             ) {
                                 items(filteredMessages, key = { it.id }) { message ->
                                     MailMessageListRow(
@@ -227,11 +238,14 @@ fun MailScreen(
                                         hairline = true,
                                         onClick = { onSelectMessage(message) },
                                         onOpenInBrowser = { onOpenMailInBrowser(message.webLink) },
+                                        isWide = true,
                                     )
                                 }
                             }
                         }
                     }
+
+                    Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(colors.divider))
 
                     Box(
                         modifier = Modifier
@@ -249,7 +263,8 @@ fun MailScreen(
                                 message = activeMessage,
                                 isLoadingBody = state.isLoadingMailBody && state.selectedMailMessage?.id == activeMessage.id,
                                 showBackButton = false,
-                                contentBottomPadding = PaddingValues(0.dp),
+                                flat = true,
+                                contentBottomPadding = contentBottomPadding,
                                 onBack = {},
                                 onOpenInBrowser = { onOpenMailInBrowser(activeMessage.webLink) },
                                 modifier = Modifier.fillMaxSize(),
@@ -726,8 +741,8 @@ private fun MailConnectedTopBar(
     onSearchQueryChange: (String) -> Unit,
     onRefreshMail: () -> Unit,
     onOpenOutlookWeb: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val colors = LocalPolslColors.current
     val subtitle = buildString {
         append(email?.takeIf { it.isNotBlank() } ?: "@student.polsl.pl")
         if (unreadCount > 0) {
@@ -736,7 +751,7 @@ private fun MailConnectedTopBar(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!isWide) {
             LargeTitleHeader(
                 eyebrow = "SKRZYNKA",
@@ -758,59 +773,36 @@ private fun MailConnectedTopBar(
                     )
                 },
             )
-        } else Row(
-            modifier = Modifier.fillMaxWidth(),
-            // Phone: pin buttons to the top so they line up with the global floating cluster.
-            verticalAlignment = if (isWide) Alignment.CenterVertically else Alignment.Top,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Poczta",
-                    style = MaterialTheme.typography.headlineLarge.copy(color = colors.textPrimary),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            Spacer(modifier = Modifier.width(10.dp))
-
-            Row(
+        } else {
+            LargeTitleHeader(
+                eyebrow = "SKRZYNKA",
+                title = "Poczta",
+                subtitle = subtitle,
                 modifier = Modifier.padding(end = LocalCompactTopEndReserve.current),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (isWide) 8.dp else 6.dp),
-            ) {
-                if (isWide) {
-                    SegmentedPillBar(
-                        options = listOf(false to "Wszystkie", true to "Nieprzeczytane"),
-                        selected = unreadOnly,
-                        onSelect = onUnreadOnlyChange,
-                        compact = true,
-                    )
-                }
-                GlassIconButton(
-                    icon = Icons.AutoMirrored.Outlined.OpenInNew,
-                    contentDescription = "Otwórz w przeglądarce",
-                    onClick = onOpenOutlookWeb,
-                    size = if (isWide) 38.dp else 34.dp,
-                )
-                // Phone refreshes via pull-to-refresh.
-                if (isWide) {
-                    GlassIconButton(
-                        icon = Icons.Outlined.Refresh,
-                        contentDescription = "Odśwież pocztę",
-                        onClick = onRefreshMail,
-                        isLoading = isRefreshing,
-                        size = 38.dp,
-                    )
-                }
-            }
+                trailing = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SubtleSegmentSwitch(
+                            options = listOf(false to "Wszystkie", true to "Nieprzeczytane"),
+                            selected = unreadOnly,
+                            onSelect = onUnreadOnlyChange,
+                        )
+                        WideHeaderIconButton(
+                            icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                            contentDescription = "Otwórz w przeglądarce",
+                            onClick = onOpenOutlookWeb,
+                        )
+                        WideHeaderIconButton(
+                            icon = Icons.Outlined.Refresh,
+                            contentDescription = "Odśwież pocztę",
+                            onClick = onRefreshMail,
+                            isLoading = isRefreshing,
+                        )
+                    }
+                },
+            )
         }
 
         if (isWide) {
@@ -850,6 +842,7 @@ private fun MailReaderPane(
     onBack: () -> Unit,
     onOpenInBrowser: () -> Unit,
     modifier: Modifier = Modifier,
+    flat: Boolean = showBackButton,
 ) {
     val colors = LocalPolslColors.current
     val scrollState = rememberScrollState()
@@ -858,7 +851,7 @@ private fun MailReaderPane(
         modifier = modifier
             .padding(
                 top = if (showBackButton) 12.dp else 0.dp,
-                bottom = contentBottomPadding.calculateBottomPadding(),
+                bottom = if (showBackButton) contentBottomPadding.calculateBottomPadding() else 0.dp,
             ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -892,7 +885,7 @@ private fun MailReaderPane(
         }
 
         MailReaderSurface(
-            flat = showBackButton,
+            flat = flat,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
@@ -901,7 +894,18 @@ private fun MailReaderPane(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(scrollState)
-                    .padding(if (showBackButton) PaddingValues(horizontal = 4.dp, vertical = 6.dp) else PaddingValues(22.dp)),
+                    .padding(
+                        when {
+                            showBackButton -> PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                            flat -> PaddingValues(
+                                start = 28.dp,
+                                end = 28.dp,
+                                top = 20.dp,
+                                bottom = contentBottomPadding.calculateBottomPadding() + 24.dp,
+                            )
+                            else -> PaddingValues(22.dp)
+                        },
+                    ),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Row(
@@ -947,7 +951,7 @@ private fun MailReaderPane(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(
-                            if (showBackButton) {
+                            if (flat) {
                                 Modifier
                             } else {
                                 Modifier
@@ -959,7 +963,7 @@ private fun MailReaderPane(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    if (showBackButton) {
+                    if (flat) {
                         MailAvatar(message.senderName, 40.dp, !message.isRead)
                         Spacer(modifier = Modifier.width(12.dp))
                     }
