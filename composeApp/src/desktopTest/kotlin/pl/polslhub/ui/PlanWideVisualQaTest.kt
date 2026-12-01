@@ -1,0 +1,297 @@
+package pl.polslhub.ui
+
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.unit.Density
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.atTime
+import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
+import org.jetbrains.skia.EncodedImageFormat
+import pl.polslhub.App
+import pl.polslhub.AppDestination
+import pl.polslhub.app.AppContainer
+import pl.polslhub.app.ThemePreset
+import pl.polslhub.db.InMemoryDatabaseDriverFactory
+import pl.polslhub.model.PlanKind
+import pl.polslhub.platform.FileSaver
+import pl.polslhub.platform.LocalOAuthServerHandle
+import pl.polslhub.platform.OAuthCallbackProvider
+import pl.polslhub.platform.OAuthCallbackResult
+import pl.polslhub.platform.PlatformBridge
+import pl.polslhub.platform.SecretStore
+import pl.polslhub.ui.screens.isoWeekNumber
+import pl.polslhub.ui.util.DateTimeFormatters
+import pl.polslhub.usos.UsosOAuthClient
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+private class WidePlanQaSecretStore : SecretStore {
+    private val map = linkedMapOf<String, String>()
+    override suspend fun get(key: String): String? = map[key]
+    override suspend fun put(key: String, value: String) { map[key] = value }
+    override suspend fun delete(key: String) { map.remove(key) }
+    override suspend fun clearAll() { map.clear() }
+}
+
+private class WidePlanQaPlatformBridge : PlatformBridge, FileSaver {
+    override fun openBrowser(url: String) = Unit
+    override suspend fun exportIcs(filename: String, icsContent: String): Boolean = true
+    override fun showNotification(title: String, body: String, notificationId: Int) = Unit
+    override fun scheduleBackgroundSync(intervalHours: Long) = Unit
+    override fun cancelBackgroundSync() = Unit
+    override suspend fun saveAndOpenFile(filename: String, bytes: ByteArray, mimeType: String?): Boolean = true
+}
+
+private class WidePlanQaOAuthCallbackProvider : OAuthCallbackProvider {
+    override val supportsCallbackUri: Boolean = false
+    override val defaultCallbackUri: String = "oob"
+    override suspend fun startLocalCallbackServer(): LocalOAuthServerHandle? = null
+    override val incomingCallbacks: Flow<OAuthCallbackResult> = emptyFlow()
+}
+
+/** Wide/desktop Plan screen tests and visual QA renders (week, day, light, other plan, inspector, hover). */
+class PlanWideVisualQaTest {
+
+    @Test
+    fun isoWeekNumberMatchesIso8601Boundaries() {
+        assertEquals(49, isoWeekNumber(LocalDate(2026, 11, 30)))
+        assertEquals(49, isoWeekNumber(LocalDate(2026, 12, 6)))
+        assertEquals(1, isoWeekNumber(LocalDate(2025, 12, 29)))
+        assertEquals(1, isoWeekNumber(LocalDate(2026, 1, 1)))
+        assertEquals(52, isoWeekNumber(LocalDate(2023, 1, 1)))
+    }
+
+    @Test
+    fun renderWidePlanStates() = runBlocking {
+        val outputDirProp = System.getenv("POLSLHUB_QA_SCREENSHOT_DIR")?.takeIf { it.isNotBlank() }
+            ?: System.getProperty("polslhub.qa.screenshotDir")?.takeIf { it.isNotBlank() }
+        val outputDir = outputDirProp?.let { File(it).apply { mkdirs() } }
+
+        val mockHttp = HttpClient(MockEngine) {
+            expectSuccess = false
+            engine { addHandler { respond("{}", HttpStatusCode.OK) } }
+        }
+        val secretStore = WidePlanQaSecretStore().apply {
+            put(UsosOAuthClient.KEY_ACCESS_TOKEN, "qa-sample-token-placeholder")
+            put(UsosOAuthClient.KEY_ACCESS_SECRET, "qa-sample-secret-placeholder")
+        }
+        val bridge = WidePlanQaPlatformBridge()
+        val container = AppContainer(
+            driverFactory = InMemoryDatabaseDriverFactory(),
+            secretStore = secretStore,
+            platformBridge = bridge,
+            fileSaver = bridge,
+            oauthCallbackProvider = WidePlanQaOAuthCallbackProvider(),
+            customHttpClient = mockHttp,
+        )
+
+        // Fixed Tuesday 2026-12-01 at 12:12 (week 49) so past lessons, "Teraz" line, and next banner are all in frame.
+        val today = LocalDate(2026, 12, 1)
+        val monday = DateTimeFormatters.weekMonday(today)
+        fun atTimeMs(date: LocalDate, hour: Int, minute: Int): Long =
+            date.atTime(hour, minute, 0).toInstant(DateTimeFormatters.WARSAW_TZ).toEpochMilliseconds()
+        val fixedNowMs = atTimeMs(today, 12, 12)
+
+        try {
+            val db = container.database
+            db.planQueries.upsertPlan(
+                id = "me",
+                name = "Mój plan",
+                kind = PlanKind.ME.dbValue,
+                source = "me",
+                is_active = 1L,
+                last_synced_at = fixedNowMs - 15L * 60_000L,
+            )
+            db.planQueries.upsertPlan(
+                id = "lecturer:108",
+                name = "dr hab. inż. Marek Nowak",
+                kind = PlanKind.LECTURER.dbValue,
+                source = "108",
+                is_active = 0L,
+                last_synced_at = fixedNowMs - 2L * 3_600_000L,
+            )
+
+            val sampleLessons = listOf(
+                Triple(monday, 8 to 30, Triple("Systemy Operacyjne", "Wykład", "102" to "Wydział AEiI")),
+                Triple(monday, 10 to 15, Triple("Bazy Danych", "Laboratorium", "412" to "Wydział AEiI")),
+                Triple(monday, 12 to 15, Triple("Podstawy Programowania", "Ćwiczenia", "210" to "Wydział AEiI")),
+                Triple(today, 8 to 30, Triple("Sieci Komputerowe", "Wykład", "204" to "Wydział AEiI")),
+                Triple(today, 10 to 15, Triple("Algorytmy i Struktury Danych", "Wykład", "102" to "Wydział AEiI")),
+                Triple(today, 12 to 15, Triple("Bazy Danych", "Laboratorium", "412" to "Wydział AEiI")),
+                Triple(today, 12 to 15, Triple("Inżynieria Oprogramowania", "Laboratorium", "318" to "Wydział AEiI")),
+                Triple(monday.plus(2, DateTimeUnit.DAY), 10 to 15, Triple("Algorytmy i Struktury Danych", "Laboratorium", "305" to "Wydział AEiI")),
+                Triple(monday.plus(2, DateTimeUnit.DAY), 14 to 0, Triple("Język Angielski B2+", "Ćwiczenia", "12" to "SJO")),
+                Triple(monday.plus(3, DateTimeUnit.DAY), 8 to 30, Triple("Sztuczna Inteligencja", "Wykład", "102" to "Wydział AEiI")),
+                Triple(monday.plus(3, DateTimeUnit.DAY), 12 to 15, Triple("Bazy Danych", "Projekt", "410" to "Wydział AEiI")),
+                Triple(monday.plus(4, DateTimeUnit.DAY), 10 to 15, Triple("Programowanie Aplikacji Mobilnych", "Laboratorium", "321" to "Wydział AEiI")),
+                Triple(monday.plus(4, DateTimeUnit.DAY), 12 to 15, Triple("Podstawy Automatyki", "Wykład", "201" to "Wydział AEiI")),
+            )
+
+            sampleLessons.forEachIndexed { idx, (date, hm, meta) ->
+                val startMs = atTimeMs(date, hm.first, hm.second)
+                db.planQueries.upsertLesson(
+                    id = "wk_$idx",
+                    plan_id = "me",
+                    course_id = "INF-${100 + idx}",
+                    course_name = meta.first,
+                    class_type = meta.second,
+                    group_no = ((idx % 3) + 1).toLong(),
+                    start_epoch_ms = startMs,
+                    end_epoch_ms = startMs + 90L * 60_000L,
+                    room = meta.third.first,
+                    building = meta.third.second,
+                    lecturers = if (idx % 2 == 0) "dr hab. inż. Marek Nowak" else "dr inż. Piotr Wiśniewski",
+                    unit_id = "u_wk_$idx",
+                    fetched_at = fixedNowMs,
+                )
+            }
+
+            // Lecturer plan lessons centered around current time so "Teraz" line + past dimming + next line are always in viewport
+            val realNowMs = DateTimeFormatters.nowMs()
+            val realToday = DateTimeFormatters.today(realNowMs)
+            val pastStart = (realNowMs - 140L * 60_000L).coerceAtLeast(atTimeMs(realToday, 6, 0))
+            val upcomingStart = (realNowMs + 25L * 60_000L).coerceAtMost(atTimeMs(realToday, 22, 15))
+            db.planQueries.upsertLesson(
+                id = "lec_past",
+                plan_id = "lecturer:108",
+                course_id = "INF-100",
+                course_name = "Systemy Operacyjne",
+                class_type = "Wykład",
+                group_no = 1L,
+                start_epoch_ms = pastStart,
+                end_epoch_ms = pastStart + 90L * 60_000L,
+                room = "102",
+                building = "Wydział AEiI",
+                lecturers = "dr hab. inż. Marek Nowak",
+                unit_id = "u_lec_past",
+                fetched_at = fixedNowMs,
+            )
+            db.planQueries.upsertLesson(
+                id = "lec_next",
+                plan_id = "lecturer:108",
+                course_id = "INF-101",
+                course_name = "Bazy Danych",
+                class_type = "Laboratorium",
+                group_no = 2L,
+                start_epoch_ms = upcomingStart,
+                end_epoch_ms = upcomingStart + 90L * 60_000L,
+                room = "412",
+                building = "Wydział AEiI",
+                lecturers = "dr hab. inż. Marek Nowak",
+                unit_id = "u_lec_next",
+                fetched_at = fixedNowMs,
+            )
+
+            val vmScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val vm = PolslHubViewModel(
+                container = container,
+                clockMillis = { fixedNowMs },
+                externalScope = vmScope,
+            )
+            try {
+                withTimeout(5_000L) {
+                    vm.uiState.first { it.plans.size == 2 && it.activePlanLessons.size >= 12 && it.isUsosLoggedIn }
+                }
+
+                val density = 1.5f
+                val widthDp = 1220
+                val heightDp = 820
+                val scene = ImageComposeScene(
+                    width = (widthDp * density).toInt(),
+                    height = (heightDp * density).toInt(),
+                    density = Density(density),
+                    coroutineContext = Dispatchers.Unconfined,
+                    content = { App(container = container, viewModelOverride = vm) },
+                )
+                var nanoTime = 0L
+
+                fun capture(fileName: String, frames: Int = 3, afterPrepare: () -> Unit = {}) {
+                    repeat(frames) {
+                        scene.render(nanoTime)
+                        nanoTime += 300_000_000L
+                    }
+                    afterPrepare()
+                    val image = scene.render(nanoTime)
+                    nanoTime += 16_000_000L
+                    val png = image.encodeToData(EncodedImageFormat.PNG)?.bytes
+                    assertTrue(png != null && png.isNotEmpty(), "PNG encoding failed for $fileName")
+                    if (outputDir != null) {
+                        File(outputDir, fileName).writeBytes(png)
+                    }
+                }
+
+                try {
+                    vm.setThemePreset(ThemePreset.OBSIDIAN)
+                    vm.selectDestination(AppDestination.TIMETABLE)
+                    vm.selectScheduleMode(ScheduleViewMode.WEEK)
+                    vm.selectDate(today)
+                    vm.inspectLesson(null)
+                    capture("wide_plan_obsidian_week.png")
+
+                    // Hover Wednesday 10:15 block (around x=760dp, y=380dp in 1220x820) to verify highlight + tooltip
+                    scene.sendPointerEvent(
+                        eventType = PointerEventType.Move,
+                        position = Offset(760f * density, 380f * density),
+                    )
+                    capture("wide_plan_obsidian_hover.png", frames = 4)
+
+                    // Move pointer away
+                    scene.sendPointerEvent(
+                        eventType = PointerEventType.Move,
+                        position = Offset(10f * density, 10f * density),
+                    )
+
+                    // Open docked inspector
+                    val inspectTarget = vm.uiState.value.activePlanLessons.firstOrNull { it.courseName == "Bazy Danych" }
+                    vm.inspectLesson(inspectTarget)
+                    capture("wide_plan_obsidian_inspector.png")
+                    vm.inspectLesson(null)
+
+                    // Wide Day view
+                    vm.selectScheduleMode(ScheduleViewMode.DAY)
+                    vm.selectDate(today)
+                    capture("wide_plan_obsidian_day.png")
+
+                    // Wide Light theme
+                    vm.selectScheduleMode(ScheduleViewMode.WEEK)
+                    vm.setThemePreset(ThemePreset.LIGHT)
+                    capture("wide_plan_light_week.png")
+
+                    // Non-own plan eyebrow + "Teraz" line check
+                    vm.setThemePreset(ThemePreset.OBSIDIAN)
+                    vm.selectActivePlan("lecturer:108")
+                    vm.selectDate(realToday)
+                    withTimeout(2_000L) {
+                        vm.uiState.first { it.activePlan?.id == "lecturer:108" }
+                    }
+                    capture("wide_plan_other_plan.png")
+                } finally {
+                    scene.close()
+                }
+            } finally {
+                vm.close()
+                vmScope.cancel()
+            }
+        } finally {
+            container.close()
+        }
+    }
+}
