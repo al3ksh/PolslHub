@@ -13,12 +13,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/desktop-plan.png" width="68%" alt="Plan tygodniowy na desktopie">
-  &nbsp;
-  <img src="docs/screenshots/phone-plan.png" width="24%" alt="Plan dnia na telefonie">
+  <img src="docs/screenshots/hero.png" width="100%" alt="PolslHub na komputerze i telefonie: plan tygodnia i plan dnia">
 </p>
 <p align="center">
-  <img src="docs/screenshots/widget.png" width="70%" alt="Widget Najbliższe zajęcia w motywie ciemnym i jasnym">
+  <img src="docs/screenshots/widget.png" width="80%" alt="Widget Najbliższe zajęcia na ekranie telefonu, w motywie ciemnym i jasnym">
 </p>
 <p align="center"><sub>Zrzuty z przykładowymi danymi.</sub></p>
 

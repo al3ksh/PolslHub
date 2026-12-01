@@ -110,6 +110,7 @@ class PlanWideVisualQaTest {
         fun atTimeMs(date: LocalDate, hour: Int, minute: Int): Long =
             date.atTime(hour, minute, 0).toInstant(DateTimeFormatters.WARSAW_TZ).toEpochMilliseconds()
         val fixedNowMs = atTimeMs(today, 12, 12)
+        DateTimeFormatters.fixedNowMsForTests = fixedNowMs
 
         try {
             val db = container.database
@@ -365,6 +366,7 @@ class PlanWideVisualQaTest {
                 vmScope.cancel()
             }
         } finally {
+            DateTimeFormatters.fixedNowMsForTests = null
             container.close()
         }
     }

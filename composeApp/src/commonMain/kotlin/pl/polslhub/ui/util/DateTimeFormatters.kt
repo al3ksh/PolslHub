@@ -20,7 +20,10 @@ object DateTimeFormatters {
 
     val WARSAW_TZ: TimeZone = TimeZone.of("Europe/Warsaw")
 
-    fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
+    /** Test-only fixed clock for deterministic screenshot renders; null = system clock. */
+    internal var fixedNowMsForTests: Long? = null
+
+    fun nowMs(): Long = fixedNowMsForTests ?: Clock.System.now().toEpochMilliseconds()
 
     fun today(nowEpochMs: Long = nowMs()): LocalDate =
         Instant.fromEpochMilliseconds(nowEpochMs).toLocalDateTime(WARSAW_TZ).date

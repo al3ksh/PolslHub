@@ -96,6 +96,11 @@ class VisualQaRenderPhonePlanTest {
             oauthCallbackProvider = PlanQaOAuthCallbackProvider(),
             customHttpClient = mockHttp,
         )
+        // POLSLHUB_QA_NOW=HH:mm pins the clock (on 2026-12-01) for deterministic README renders.
+        System.getenv("POLSLHUB_QA_NOW")?.split(":")?.let { (h, m) ->
+            DateTimeFormatters.fixedNowMsForTests = kotlinx.datetime.LocalDate(2026, 12, 1)
+                .atTime(h.toInt(), m.toInt()).toInstant(DateTimeFormatters.WARSAW_TZ).toEpochMilliseconds()
+        }
         val nowMs = DateTimeFormatters.nowMs()
         val today = DateTimeFormatters.today(nowMs)
         val monday = DateTimeFormatters.weekMonday(today)
@@ -190,6 +195,7 @@ class VisualQaRenderPhonePlanTest {
                 vmScope.cancel()
             }
         } finally {
+            DateTimeFormatters.fixedNowMsForTests = null
             container.close()
         }
     }
