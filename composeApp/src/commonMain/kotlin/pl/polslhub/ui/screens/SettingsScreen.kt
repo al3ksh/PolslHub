@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import pl.polslhub.app.AppContainer
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.config.AppBuildConfig
+import pl.polslhub.model.MoodleInstance
 import pl.polslhub.model.PlanKind
 import pl.polslhub.notes.NotesSyncMode
 import pl.polslhub.platform.AppIconPlatform
@@ -74,6 +76,7 @@ import pl.polslhub.ui.components.AboutAppDialog
 import pl.polslhub.ui.components.ApiKeysDialog
 import pl.polslhub.ui.components.GlassActionButton
 import pl.polslhub.ui.components.GlassBadge
+import pl.polslhub.ui.components.GlassDialog
 import pl.polslhub.ui.components.GlassPill
 import pl.polslhub.ui.components.GlassTextField
 import pl.polslhub.ui.components.LargeTitleHeader
@@ -126,6 +129,7 @@ fun SettingsScreen(
     val colors = LocalPolslColors.current
     var showApiKeysDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
+    var pendingLogout by remember { mutableStateOf<PendingLogout?>(null) }
 
     val listState = rememberLazyListState()
     val showUpdateCard = state.update.showsUpdateCard()
@@ -232,7 +236,7 @@ fun SettingsScreen(
                 ProfileCard(
                     state = state,
                     onLogin = onStartUsosLogin,
-                    onLogout = onLogoutUsos,
+                    onLogout = { pendingLogout = PendingLogout.Usos },
                 )
             }
 
@@ -287,7 +291,7 @@ fun SettingsScreen(
                                         icon = Icons.Outlined.DeleteOutline,
                                         description = "Odłącz wydział",
                                         tint = colors.accentRose,
-                                        onClick = { onLogoutMoodleInstance(inst.id) },
+                                        onClick = { pendingLogout = PendingLogout.Moodle(inst) },
                                     )
                                 },
                             )
@@ -319,7 +323,7 @@ fun SettingsScreen(
                                     icon = Icons.AutoMirrored.Outlined.Logout,
                                     description = "Wyloguj z Outlooka",
                                     tint = colors.textSecondary,
-                                    onClick = onLogoutOutlook,
+                                    onClick = { pendingLogout = PendingLogout.Outlook },
                                 )
                             },
                         )
@@ -659,6 +663,76 @@ fun SettingsScreen(
         onOpenUrl = onOpenUrl,
         onDismiss = { showAboutDialog = false },
     )
+
+    LogoutConfirmationDialog(
+        pendingLogout = pendingLogout,
+        onDismiss = { pendingLogout = null },
+        onConfirm = { target ->
+            pendingLogout = null
+            when (target) {
+                PendingLogout.Usos -> onLogoutUsos()
+                is PendingLogout.Moodle -> onLogoutMoodleInstance(target.instance.id)
+                PendingLogout.Outlook -> onLogoutOutlook()
+            }
+        },
+    )
+}
+
+internal sealed interface PendingLogout {
+    data object Usos : PendingLogout
+    data class Moodle(val instance: MoodleInstance) : PendingLogout
+    data object Outlook : PendingLogout
+}
+
+@Composable
+internal fun LogoutConfirmationDialog(
+    pendingLogout: PendingLogout?,
+    onDismiss: () -> Unit,
+    onConfirm: (PendingLogout) -> Unit,
+) {
+    var retained by remember { mutableStateOf(pendingLogout) }
+    if (pendingLogout != null) retained = pendingLogout
+    val target = retained ?: return
+
+    val colors = LocalPolslColors.current
+    val (title, subtitle, body) = when (target) {
+        PendingLogout.Usos -> Triple(
+            "Wylogować z USOS?",
+            null,
+            "Token sesji USOS oraz nazwa użytkownika zostaną usunięte z tego urządzenia, a synchronizacja z USOS zostanie wstrzymana do ponownego zalogowania. Pobrane plany zajęć, oceny, notatki i własne klucze API pozostaną zapisane lokalnie.",
+        )
+        is PendingLogout.Moodle -> Triple(
+            "Wylogować z Moodle?",
+            "${target.instance.displayName} · ${target.instance.slug.uppercase()}",
+            "Połączenie z wydziałem „${target.instance.displayName}” (${target.instance.slug.uppercase()}) oraz zapisany token zostaną usunięte. Z urządzenia znikną też pobrane kursy, zadania, oceny i materiały tego wydziału. Twoje notatki pozostaną zachowane.",
+        )
+        PendingLogout.Outlook -> Triple(
+            "Wylogować z Outlooka?",
+            null,
+            "Tokeny sesji Outlook oraz lokalnie pobrane wiadomości w aplikacji zostaną usunięte z tego urządzenia. Poczta na serwerze Microsoft 365 pozostanie nienaruszona.",
+        )
+    }
+
+    GlassDialog(
+        visible = pendingLogout != null,
+        onDismissRequest = onDismiss,
+        title = title,
+        subtitle = subtitle,
+    ) {
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GlassActionButton(text = "Anuluj", onClick = onDismiss)
+            GlassActionButton(
+                text = "Wyloguj",
+                onClick = { onConfirm(target) },
+                accent = colors.accentRose,
+            )
+        }
+    }
 }
 
 /** Avatar, name and connected services; the single prominent card of the screen. */

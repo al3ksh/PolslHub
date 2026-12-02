@@ -802,20 +802,31 @@ fun UsosOAuthDialog(
     onSaveConsumerKeys: (String, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    if (dialogState is UsosOAuthDialogState.Hidden) return
-
-    val colors = LocalPolslColors.current
-    var pinInput by remember { mutableStateOf("") }
-    var consumerKeyInput by remember { mutableStateOf("") }
-    var consumerSecretInput by remember { mutableStateOf("") }
-    var showKeysForm by remember(hasConsumerCredentials) { mutableStateOf(!hasConsumerCredentials) }
+    val visible = dialogState !is UsosOAuthDialogState.Hidden
+    var retainedState by remember { mutableStateOf(dialogState) }
+    if (visible) retainedState = dialogState
 
     GlassDialog(
+        visible = visible,
         onDismissRequest = onDismiss,
         title = "Logowanie do USOS",
         subtitle = "Logowanie odbywa się przez stronę CAS Politechniki Śląskiej. Aplikacja nie poznaje Twojego hasła.",
     ) {
-        when (dialogState) {
+        val colors = LocalPolslColors.current
+        var pinInput by remember { mutableStateOf("") }
+        var consumerKeyInput by remember { mutableStateOf("") }
+        var consumerSecretInput by remember { mutableStateOf("") }
+        var showKeysForm by remember(hasConsumerCredentials) { mutableStateOf(!hasConsumerCredentials) }
+        LaunchedEffect(visible) {
+            if (visible) {
+                pinInput = ""
+                consumerKeyInput = ""
+                consumerSecretInput = ""
+                showKeysForm = !hasConsumerCredentials
+            }
+        }
+
+        when (val activeState = retainedState) {
             UsosOAuthDialogState.Hidden -> Unit
             UsosOAuthDialogState.Starting -> {
                 Row(
@@ -837,7 +848,7 @@ fun UsosOAuthDialog(
 
             is UsosOAuthDialogState.AwaitingVerification -> {
                 Text(
-                    text = if (dialogState.isLoopbackMode) {
+                    text = if (activeState.isLoopbackMode) {
                         "Otwarto przeglądarkę. Zaloguj się przez CAS PŚ i kliknij „Zezwól” — powrót do PolslHub nastąpi automatycznie."
                     } else {
                         "Zaloguj się w otwartej przeglądarce przez CAS PŚ i potwierdź zgodę."
@@ -852,7 +863,7 @@ fun UsosOAuthDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                if (dialogState.allowManualPin) {
+                if (activeState.allowManualPin) {
                     Spacer(modifier = Modifier.height(16.dp))
                     GlassTextField(
                         value = pinInput,
@@ -878,7 +889,7 @@ fun UsosOAuthDialog(
                             accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.45f),
                             modifier = Modifier.weight(1f),
                         )
-                        if (dialogState.isLoopbackMode) {
+                        if (activeState.isLoopbackMode) {
                             GlassActionButton(
                                 text = "Tryb PIN",
                                 onClick = { onStartLogin(true) },
@@ -916,7 +927,7 @@ fun UsosOAuthDialog(
                         .padding(14.dp),
                 ) {
                     Text(
-                        text = dialogState.message,
+                        text = activeState.message,
                         style = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
                     )
                 }
@@ -983,22 +994,33 @@ fun AddPlanDialog(
     onAddRoom: (pl.polslhub.usos.UsosRoomDto, String?) -> Unit,
     onAddGroup: (unitId: String, groupNumber: String, displayName: String) -> Unit,
 ) {
-    if (!state.showAddPlanDialog) return
-
-    val colors = LocalPolslColors.current
-    val focusManager = LocalFocusManager.current
-    var unitIdInput by remember { mutableStateOf("") }
-    var groupNumberInput by remember { mutableStateOf("") }
-    var groupNameInput by remember { mutableStateOf("") }
+    val visible = state.showAddPlanDialog
+    var retainedState by remember { mutableStateOf(state) }
+    if (visible) retainedState = state
 
     GlassDialog(
+        visible = visible,
         onDismissRequest = onDismiss,
         title = "Dodaj dodatkowy plan",
         subtitle = "Pobierz plan prowadzącego, sali lub grupy zajęciowej z USOS.",
     ) {
+        val activeState = retainedState
+        val colors = LocalPolslColors.current
+        val focusManager = LocalFocusManager.current
+        var unitIdInput by remember { mutableStateOf("") }
+        var groupNumberInput by remember { mutableStateOf("") }
+        var groupNameInput by remember { mutableStateOf("") }
+        LaunchedEffect(visible) {
+            if (visible) {
+                unitIdInput = ""
+                groupNumberInput = ""
+                groupNameInput = ""
+            }
+        }
+
         SegmentedPillBar(
             options = AddPlanTab.entries.map { it to it.label },
-            selected = state.addPlanTab,
+            selected = activeState.addPlanTab,
             onSelect = {
                 focusManager.clearFocus(force = true)
                 onSelectTab(it)
@@ -1008,10 +1030,10 @@ fun AddPlanDialog(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        when (state.addPlanTab) {
+        when (activeState.addPlanTab) {
             AddPlanTab.LECTURER -> {
                 GlassTextField(
-                    value = state.teacherQuery,
+                    value = activeState.teacherQuery,
                     onValueChange = onTeacherQueryChange,
                     label = "Nazwisko lub imię prowadzącego",
                     placeholder = "np. Kowalski",
@@ -1029,15 +1051,15 @@ fun AddPlanDialog(
                         focusManager.clearFocus(force = true)
                         onSearchTeachers()
                     },
-                    isLoading = state.isSearchingTeachers,
+                    isLoading = activeState.isSearchingTeachers,
                     accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.42f),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                state.teacherSearchError?.let { err ->
+                activeState.teacherSearchError?.let { err ->
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(text = err, style = MaterialTheme.typography.bodyMedium.copy(color = colors.accentAmber))
                 }
-                if (state.teacherResults.isNotEmpty()) {
+                if (activeState.teacherResults.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Column(
                         modifier = Modifier
@@ -1047,7 +1069,7 @@ fun AddPlanDialog(
                             .border(0.75.dp, colors.borderTop, RoundedCornerShape(16.dp))
                             .verticalScroll(rememberScrollState()),
                     ) {
-                        state.teacherResults.forEachIndexed { idx, teacher ->
+                        activeState.teacherResults.forEachIndexed { idx, teacher ->
                             if (idx > 0) HairlineDivider()
                             FlatSettingsRow(
                                 title = teacher.displayName,
@@ -1065,8 +1087,8 @@ fun AddPlanDialog(
             }
 
             AddPlanTab.ROOM -> {
-                var roomFilter by remember(state.showAddPlanDialog, state.initialRoomSearchQuery) {
-                    mutableStateOf(state.initialRoomSearchQuery.orEmpty())
+                var roomFilter by remember(activeState.showAddPlanDialog, activeState.initialRoomSearchQuery) {
+                    mutableStateOf(activeState.initialRoomSearchQuery.orEmpty())
                 }
                 GlassFinderField(
                     query = roomFilter,
@@ -1075,16 +1097,16 @@ fun AddPlanDialog(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
-                if (state.isLoadingBuildings) {
+                if (activeState.isLoadingBuildings) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), color = colors.accent, strokeWidth = 2.dp)
                         Text("Pobieram listę budynków...", style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary))
                     }
                 }
-                state.roomSearchError?.let { err ->
+                activeState.roomSearchError?.let { err ->
                     Text(text = err, style = MaterialTheme.typography.bodyMedium.copy(color = colors.accentAmber))
                 }
-                if (state.buildings.isNotEmpty()) {
+                if (activeState.buildings.isNotEmpty()) {
                     Text("Wybierz budynek:", style = MaterialTheme.typography.labelMedium.copy(color = colors.textSecondary))
                     Spacer(modifier = Modifier.height(8.dp))
                     Column(
@@ -1095,9 +1117,9 @@ fun AddPlanDialog(
                             .border(0.75.dp, colors.borderTop, RoundedCornerShape(16.dp))
                             .verticalScroll(rememberScrollState()),
                     ) {
-                        state.buildings.forEachIndexed { idx, building ->
+                        activeState.buildings.forEachIndexed { idx, building ->
                             if (idx > 0) HairlineDivider()
-                            val selected = building.id == state.selectedBuildingId
+                            val selected = building.id == activeState.selectedBuildingId
                             val buildingName = building.name?.localized() ?: building.id
                             Row(
                                 modifier = Modifier
@@ -1115,21 +1137,21 @@ fun AddPlanDialog(
                     }
                 }
 
-                if (state.selectedBuildingId != null) {
+                if (activeState.selectedBuildingId != null) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    val selectedBuildingName = state.buildings.firstOrNull { it.id == state.selectedBuildingId }?.name?.localized()
-                    if (state.isLoadingRooms) {
+                    val selectedBuildingName = activeState.buildings.firstOrNull { it.id == activeState.selectedBuildingId }?.name?.localized()
+                    if (activeState.isLoadingRooms) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = colors.accent, strokeWidth = 2.dp)
                             Text("Pobieram sale...", style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary))
                         }
-                    } else if (state.buildingRooms.isNotEmpty()) {
-                        val filteredRooms = remember(state.buildingRooms, roomFilter) {
+                    } else if (activeState.buildingRooms.isNotEmpty()) {
+                        val filteredRooms = remember(activeState.buildingRooms, roomFilter) {
                             val q = roomFilter.trim().lowercase()
                             if (q.isEmpty()) {
-                                state.buildingRooms
+                                activeState.buildingRooms
                             } else {
-                                state.buildingRooms.filter { r ->
+                                activeState.buildingRooms.filter { r ->
                                     r.number.lowercase().contains(q) ||
                                         r.type?.lowercase()?.contains(q) == true
                                 }
@@ -1177,7 +1199,7 @@ fun AddPlanDialog(
                             }
                         }
                     }
-                } else if (roomFilter.isNotBlank() && state.buildings.isNotEmpty()) {
+                } else if (roomFilter.isNotBlank() && activeState.buildings.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "Wybierz budynek powyżej, aby przefiltrować sale dla „${roomFilter.trim()}”.",
@@ -1235,40 +1257,45 @@ fun MoodleLoginDialog(
     onDismiss: () -> Unit,
     onLogin: (slugOrUrl: String, displayName: String, username: String, password: String) -> Unit,
 ) {
-    if (!visible) return
-
-    val colors = LocalPolslColors.current
-    var filter by remember { mutableStateOf("") }
-    var selectedPreset by remember(preselectedSlug) {
-        mutableStateOf(
-            preselectedSlug?.let { PolslMoodleCatalog.findBySlug(it) }
-                ?: PolslMoodleCatalog.presets.firstOrNull { it.slug == "rau" }
-                ?: PolslMoodleCatalog.presets.first(),
-        )
-    }
-    var customSlug by remember(preselectedSlug) {
-        mutableStateOf(preselectedSlug ?: selectedPreset.slug)
-    }
-    var useCustom by remember { mutableStateOf(false) }
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-
-    val filteredPresets = remember(filter) {
-        val q = filter.trim().lowercase()
-        if (q.isEmpty()) {
-            PolslMoodleCatalog.presets
-        } else {
-            PolslMoodleCatalog.presets.filter {
-                it.slug.contains(q) || it.displayName.lowercase().contains(q)
-            }
-        }
-    }
-
     GlassDialog(
+        visible = visible,
         onDismissRequest = onDismiss,
         title = "Połącz wydział Moodle",
         subtitle = "platforma.polsl.pl · Zapisywany jest wyłącznie token mobilny (bez hasła).",
     ) {
+        val colors = LocalPolslColors.current
+        val defaultPreset = remember(preselectedSlug) {
+            preselectedSlug?.let { PolslMoodleCatalog.findBySlug(it) }
+                ?: PolslMoodleCatalog.presets.firstOrNull { it.slug == "rau" }
+                ?: PolslMoodleCatalog.presets.first()
+        }
+        var filter by remember { mutableStateOf("") }
+        var selectedPreset by remember(preselectedSlug) { mutableStateOf(defaultPreset) }
+        var customSlug by remember(preselectedSlug) { mutableStateOf(preselectedSlug ?: defaultPreset.slug) }
+        var useCustom by remember { mutableStateOf(false) }
+        var username by remember { mutableStateOf("") }
+        var password by remember { mutableStateOf("") }
+        LaunchedEffect(visible) {
+            if (visible) {
+                filter = ""
+                selectedPreset = defaultPreset
+                customSlug = preselectedSlug ?: defaultPreset.slug
+                useCustom = false
+                username = ""
+                password = ""
+            }
+        }
+
+        val filteredPresets = remember(filter) {
+            val q = filter.trim().lowercase()
+            if (q.isEmpty()) {
+                PolslMoodleCatalog.presets
+            } else {
+                PolslMoodleCatalog.presets.filter {
+                    it.slug.contains(q) || it.displayName.lowercase().contains(q)
+                }
+            }
+        }
         GlassFinderField(
             query = filter,
             onQueryChange = { filter = it },
@@ -1417,13 +1444,9 @@ fun ApiKeysDialog(
     onClearConsumerOverride: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    if (!visible) return
-
     val colors = LocalPolslColors.current
-    var keyInput by remember { mutableStateOf("") }
-    var secretInput by remember { mutableStateOf("") }
-
     GlassDialog(
+        visible = visible,
         onDismissRequest = onDismiss,
         title = "Klucze USOS API",
         subtitle = when {
@@ -1432,6 +1455,14 @@ fun ApiKeysDialog(
             else -> "Wygeneruj parę Consumer Key / Secret na usosapi.polsl.pl/developers/."
         },
     ) {
+        var keyInput by remember { mutableStateOf("") }
+        var secretInput by remember { mutableStateOf("") }
+        LaunchedEffect(visible) {
+            if (visible) {
+                keyInput = ""
+                secretInput = ""
+            }
+        }
         GlassTextField(
             value = keyInput,
             onValueChange = { keyInput = it },
@@ -1483,10 +1514,9 @@ fun AboutAppDialog(
     onOpenUrl: (String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
-    if (!visible) return
-
     val colors = LocalPolslColors.current
     GlassDialog(
+        visible = visible,
         onDismissRequest = onDismiss,
         title = "O aplikacji PolslHub",
         subtitle = "Wersja ${pl.polslhub.config.AppBuildConfig.VERSION} · Made by al3ksh",

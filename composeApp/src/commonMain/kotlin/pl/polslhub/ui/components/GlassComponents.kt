@@ -1,8 +1,12 @@
 package pl.polslhub.ui.components
 
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.Canvas
@@ -700,24 +704,66 @@ fun GlassDialog(
     title: String,
     subtitle: String? = null,
     content: @Composable ColumnScope.() -> Unit,
+) = GlassDialog(
+    visible = true,
+    onDismissRequest = onDismissRequest,
+    title = title,
+    subtitle = subtitle,
+    content = content,
+)
+
+/**
+ * Frosted dialog window with fade and subtle scale transitions on both open and close.
+ * Pass [visible] instead of conditionally omitting the call so the exit animation can finish
+ * before the dialog leaves composition.
+ */
+@Composable
+fun GlassDialog(
+    visible: Boolean,
+    onDismissRequest: () -> Unit,
+    title: String,
+    subtitle: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalPolslColors.current
     val focusManager = LocalFocusManager.current
-    val dismissSafely = {
-        focusManager.clearFocus(force = true)
-        onDismissRequest()
+    val anim = remember { Animatable(0f) }
+    var shown by remember { mutableStateOf(visible) }
+    if (visible) shown = true
+    LaunchedEffect(visible) {
+        if (visible) {
+            anim.animateTo(1f, tween(durationMillis = 180, easing = FastOutSlowInEasing))
+        } else if (shown) {
+            anim.animateTo(0f, tween(durationMillis = 150, easing = FastOutSlowInEasing))
+            shown = false
+        }
     }
+    if (!shown) return
+
+    val dismissSafely = {
+        if (visible) {
+            focusManager.clearFocus(force = true)
+            onDismissRequest()
+        }
+    }
+    val blurActive = rememberOverlayBlur()
     Dialog(
         onDismissRequest = dismissSafely,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        if (rememberOverlayBlur()) OverlayWindowDim(0.2f)
+        AnimatedOverlayWindowDim(blurActive = blurActive, alpha = { anim.value })
         Column(
             modifier = Modifier
                 .padding(horizontal = 20.dp, vertical = 24.dp)
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
-                .overlayCard(PolslShapes.Dialog)
+                .graphicsLayer {
+                    val progress = anim.value
+                    val s = 0.95f + 0.05f * progress
+                    scaleX = s
+                    scaleY = s
+                }
+                .overlayCard(PolslShapes.Dialog, alpha = { anim.value })
                 .border(1.dp, colors.strongBevelBrush, PolslShapes.Dialog)
                 .padding(22.dp)
                 .verticalScroll(rememberScrollState()),
@@ -763,6 +809,12 @@ fun GlassDialog(
             content()
         }
     }
+}
+
+@Composable
+private fun AnimatedOverlayWindowDim(blurActive: Boolean, alpha: () -> Float) {
+    val target = if (blurActive) 0.2f else 0.6f
+    OverlayWindowDim(target * alpha())
 }
 
 @Composable
