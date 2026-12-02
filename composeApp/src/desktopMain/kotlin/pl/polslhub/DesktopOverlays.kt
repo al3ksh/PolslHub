@@ -62,8 +62,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
 import pl.polslhub.app.ThemePreset
+import pl.polslhub.platform.AppIconPlatform
 import pl.polslhub.platform.InAppNotification
 import pl.polslhub.platform.NotificationChannelKind
+import pl.polslhub.platform.loadDesktopIconImage
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.theme.PolslColors
 import pl.polslhub.ui.theme.PolslHubTheme
@@ -181,7 +183,8 @@ private fun ToastCard(
     val isHovered by interaction.collectIsHoveredAsState()
     val latestHover by rememberUpdatedState(onHoverChange)
     LaunchedEffect(isHovered) { latestHover(isHovered) }
-    val appIcon = remember(preset) { renderPolslHubIconImage(preset, 64).toComposeImageBitmap() }
+    val iconVariant by AppIconPlatform.selectedState
+    val appIcon = remember(iconVariant) { loadDesktopIconImage(iconVariant, tray = true).toComposeImageBitmap() }
     val surface = colors.overlaySurface(MaterialTheme.colorScheme.background)
 
     Row(

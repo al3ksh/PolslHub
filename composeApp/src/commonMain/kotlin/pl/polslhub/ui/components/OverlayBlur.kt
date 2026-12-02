@@ -82,7 +82,10 @@ fun Modifier.overlayCard(shape: Shape, alpha: () -> Float = { 1f }): Modifier {
     val hazeState = LocalOverlayHazeState.current
     val colors = LocalPolslColors.current
     val faded = this.graphicsLayer { this.alpha = alpha() }
-    if (hazeState == null) return faded.clip(shape).background(colors.dialogSurface, shape)
+    if (hazeState == null) {
+        val opaque = overlaySurfaceColor(colors.dialogSurface, blurActive = false, isLightTheme = colors.isLight)
+        return faded.clip(shape).background(opaque, shape)
+    }
     val tint = overlaySurfaceColor(colors.dialogSurface, blurActive = true, isLightTheme = colors.isLight)
     return faded.clip(shape).hazeEffect(
         state = hazeState,
