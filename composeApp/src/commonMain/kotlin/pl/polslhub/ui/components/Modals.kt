@@ -715,18 +715,27 @@ fun InlineLessonNoteCard(
 
 @Composable
 fun AssignmentDetailDialog(
-    assignment: MoodleAssignment,
+    assignment: MoodleAssignment?,
     instanceDisplayName: String?,
     onDismiss: () -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
+    var retainedAssignment by remember { mutableStateOf(assignment) }
+    var retainedInstanceName by remember { mutableStateOf(instanceDisplayName) }
+    if (assignment != null) {
+        retainedAssignment = assignment
+        retainedInstanceName = instanceDisplayName
+    }
+    val target = retainedAssignment ?: return
+    val visible = assignment != null
     val colors = LocalPolslColors.current
-    val countdown = DateTimeFormatters.countdown(assignment.dueEpochMs)
+    val countdown = DateTimeFormatters.countdown(target.dueEpochMs)
 
     GlassDialog(
+        visible = visible,
         onDismissRequest = onDismiss,
-        title = assignment.name,
-        subtitle = assignment.courseName ?: instanceDisplayName,
+        title = target.name,
+        subtitle = target.courseName ?: retainedInstanceName,
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -736,8 +745,8 @@ fun AssignmentDetailDialog(
                 text = countdown.compactLabel,
                 backgroundColor = if (countdown.isUrgent24h) colors.urgentTint else colors.moodleTint,
             )
-            instanceDisplayName?.let { GlassBadge(text = it) }
-            if (assignment.submitted) {
+            retainedInstanceName?.let { GlassBadge(text = it) }
+            if (target.submitted) {
                 GlassBadge(
                     text = "Wysłano",
                     backgroundColor = colors.accentEmerald.copy(alpha = if (colors.isLight) 0.14f else 0.28f),
@@ -750,10 +759,10 @@ fun AssignmentDetailDialog(
         DetailInfoRow(
             icon = Icons.Outlined.Schedule,
             label = "Termin oddania",
-            value = DateTimeFormatters.formatShortDateTime(assignment.dueEpochMs),
+            value = DateTimeFormatters.formatShortDateTime(target.dueEpochMs),
         )
 
-        assignment.cutoffEpochMs?.let { cutoff ->
+        target.cutoffEpochMs?.let { cutoff ->
             DetailInfoRow(
                 icon = Icons.Outlined.Schedule,
                 label = "Ostateczne zamknięcie",
@@ -761,7 +770,7 @@ fun AssignmentDetailDialog(
             )
         }
 
-        assignment.description?.takeIf { it.isNotBlank() }?.let { desc ->
+        target.description?.takeIf { it.isNotBlank() }?.let { desc ->
             Spacer(modifier = Modifier.height(10.dp))
             Box(
                 modifier = Modifier
@@ -778,13 +787,13 @@ fun AssignmentDetailDialog(
             }
         }
 
-        val url = assignment.url?.takeIf { it.startsWith("https://platforma.polsl.pl/") }
+        val url = target.url?.takeIf { it.startsWith("https://platforma.polsl.pl/") }
         if (url != null) {
             Spacer(modifier = Modifier.height(16.dp))
             GlassActionButton(
                 text = "Otwórz w Moodle",
                 icon = Icons.AutoMirrored.Outlined.OpenInNew,
-                onClick = { onOpenUrl(url) },
+                onClick = { if (visible) onOpenUrl(url) },
                 modifier = Modifier.fillMaxWidth(),
                 accent = if (colors.isLight) colors.accentCoral else colors.accentCoral.copy(alpha = 0.45f),
             )

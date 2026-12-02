@@ -14,6 +14,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -21,19 +24,28 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import pl.polslhub.app.ThemePreset
+import pl.polslhub.model.MoodleAssignment
+import pl.polslhub.model.MoodleAssignmentSource
 import pl.polslhub.model.MoodleInstance
+import pl.polslhub.model.StudentNote
 import pl.polslhub.ui.components.AboutAppDialog
 import pl.polslhub.ui.components.AddPlanDialog
 import pl.polslhub.ui.components.ApiKeysDialog
+import pl.polslhub.ui.components.AssignmentDetailDialog
 import pl.polslhub.ui.components.GlassDialog
 import pl.polslhub.ui.components.MoodleLoginDialog
+import pl.polslhub.ui.components.UpdateDetailsDialog
 import pl.polslhub.ui.components.UsosOAuthDialog
+import pl.polslhub.ui.screens.NotesScreen
 import pl.polslhub.ui.screens.SettingsScreen
 import pl.polslhub.ui.theme.PolslHubTheme
+import pl.polslhub.update.ReleaseInfo
+import pl.polslhub.update.UpdateUiState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -339,6 +351,204 @@ class DialogsAndLogoutUiTest {
         onNodeWithText("Przygotowuję połączenie z USOS...").assertExists()
         mainClock.advanceTimeBy(200)
         onNodeWithText("Przygotowuję połączenie z USOS...").assertDoesNotExist()
+    }
+
+    @Test
+    fun updateAndAssignmentDialogsKeepComposedDuringCloseAnimationAndFinishUnmounting() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val release = ReleaseInfo(
+            tag = "v1.6.0",
+            version = "1.6.0",
+            notes = "Poprawki animacji dialogów.",
+            htmlUrl = "https://github.com/al3ksh/PolslHub/releases/tag/v1.6.0",
+            assets = emptyList(),
+        )
+        val assignment = MoodleAssignment(
+            id = "a1",
+            instanceId = "inst-aei",
+            courseId = 42L,
+            courseName = "Algorytmy i Struktury Danych",
+            name = "Lista zadań 3",
+            description = "Rozwiąż zadania 1-5.",
+            dueEpochMs = 1_800_000_000_000L,
+            submitted = false,
+            source = MoodleAssignmentSource.ASSIGN,
+            fetchedAtEpochMs = 1_799_000_000_000L,
+        )
+        var showUpdate by mutableStateOf(false)
+        var inspectedAssignment by mutableStateOf<MoodleAssignment?>(null)
+
+        setContent {
+            PolslHubTheme(ThemePreset.OBSIDIAN, null, null) {
+                Box(modifier = Modifier.size(800.dp, 700.dp)) {
+                    UpdateDetailsDialog(
+                        state = UpdateUiState(
+                            supported = true,
+                            currentVersion = "1.5.1",
+                            available = release,
+                            showDetails = showUpdate,
+                        ),
+                        onDismiss = { showUpdate = false },
+                        onDownload = {},
+                        onInstall = {},
+                        onSkip = {},
+                    )
+                    AssignmentDetailDialog(
+                        assignment = inspectedAssignment,
+                        instanceDisplayName = "AEI",
+                        onDismiss = { inspectedAssignment = null },
+                        onOpenUrl = {},
+                    )
+                }
+            }
+        }
+
+        mainClock.advanceTimeByFrame()
+        onNodeWithText("Wersja 1.6.0").assertDoesNotExist()
+        onNodeWithText("Lista zadań 3").assertDoesNotExist()
+
+        showUpdate = true
+        mainClock.advanceTimeBy(250)
+        onNodeWithText("Wersja 1.6.0").assertIsDisplayed()
+
+        showUpdate = false
+        mainClock.advanceTimeBy(60)
+        onNodeWithText("Wersja 1.6.0").assertExists()
+        mainClock.advanceTimeBy(200)
+        onNodeWithText("Wersja 1.6.0").assertDoesNotExist()
+
+        inspectedAssignment = assignment
+        mainClock.advanceTimeBy(250)
+        onNodeWithText("Lista zadań 3").assertIsDisplayed()
+
+        inspectedAssignment = null
+        mainClock.advanceTimeBy(60)
+        onNodeWithText("Lista zadań 3").assertExists()
+        mainClock.advanceTimeBy(200)
+        onNodeWithText("Lista zadań 3").assertDoesNotExist()
+    }
+
+    @Test
+    fun noteDialogsAnimateOpenCloseAndSupportDismissalAndReset() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val sampleNote = StudentNote(
+            id = "n1",
+            title = "Kolokwium z Algorytmów",
+            body = "Powtórzyć grafy i drzewa BST.",
+            updatedAtEpochMs = 1_799_000_000_000L,
+        )
+        var notes by mutableStateOf(listOf(sampleNote))
+        var selectedNoteId by mutableStateOf<String?>(null)
+        val deletedIds = mutableListOf<String>()
+
+        setContent {
+            PolslHubTheme(ThemePreset.OBSIDIAN, null, null) {
+                Box(modifier = Modifier.size(1000.dp, 760.dp)) {
+                    NotesScreen(
+                        state = PolslHubUiState(
+                            themePreset = ThemePreset.OBSIDIAN,
+                            notes = notes,
+                            selectedNoteId = selectedNoteId,
+                        ),
+                        isWide = true,
+                        contentBottomPadding = PaddingValues(bottom = 24.dp),
+                        onSelectNote = { selectedNoteId = it },
+                        onSaveNote = { _, _, _, _, _, _, _ -> },
+                        onTogglePin = {},
+                        onDeleteNote = { id ->
+                            deletedIds += id
+                            notes = notes.filterNot { it.id == id }
+                        },
+                        onSyncNow = {},
+                    )
+                }
+            }
+        }
+
+        mainClock.advanceTimeByFrame()
+        onNode(isDialog()).assertDoesNotExist()
+        onNodeWithText("Edytuj notatkę").assertDoesNotExist()
+        onNodeWithText("Usunąć notatkę?").assertDoesNotExist()
+
+        // 1. Open New Note, type draft text, cancel -> exit animation retains dialog before unmounting
+        val dialogNewNoteTitle = hasText("Nowa notatka") and hasAnyAncestor(isDialog())
+        selectedNoteId = PolslHubViewModel.NEW_NOTE_ID
+        mainClock.advanceTimeBy(250)
+        onNode(dialogNewNoteTitle).assertIsDisplayed()
+        onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))[0].performTextInput("Roboczy tytuł")
+        onNodeWithText("Roboczy tytuł").assertIsDisplayed()
+
+        onNodeWithText("Anuluj").performClick()
+        mainClock.advanceTimeBy(60)
+        onNode(dialogNewNoteTitle).assertExists()
+        mainClock.advanceTimeBy(200)
+        onNode(dialogNewNoteTitle).assertDoesNotExist()
+
+        // 2. Reopen New Note -> canceled draft is cleared; dismiss via Esc plays exit animation
+        selectedNoteId = PolslHubViewModel.NEW_NOTE_ID
+        mainClock.advanceTimeBy(250)
+        onNode(dialogNewNoteTitle).assertIsDisplayed()
+        onNodeWithText("Roboczy tytuł").assertDoesNotExist()
+
+        onNode(dialogNewNoteTitle).performKeyInput { pressKey(Key.Escape) }
+        mainClock.advanceTimeBy(60)
+        onNode(dialogNewNoteTitle).assertExists()
+        mainClock.advanceTimeBy(200)
+        onNode(dialogNewNoteTitle).assertDoesNotExist()
+
+        // 3. Open existing note -> outside click dismisses with exit animation
+        selectedNoteId = "n1"
+        mainClock.advanceTimeBy(250)
+        onNodeWithText("Edytuj notatkę").assertIsDisplayed()
+
+        onNode(isDialog()).performMouseInput { click(Offset(5f, 5f)) }
+        mainClock.advanceTimeBy(60)
+        onNodeWithText("Edytuj notatkę").assertExists()
+        mainClock.advanceTimeBy(200)
+        onNodeWithText("Edytuj notatkę").assertDoesNotExist()
+
+        // 4. Open existing note -> open course picker dialog on wide -> Esc dismisses picker with exit animation
+        selectedNoteId = "n1"
+        mainClock.advanceTimeBy(250)
+        onNodeWithText("Edytuj notatkę").assertIsDisplayed()
+        onNodeWithText("Brak powiązania").performClick()
+        mainClock.advanceTimeBy(250)
+        onNodeWithText("Przypisz przedmiot").assertIsDisplayed()
+
+        onNodeWithText("Przypisz przedmiot").performKeyInput { pressKey(Key.Escape) }
+        mainClock.advanceTimeBy(60)
+        onNodeWithText("Przypisz przedmiot").assertExists()
+        mainClock.advanceTimeBy(200)
+        onNodeWithText("Przypisz przedmiot").assertDoesNotExist()
+        onNodeWithText("Edytuj notatkę").assertIsDisplayed()
+
+        // 5. Open DeleteNoteDialog from NoteEditorDialog -> cancel keeps editor open and animates delete dialog out
+        onNodeWithText("Usuń").performClick()
+        mainClock.advanceTimeBy(250)
+        onNodeWithText("Usunąć notatkę?").assertIsDisplayed()
+
+        onAllNodesWithText("Anuluj")[1].performClick()
+        mainClock.advanceTimeBy(60)
+        onNodeWithText("Usunąć notatkę?").assertExists()
+        mainClock.advanceTimeBy(200)
+        onNodeWithText("Usunąć notatkę?").assertDoesNotExist()
+        assertTrue(deletedIds.isEmpty())
+        onNodeWithText("Edytuj notatkę").assertIsDisplayed()
+
+        // 6. Confirm delete -> deletes note and animates both dialogs out cleanly
+        onNodeWithText("Usuń").performClick()
+        mainClock.advanceTimeBy(250)
+        onNodeWithText("Usunąć notatkę?").assertIsDisplayed()
+
+        onAllNodesWithText("Usuń")[1].performClick()
+        mainClock.advanceTimeBy(60)
+        assertEquals(listOf("n1"), deletedIds)
+        onNodeWithText("Usunąć notatkę?").assertExists()
+        onNodeWithText("Edytuj notatkę").assertExists()
+
+        mainClock.advanceTimeBy(200)
+        onNodeWithText("Usunąć notatkę?").assertDoesNotExist()
+        onNodeWithText("Edytuj notatkę").assertDoesNotExist()
     }
 
     @Test

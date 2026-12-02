@@ -17,6 +17,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,10 +39,15 @@ fun UpdateDetailsDialog(
     onInstall: () -> Unit,
     onSkip: () -> Unit,
 ) {
-    if (!state.showDetails) return
-    val release = state.available ?: return
+    var retainedRelease by remember { mutableStateOf(state.available) }
+    if (state.showDetails && state.available != null) {
+        retainedRelease = state.available
+    }
+    val release = retainedRelease ?: return
+    val visible = state.showDetails && state.available != null
     val colors = LocalPolslColors.current
     GlassDialog(
+        visible = visible,
         onDismissRequest = onDismiss,
         title = "Wersja ${release.version}",
         subtitle = "Obecnie zainstalowana: ${state.currentVersion}",
@@ -106,14 +115,14 @@ fun UpdateDetailsDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (phase is UpdatePhase.Idle) {
-                        GlassActionButton(text = "Pomiń tę wersję", compact = true, onClick = onSkip)
+                        GlassActionButton(text = "Pomiń tę wersję", compact = true, onClick = { if (visible) onSkip() })
                     }
                     if (phase is UpdatePhase.Downloaded) {
                         GlassActionButton(
                             text = "Zainstaluj",
                             compact = true,
                             accent = colors.accent,
-                            onClick = onInstall,
+                            onClick = { if (visible) onInstall() },
                         )
                     } else {
                         GlassActionButton(
@@ -121,6 +130,7 @@ fun UpdateDetailsDialog(
                             compact = true,
                             accent = colors.accent,
                             onClick = {
+                                if (!visible) return@GlassActionButton
                                 if (state.opensReleasePage) onDismiss()
                                 onDownload()
                             },
