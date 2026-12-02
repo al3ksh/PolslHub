@@ -509,6 +509,9 @@ class VisualQaRenderTest {
             db.settingQueries.upsertSetting(PolslHubViewModel.KEY_USOS_USER_NAME, "Jan Kowalski")
 
             if (outputDir != null) {
+                db.settingQueries.upsertSetting(AppContainer.KEY_LAST_LIGHT_SYNC_AT, (nowMs - 48L * 60_000L).toString())
+                db.settingQueries.upsertSetting(AppContainer.KEY_LAST_FULL_SYNC_AT, (nowMs - 5L * 3_600_000L).toString())
+                db.settingQueries.upsertSetting(AppContainer.KEY_LAST_BG_SYNC_FAILED, "false")
                 db.mailQueries.upsertMailMessage(
                     id = "mail_1",
                     folder = "inbox",
@@ -764,6 +767,17 @@ class VisualQaRenderTest {
                         steps = listOf(
                             "phone_obsidian_settings_tall.png" to {
                                 vm.setThemePreset(ThemePreset.OBSIDIAN)
+                                vm.selectDestination(AppDestination.SETTINGS)
+                            },
+                        ),
+                    )
+                    renderViewportScreens(
+                        widthDp = 1220,
+                        heightDp = 2000,
+                        density = 1f,
+                        steps = listOf(
+                            "desktop_graphite_settings_tall.png" to {
+                                vm.setThemePreset(ThemePreset.GRAPHITE)
                                 vm.selectDestination(AppDestination.SETTINGS)
                             },
                         ),

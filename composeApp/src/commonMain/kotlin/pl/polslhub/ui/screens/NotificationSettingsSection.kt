@@ -49,6 +49,7 @@ internal fun NotificationSettingsContent(
     closeToTray: Boolean,
     onCloseToTrayChange: (Boolean) -> Unit,
     showAutostartOption: Boolean = false,
+    autostartAvailable: Boolean = true,
     autostartEnabled: Boolean = false,
     onAutostartChange: (Boolean) -> Unit = {},
     onSendTest: () -> Unit,
@@ -155,14 +156,15 @@ internal fun NotificationSettingsContent(
     if (showAutostartOption) {
         SettingsDivider()
         SwitchRow(
-            title = "Uruchamiaj przy starcie systemu",
-            subtitle = if (showTrayOption) {
-                "Startuje zminimalizowany w zasobniku dla przypomnień i synchronizacji"
+            title = "Uruchamiaj z systemem",
+            subtitle = if (autostartAvailable) {
+                "Startuje zminimalizowana do zasobnika — powiadomienia działają w tle"
             } else {
-                "Uruchamia PolslHub automatycznie po zalogowaniu"
+                "Dostępne tylko w zainstalowanej aplikacji (uruchomiono z Gradle)"
             },
             icon = Icons.Outlined.PowerSettingsNew,
             checked = autostartEnabled,
+            enabled = autostartAvailable,
             onCheckedChange = onAutostartChange,
         )
     }
@@ -198,7 +200,8 @@ internal fun SwitchRow(
         title = title,
         subtitle = subtitle,
         icon = icon,
-        onClick = { if (enabled) toggle(!checked) },
+        enabled = enabled,
+        onClick = if (enabled) ({ toggle(!checked) }) else null,
         trailing = {
             Switch(
                 checked = checked,
@@ -211,6 +214,12 @@ internal fun SwitchRow(
                     uncheckedThumbColor = colors.textSecondary,
                     uncheckedTrackColor = colors.glassSubtleTint,
                     uncheckedBorderColor = colors.borderTop,
+                    disabledCheckedThumbColor = colors.onAccent.copy(alpha = 0.6f),
+                    disabledCheckedTrackColor = colors.accent.copy(alpha = 0.35f),
+                    disabledCheckedBorderColor = colors.accent.copy(alpha = 0.35f),
+                    disabledUncheckedThumbColor = colors.textTertiary,
+                    disabledUncheckedTrackColor = colors.glassSubtleTint,
+                    disabledUncheckedBorderColor = colors.borderTop.copy(alpha = 0.5f),
                 ),
             )
         },

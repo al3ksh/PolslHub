@@ -10,4 +10,7 @@ expect object PlatformInfo {
 
     /** Cross-window blur behind overlays can work on this OS version (Android 12+). */
     val supportsOverlayBlur: Boolean
+
+    /** Windows desktop only: whether the autostart setting is shown. */
+    val supportsAutostart: Boolean
 }

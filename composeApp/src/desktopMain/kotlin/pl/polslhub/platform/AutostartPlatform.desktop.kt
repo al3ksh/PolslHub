@@ -1,86 +1,88 @@
 package pl.polslhub.platform
 
-import com.sun.jna.platform.win32.Advapi32Util
-import com.sun.jna.platform.win32.WinReg
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.util.concurrent.TimeUnit
 
 actual object DesktopAutostart {
-    private const val RUN_KEY = """Software\Microsoft\Windows\CurrentVersion\Run"""
-    private const val VALUE_NAME = "PolslHub"
+    internal const val WINDOWS_RUN_KEY = """HKCU\Software\Microsoft\Windows\CurrentVersion\Run"""
+    internal const val VALUE_NAME = "PolslHub"
     private const val LINUX_DESKTOP_FILE_NAME = "polslhub.desktop"
+    private const val REG_TIMEOUT_SECONDS = 5L
 
     actual val isSupported: Boolean
-        get() = DesktopOs.isWindows || DesktopOs.isLinux
+        get() = PlatformInfo.supportsAutostart
+
+    actual val isAvailable: Boolean
+        get() = isSupported && resolveInstalledLauncherPath() != null
 
     actual fun isEnabled(): Boolean = when {
-        DesktopOs.isWindows -> runCatching {
-            Advapi32Util.registryKeyExists(WinReg.HKEY_CURRENT_USER, RUN_KEY) &&
-                Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, RUN_KEY, VALUE_NAME)
-        }.getOrDefault(false)
-        DesktopOs.isLinux -> runCatching {
-            Files.isRegularFile(linuxAutostartFile())
-        }.getOrDefault(false)
+        DesktopOs.isWindows -> isWindowsAutostartEnabled()
         else -> false
     }
 
     actual fun setEnabled(enabled: Boolean): Boolean = when {
         DesktopOs.isWindows -> setWindowsAutostart(enabled)
-        DesktopOs.isLinux -> setLinuxAutostart(enabled)
         else -> false
     }
 
-    private fun setWindowsAutostart(enabled: Boolean): Boolean {
+    internal fun resolveInstalledLauncherPath(
+        jpackageAppPath: String? = System.getProperty("jpackage.app-path"),
+    ): String? = resolveExecutablePath(jpackageAppPath)
+
+    internal fun buildRegistryValueData(launcherPath: String): String =
+        "\"$launcherPath\" --minimized"
+
+    internal fun buildRegQueryCommand(): List<String> =
+        listOf("reg", "query", WINDOWS_RUN_KEY, "/v", VALUE_NAME)
+
+    internal fun buildRegAddCommand(launcherPath: String): List<String> {
+        val cleanPath = launcherPath.replace("\"", "")
+        // Windows ProcessBuilder wraps args containing spaces in "..." without escaping inner quotes,
+        // so explicit \" escaping is required for reg.exe to store a quoted path + --minimized.
+        val escapedData = """\"$cleanPath\" --minimized"""
+        return listOf("reg", "add", WINDOWS_RUN_KEY, "/v", VALUE_NAME, "/t", "REG_SZ", "/d", escapedData, "/f")
+    }
+
+    internal fun buildRegDeleteCommand(): List<String> =
+        listOf("reg", "delete", WINDOWS_RUN_KEY, "/v", VALUE_NAME, "/f")
+
+    internal fun isWindowsAutostartEnabled(
+        runner: (List<String>) -> Pair<Int, String> = ::runProcess,
+    ): Boolean {
+        val (exitCode, output) = runner(buildRegQueryCommand())
+        return exitCode == 0 && output.contains(VALUE_NAME, ignoreCase = true)
+    }
+
+    internal fun setWindowsAutostart(
+        enabled: Boolean,
+        launcherPath: String? = resolveInstalledLauncherPath(),
+        runner: (List<String>) -> Pair<Int, String> = ::runProcess,
+    ): Boolean {
         return if (enabled) {
-            val exePath = resolveExecutablePath(ProcessHandle.current().info().command().orElse(null))
-                ?: return false
-            runCatching {
-                if (!Advapi32Util.registryKeyExists(WinReg.HKEY_CURRENT_USER, RUN_KEY)) {
-                    Advapi32Util.registryCreateKey(WinReg.HKEY_CURRENT_USER, RUN_KEY)
-                }
-                Advapi32Util.registrySetStringValue(
-                    WinReg.HKEY_CURRENT_USER,
-                    RUN_KEY,
-                    VALUE_NAME,
-                    "\"$exePath\" --minimized",
-                )
-                true
-            }.getOrDefault(false)
+            val exePath = launcherPath ?: return false
+            val (exitCode, _) = runner(buildRegAddCommand(exePath))
+            exitCode == 0
         } else {
-            runCatching {
-                if (Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, RUN_KEY, VALUE_NAME)) {
-                    Advapi32Util.registryDeleteValue(WinReg.HKEY_CURRENT_USER, RUN_KEY, VALUE_NAME)
-                }
-                true
-            }.getOrDefault(false)
+            if (!isWindowsAutostartEnabled(runner)) return true
+            val (exitCode, _) = runner(buildRegDeleteCommand())
+            exitCode == 0
         }
     }
 
-    private fun setLinuxAutostart(
-        enabled: Boolean,
-        targetFile: Path = linuxAutostartFile(),
-        executablePath: String? = resolveLinuxExecutablePath(ProcessHandle.current().info().command().orElse(null)),
-        startMinimized: Boolean = PlatformInfo.supportsTray,
-    ): Boolean {
-        return if (enabled) {
-            val exec = executablePath ?: return false
-            runCatching {
-                targetFile.parent?.let { Files.createDirectories(it) }
-                Files.writeString(
-                    targetFile,
-                    buildLinuxDesktopEntry(executablePath = exec, startMinimized = startMinimized),
-                    Charsets.UTF_8,
-                )
-                true
-            }.getOrDefault(false)
-        } else {
-            runCatching {
-                Files.deleteIfExists(targetFile)
-                true
-            }.getOrDefault(false)
+    private fun runProcess(command: List<String>): Pair<Int, String> = runCatching {
+        val process = ProcessBuilder(command)
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader().use { it.readText() }
+        val finished = process.waitFor(REG_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        if (!finished) {
+            process.destroyForcibly()
+            return -1 to ""
         }
-    }
+        process.exitValue() to output
+    }.getOrDefault(-1 to "")
 
     internal fun linuxAutostartFile(
         xdgConfigHome: String? = System.getenv("XDG_CONFIG_HOME"),

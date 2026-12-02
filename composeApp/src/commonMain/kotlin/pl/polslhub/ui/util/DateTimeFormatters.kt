@@ -15,6 +15,7 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
+import pl.polslhub.platform.BackgroundSyncRegistry
 
 object DateTimeFormatters {
 
@@ -104,6 +105,64 @@ object DateTimeFormatters {
         today.plus(1, DateTimeUnit.DAY) -> "Jutro"
         today.minus(1, DateTimeUnit.DAY) -> "Wczoraj"
         else -> "${shortWeekdayTitle(date.dayOfWeek)}, ${formatShortDate(date)}"
+    }
+
+    data class SyncStatusLines(
+        val lightCheckLine: String,
+        val fullSyncLine: String,
+    )
+
+    fun formatSyncStatus(
+        lastLightSyncAtEpochMs: Long?,
+        lastFullSyncAtEpochMs: Long?,
+        lastBackgroundSyncFailed: Boolean,
+        nowEpochMs: Long = nowMs(),
+    ): SyncStatusLines {
+        val todayDate = today(nowEpochMs)
+        val nextLightMs = nowEpochMs + BackgroundSyncRegistry.millisUntilNextLightCheck(nowEpochMs)
+        val nextLabel = formatNextSyncSlot(nextLightMs, todayDate)
+        val lastLabel = if (lastLightSyncAtEpochMs != null) {
+            "Ostatnio sprawdzono: ${formatSyncMoment(lastLightSyncAtEpochMs, todayDate)}"
+        } else {
+            "Jeszcze nie sprawdzono"
+        }
+        val lightCheckLine = buildString {
+            append(lastLabel)
+            append(" · następne ")
+            append(nextLabel)
+            if (lastBackgroundSyncFailed) {
+                append(" · ostatnia próba nieudana")
+            }
+        }
+        val fullSyncLine = if (lastFullSyncAtEpochMs != null) {
+            "Pełna synchronizacja semestru: ${formatSyncMoment(lastFullSyncAtEpochMs, todayDate)}"
+        } else {
+            "Pełna synchronizacja semestru: jeszcze nie wykonano"
+        }
+        return SyncStatusLines(
+            lightCheckLine = lightCheckLine,
+            fullSyncLine = fullSyncLine,
+        )
+    }
+
+    private fun formatSyncMoment(epochMs: Long, todayDate: LocalDate): String {
+        val date = toLocalDate(epochMs)
+        val time = formatTime(epochMs)
+        return when (date) {
+            todayDate -> "dziś $time"
+            todayDate.minus(1, DateTimeUnit.DAY) -> "wczoraj $time"
+            else -> "${formatShortDate(date)} $time"
+        }
+    }
+
+    private fun formatNextSyncSlot(nextEpochMs: Long, todayDate: LocalDate): String {
+        val date = toLocalDate(nextEpochMs)
+        val time = formatTime(nextEpochMs)
+        return if (date == todayDate) {
+            "ok. $time"
+        } else {
+            "jutro ok. $time"
+        }
     }
 
     fun formatRelativeSync(epochMs: Long?, nowEpochMs: Long = nowMs()): String {

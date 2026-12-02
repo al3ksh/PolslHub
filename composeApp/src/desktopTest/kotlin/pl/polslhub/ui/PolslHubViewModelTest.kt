@@ -761,4 +761,88 @@ class PolslHubViewModelTest {
             container.close()
         }
     }
+
+    @Test
+    fun syncCoordinatorPersistsLightFullAndFailureStatusIntoUiState() = runBlocking {
+        val bridge = TestPlatformBridge()
+        val secrets = TestSecretStore().apply {
+            put(UsosOAuthClient.KEY_CONSUMER_KEY, "ck")
+            put(UsosOAuthClient.KEY_CONSUMER_SECRET, "cs")
+            put(UsosOAuthClient.KEY_ACCESS_TOKEN, "at")
+            put(UsosOAuthClient.KEY_ACCESS_SECRET, "as")
+        }
+        var failNext = false
+        val mockHttp = HttpClient(MockEngine) {
+            expectSuccess = false
+            engine {
+                addHandler { request ->
+                    if (failNext) {
+                        respond("error", HttpStatusCode.InternalServerError)
+                    } else {
+                        val path = request.url.encodedPath
+                        when {
+                            path.contains("terms/terms_index") -> respond("[]", HttpStatusCode.OK)
+                            path.contains("tt/user") -> respond("[]", HttpStatusCode.OK)
+                            path.contains("grades/latest") -> respond("[]", HttpStatusCode.OK)
+                            path.contains("grades/terms2") -> respond("{}", HttpStatusCode.OK)
+                            path.contains("crstests/participant") -> respond("""{"tests":{},"terms":{}}""", HttpStatusCode.OK)
+                            else -> respond("{}", HttpStatusCode.OK)
+                        }
+                    }
+                }
+            }
+        }
+        val container = AppContainer(
+            driverFactory = InMemoryDatabaseDriverFactory(),
+            secretStore = secrets,
+            platformBridge = bridge,
+            fileSaver = bridge,
+            oauthCallbackProvider = TestOAuthCallbackProvider(),
+            customHttpClient = mockHttp,
+        )
+        val vmScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = PolslHubViewModel(
+            container = container,
+            clockMillis = { 1_795_850_000_000L },
+            externalScope = vmScope,
+        )
+        try {
+            assertNull(vm.uiState.value.lastLightSyncAtEpochMs)
+            assertNull(vm.uiState.value.lastFullSyncAtEpochMs)
+            assertFalse(vm.uiState.value.lastBackgroundSyncFailed)
+
+            // 1. Light check updates light timestamp only
+            container.syncCoordinator.syncAll(pl.polslhub.platform.SyncTrigger.PERIODIC_DAILY)
+            val afterLight = withTimeout(3_000L) {
+                vm.uiState.first { it.lastLightSyncAtEpochMs != null }
+            }
+            val lightTs = afterLight.lastLightSyncAtEpochMs
+            assertNotNull(lightTs)
+            assertNull(afterLight.lastFullSyncAtEpochMs)
+            assertFalse(afterLight.lastBackgroundSyncFailed)
+
+            // 2. Background error preserves previous timestamp and marks failure
+            failNext = true
+            container.syncCoordinator.syncAll(pl.polslhub.platform.SyncTrigger.PERIODIC_DAILY)
+            val afterFail = withTimeout(3_000L) {
+                vm.uiState.first { it.lastBackgroundSyncFailed }
+            }
+            assertEquals(lightTs, afterFail.lastLightSyncAtEpochMs)
+            assertNull(afterFail.lastFullSyncAtEpochMs)
+
+            // 3. Full periodic sync succeeds, updates both timestamps, and clears failure flag
+            failNext = false
+            container.syncCoordinator.syncAll(pl.polslhub.platform.SyncTrigger.PERIODIC_SCHEDULE)
+            val afterFull = withTimeout(3_000L) {
+                vm.uiState.first { it.lastFullSyncAtEpochMs != null && !it.lastBackgroundSyncFailed }
+            }
+            assertNotNull(afterFull.lastFullSyncAtEpochMs)
+            assertNotNull(afterFull.lastLightSyncAtEpochMs)
+            assertEquals(afterFull.lastFullSyncAtEpochMs, container.getSyncStatus().lastFullSyncAtEpochMs)
+        } finally {
+            vm.close()
+            vmScope.cancel()
+            container.close()
+        }
+    }
 }

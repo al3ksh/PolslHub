@@ -137,6 +137,9 @@ data class PolslHubUiState(
     val isSyncing: Boolean = false,
     /** When the last manual "sync everything" finished (success or not), for "checked at HH:mm" feedback. */
     val lastManualSyncAtEpochMs: Long? = null,
+    val lastLightSyncAtEpochMs: Long? = null,
+    val lastFullSyncAtEpochMs: Long? = null,
+    val lastBackgroundSyncFailed: Boolean = false,
     val isExportingIcs: Boolean = false,
 
     // USOS auth & config
@@ -182,6 +185,7 @@ data class PolslHubUiState(
 
     // Desktop Autostart & Command Palette & Room Search
     val autostartSupported: Boolean = DesktopAutostart.isSupported,
+    val autostartAvailable: Boolean = DesktopAutostart.isAvailable,
     val autostartEnabled: Boolean = false,
     val showCommandPalette: Boolean = false,
     val initialRoomSearchQuery: String? = null,
@@ -257,6 +261,8 @@ class PolslHubViewModel(
     private val restoredScheduleMode: ScheduleViewMode? =
         ScheduleViewMode.entries.firstOrNull { it.name == container.getScheduleViewModeName() }
 
+    private val initialSyncStatus = container.getSyncStatus()
+
     private val _uiState = MutableStateFlow(
         PolslHubUiState(
             scheduleMode = restoredScheduleMode ?: ScheduleViewMode.DAY,
@@ -265,10 +271,14 @@ class PolslHubViewModel(
             todayDate = DateTimeFormatters.today(clockMillis()),
             themePreset = container.getThemePreset(),
             syncIntervalDays = container.getSyncIntervalDays(),
+            lastLightSyncAtEpochMs = initialSyncStatus.lastLightSyncAtEpochMs,
+            lastFullSyncAtEpochMs = initialSyncStatus.lastFullSyncAtEpochMs,
+            lastBackgroundSyncFailed = initialSyncStatus.lastBackgroundSyncFailed,
             notificationPreferences = container.getNotificationPreferences(),
             closeToTray = container.getCloseToTray(),
             overlayBlurEnabled = container.getOverlayBlurEnabled(),
             autostartSupported = DesktopAutostart.isSupported,
+            autostartAvailable = DesktopAutostart.isAvailable,
             autostartEnabled = DesktopAutostart.isEnabled(),
             crstestsScopeMissing = container.getCrstestsScopeMissing(),
         ),
@@ -299,6 +309,17 @@ class PolslHubViewModel(
         refreshAuthMetadata()
         observeDesktopInAppNotifications()
         observeNotificationHistory()
+        scope.launch {
+            container.syncStatus.collect { syncStatus ->
+                _uiState.update {
+                    it.copy(
+                        lastLightSyncAtEpochMs = syncStatus.lastLightSyncAtEpochMs,
+                        lastFullSyncAtEpochMs = syncStatus.lastFullSyncAtEpochMs,
+                        lastBackgroundSyncFailed = syncStatus.lastBackgroundSyncFailed,
+                    )
+                }
+            }
+        }
         scope.launch { updateController.state.collect { u -> _uiState.update { it.copy(update = u) } } }
     }
 
@@ -528,6 +549,17 @@ class PolslHubViewModel(
 
     fun selectDestination(destination: AppDestination) {
         val wasOnChanges = _uiState.value.currentDestination == AppDestination.CHANGES
+        if (destination == AppDestination.SETTINGS) {
+            if (DesktopAutostart.isSupported) {
+                scope.launch(Dispatchers.IO) {
+                    val available = DesktopAutostart.isAvailable
+                    val enabled = DesktopAutostart.isEnabled()
+                    _uiState.update {
+                        it.copy(autostartAvailable = available, autostartEnabled = enabled)
+                    }
+                }
+            }
+        }
         if (destination == AppDestination.CHANGES && !wasOnChanges) {
             val snapshot = _uiState.value
             _uiState.update {
@@ -2163,20 +2195,33 @@ class PolslHubViewModel(
     }
 
     fun setAutostartEnabled(enabled: Boolean) {
+        if (!DesktopAutostart.isAvailable) {
+            _uiState.update {
+                it.copy(
+                    autostartAvailable = false,
+                    autostartEnabled = DesktopAutostart.isEnabled(),
+                )
+            }
+            showBanner(
+                "Autostart jest dostępny tylko w zainstalowanej aplikacji (uruchomiono z Gradle).",
+                isError = true,
+            )
+            return
+        }
         val ok = DesktopAutostart.setEnabled(enabled)
         val actual = DesktopAutostart.isEnabled()
         _uiState.update { it.copy(autostartEnabled = actual) }
         if (ok) {
             showBanner(
                 if (enabled) {
-                    "Włączono uruchamianie z Windowsem (w zasobniku)."
+                    "Włączono uruchamianie z systemem (w zasobniku)."
                 } else {
-                    "Wyłączono uruchamianie z Windowsem."
+                    "Wyłączono uruchamianie z systemem."
                 },
             )
         } else {
             showBanner(
-                "Autostart działa tylko w zainstalowanej aplikacji (PolslHub.exe).",
+                "Nie udało się zapisać ustawienia autostartu w rejestrze.",
                 isError = true,
             )
         }

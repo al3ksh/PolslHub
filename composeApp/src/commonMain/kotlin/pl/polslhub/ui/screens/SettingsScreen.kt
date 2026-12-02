@@ -419,6 +419,7 @@ fun SettingsScreen(
                         closeToTray = state.closeToTray,
                         onCloseToTrayChange = onSetCloseToTray,
                         showAutostartOption = state.autostartSupported,
+                        autostartAvailable = state.autostartAvailable,
                         autostartEnabled = state.autostartEnabled,
                         onAutostartChange = onSetAutostartEnabled,
                         onSendTest = onSendTestNotification,
@@ -457,7 +458,7 @@ fun SettingsScreen(
                         },
                     )
                     if (!isWide) {
-                        Box(modifier = Modifier.padding(start = SettingsTextIndent, end = 16.dp, bottom = 12.dp)) {
+                        Box(modifier = Modifier.padding(start = SettingsTextIndent, end = 16.dp, bottom = 10.dp)) {
                             SegmentedPillBar(
                                 options = AppContainer.ALLOWED_SYNC_INTERVAL_DAYS.map { it to "${it}d" },
                                 selected = state.syncIntervalDays,
@@ -465,6 +466,40 @@ fun SettingsScreen(
                                 compact = true,
                             )
                         }
+                    }
+
+                    val syncStatusLines = remember(
+                        state.lastLightSyncAtEpochMs,
+                        state.lastFullSyncAtEpochMs,
+                        state.lastBackgroundSyncFailed,
+                        state.todayDate,
+                    ) {
+                        DateTimeFormatters.formatSyncStatus(
+                            lastLightSyncAtEpochMs = state.lastLightSyncAtEpochMs,
+                            lastFullSyncAtEpochMs = state.lastFullSyncAtEpochMs,
+                            lastBackgroundSyncFailed = state.lastBackgroundSyncFailed,
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = SettingsTextIndent, end = 16.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = syncStatusLines.lightCheckLine,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = colors.textTertiary,
+                                fontSize = 12.sp,
+                            ),
+                        )
+                        Text(
+                            text = syncStatusLines.fullSyncLine,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = colors.textTertiary,
+                                fontSize = 12.sp,
+                            ),
+                        )
                     }
 
                     SettingsDivider(startIndent = 16.dp)

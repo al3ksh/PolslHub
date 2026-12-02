@@ -8,6 +8,9 @@ import pl.polslhub.ui.util.DateTimeFormatters
 import pl.polslhub.platform.NotificationPreferences
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.Clock
@@ -134,6 +137,12 @@ data class FullSyncReport(
     val notesResult: SyncResult? = null,
 )
 
+data class SyncStatusSnapshot(
+    val lastLightSyncAtEpochMs: Long? = null,
+    val lastFullSyncAtEpochMs: Long? = null,
+    val lastBackgroundSyncFailed: Boolean = false,
+)
+
 /**
  * Coordinates sequential USOS + Moodle + Outlook + Notes syncs, emits platform notifications on schedule
  * changes / new USOS grades / 24h Moodle deadlines / new unread mail, and invokes [onAfterSync] (e.g. Glance refresh).
@@ -150,157 +159,212 @@ class SyncCoordinator(
     private val clockMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val notificationPreferences: () -> NotificationPreferences = { NotificationPreferences() },
     private val notificationHistory: NotificationHistoryStore? = null,
+    private val onStatusUpdated: (SyncStatusSnapshot) -> Unit = {},
 ) {
     private val syncMutex = Mutex()
     private val notificationBridge: NotificationBridge? = platformBridge as? NotificationBridge
 
     suspend fun syncAll(trigger: SyncTrigger): FullSyncReport = syncMutex.withLock {
-        val activePlan = usosRepository.getActivePlan() ?: usosRepository.ensureDefaultPlan()
-        val usosLoggedIn = oauthClient.isLoggedIn()
+        try {
+            val activePlan = usosRepository.getActivePlan() ?: usosRepository.ensureDefaultPlan()
+            val usosLoggedIn = oauthClient.isLoggedIn()
 
-        var newChangesCount = 0
-        val scheduleResult: SyncResult = when (trigger) {
-            SyncTrigger.MANUAL,
-            SyncTrigger.PERIODIC_SCHEDULE,
-            SyncTrigger.PERIODIC_DAILY,
-            -> {
-                val maxChangeIdBefore = usosRepository.getAllChanges().maxOfOrNull { it.id } ?: 0L
-                // The frequent light check only looks at the coming weeks: a few cheap USOS requests.
-                // The whole semester is fetched by PERIODIC_SCHEDULE (every few days) and MANUAL.
-                val windowDays = if (trigger == SyncTrigger.PERIODIC_DAILY) DAILY_PLAN_WINDOW_DAYS else null
-                val result = usosRepository.syncPlan(activePlan.id, windowDays)
-                val newChanges = usosRepository.getChangesByPlan(activePlan.id)
-                    .filter { it.id > maxChangeIdBefore }
-                newChangesCount = newChanges.size
-                if (newChanges.isNotEmpty()) {
-                    val body = if (newChanges.size == 1) {
-                        newChanges.first().summary
-                    } else {
-                        "Wykryto ${newChanges.size} zmian w planie. ${newChanges.first().summary}"
-                    }
-                    sendNotification(
-                        title = "Zmiana w planie: ${activePlan.name}",
-                        body = body,
-                        notificationId = NOTIF_ID_PLAN_CHANGES,
-                        channel = NotificationChannelKind.PLAN_CHANGES,
-                    )
-                }
-                result
-            }
-        }
-
-        val gradesResult = if (usosLoggedIn) {
-            usosRepository.syncGrades().also { result ->
-                if (result.newGradesCount > 0) {
-                    sendNotification(
-                        title = "Nowa ocena w USOS",
-                        body = if (result.newGradesCount == 1) {
-                            "Pojawiła się 1 nowa ocena w USOS. Sprawdź zakładkę Oceny."
+            var newChangesCount = 0
+            val scheduleResult: SyncResult = when (trigger) {
+                SyncTrigger.MANUAL,
+                SyncTrigger.PERIODIC_SCHEDULE,
+                SyncTrigger.PERIODIC_DAILY,
+                -> {
+                    val maxChangeIdBefore = usosRepository.getAllChanges().maxOfOrNull { it.id } ?: 0L
+                    // The frequent light check only looks at the coming weeks: a few cheap USOS requests.
+                    // The whole semester is fetched by PERIODIC_SCHEDULE (every few days) and MANUAL.
+                    val windowDays = if (trigger == SyncTrigger.PERIODIC_DAILY) DAILY_PLAN_WINDOW_DAYS else null
+                    val result = usosRepository.syncPlan(activePlan.id, windowDays)
+                    val newChanges = usosRepository.getChangesByPlan(activePlan.id)
+                        .filter { it.id > maxChangeIdBefore }
+                    newChangesCount = newChanges.size
+                    if (newChanges.isNotEmpty()) {
+                        val body = if (newChanges.size == 1) {
+                            newChanges.first().summary
                         } else {
-                            "Pojawiło się ${result.newGradesCount} nowych ocen w USOS."
-                        },
-                        notificationId = NOTIF_ID_GRADES,
-                        channel = NotificationChannelKind.GRADES,
-                    )
-                }
-            }
-        } else {
-            null
-        }
-
-        val crstestsResult = if (
-            usosLoggedIn &&
-            (trigger == SyncTrigger.MANUAL || trigger == SyncTrigger.PERIODIC_DAILY)
-        ) {
-            val result = usosRepository.syncCrstests()
-            runCatching {
-                database.settingQueries.upsertSetting(
-                    AppContainer.KEY_CRSTESTS_SCOPE_MISSING,
-                    result.missingScope.toString(),
-                )
-            }
-            result
-        } else {
-            null
-        }
-
-        val moodleInstances = moodleRepository.getInstances()
-        val moodleResult = if (moodleInstances.isNotEmpty()) {
-            moodleRepository.syncAllInstances(includeCourseContents = false)
-        } else {
-            null
-        }
-
-        val upcoming24hCount = notifyUpcomingDeadlines()
-
-        var newUnreadMailCount = 0
-        val mailResult = if (
-            (trigger == SyncTrigger.MANUAL || trigger == SyncTrigger.PERIODIC_DAILY) &&
-            outlookRepository != null &&
-            outlookRepository.isLoggedIn()
-        ) {
-            val unreadBefore = outlookRepository.getInboxMessages().count { !it.isRead }
-            val result = outlookRepository.syncInbox()
-            if (result is SyncResult.Success) {
-                val inbox = outlookRepository.getInboxMessages()
-                val unreadAfter = inbox.count { !it.isRead }
-                if (unreadAfter > unreadBefore) {
-                    newUnreadMailCount = unreadAfter - unreadBefore
-                    val newestUnread = inbox.firstOrNull { !it.isRead }
-                    val title = if (newUnreadMailCount == 1) {
-                        "Nowa wiadomość w poczcie"
-                    } else {
-                        "Nowe wiadomości w poczcie ($newUnreadMailCount)"
+                            "Wykryto ${newChanges.size} zmian w planie. ${newChanges.first().summary}"
+                        }
+                        sendNotification(
+                            title = "Zmiana w planie: ${activePlan.name}",
+                            body = body,
+                            notificationId = NOTIF_ID_PLAN_CHANGES,
+                            channel = NotificationChannelKind.PLAN_CHANGES,
+                        )
                     }
-                    val body = newestUnread?.let { "${it.senderName}: ${it.subject}" }
-                        ?: "Sprawdź skrzynkę @student.polsl.pl."
-                    sendNotification(
-                        title = title,
-                        body = body,
-                        notificationId = NOTIF_ID_MAIL,
-                        channel = NotificationChannelKind.MAIL,
-                    )
+                    result
                 }
             }
-            result
-        } else {
-            null
-        }
 
-        val notesRepo = notesRepository
-        val notesResult = if (notesRepo != null) {
-            val notesConfig = runCatching { notesRepo.getSyncConfig() }.getOrNull()
-            if (notesConfig != null && notesConfig.mode != NotesSyncMode.DISABLED) {
-                notesRepo.syncWithServer()
+            val gradesResult = if (usosLoggedIn) {
+                usosRepository.syncGrades().also { result ->
+                    if (result.newGradesCount > 0) {
+                        sendNotification(
+                            title = "Nowa ocena w USOS",
+                            body = if (result.newGradesCount == 1) {
+                                "Pojawiła się 1 nowa ocena w USOS. Sprawdź zakładkę Oceny."
+                            } else {
+                                "Pojawiło się ${result.newGradesCount} nowych ocen w USOS."
+                            },
+                            notificationId = NOTIF_ID_GRADES,
+                            channel = NotificationChannelKind.GRADES,
+                        )
+                    }
+                }
             } else {
                 null
             }
-        } else {
-            null
-        }
 
-        if (trigger != SyncTrigger.PERIODIC_DAILY || newChangesCount > 0 || moodleInstances.isNotEmpty() || newUnreadMailCount > 0) {
-            try {
-                onAfterSync()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                // Widget refresh errors must never abort sync completion.
+            val crstestsResult = if (
+                usosLoggedIn &&
+                (trigger == SyncTrigger.MANUAL || trigger == SyncTrigger.PERIODIC_DAILY)
+            ) {
+                val result = usosRepository.syncCrstests()
+                runCatching {
+                    database.settingQueries.upsertSetting(
+                        AppContainer.KEY_CRSTESTS_SCOPE_MISSING,
+                        result.missingScope.toString(),
+                    )
+                }
+                result
+            } else {
+                null
             }
-        }
 
-        FullSyncReport(
-            scheduleResult = scheduleResult,
-            gradesResult = gradesResult,
-            moodleResult = moodleResult,
-            newChangesCount = newChangesCount,
-            newGradesCount = gradesResult?.newGradesCount ?: 0,
-            upcoming24hCount = upcoming24hCount,
-            mailResult = mailResult,
-            newUnreadMailCount = newUnreadMailCount,
-            crstestsResult = crstestsResult,
-            notesResult = notesResult,
+            val moodleInstances = moodleRepository.getInstances()
+            val moodleResult = if (moodleInstances.isNotEmpty()) {
+                moodleRepository.syncAllInstances(includeCourseContents = false)
+            } else {
+                null
+            }
+
+            val upcoming24hCount = notifyUpcomingDeadlines()
+
+            var newUnreadMailCount = 0
+            val mailResult = if (
+                (trigger == SyncTrigger.MANUAL || trigger == SyncTrigger.PERIODIC_DAILY) &&
+                outlookRepository != null &&
+                outlookRepository.isLoggedIn()
+            ) {
+                val unreadBefore = outlookRepository.getInboxMessages().count { !it.isRead }
+                val result = outlookRepository.syncInbox()
+                if (result is SyncResult.Success) {
+                    val inbox = outlookRepository.getInboxMessages()
+                    val unreadAfter = inbox.count { !it.isRead }
+                    if (unreadAfter > unreadBefore) {
+                        newUnreadMailCount = unreadAfter - unreadBefore
+                        val newestUnread = inbox.firstOrNull { !it.isRead }
+                        val title = if (newUnreadMailCount == 1) {
+                            "Nowa wiadomość w poczcie"
+                        } else {
+                            "Nowe wiadomości w poczcie ($newUnreadMailCount)"
+                        }
+                        val body = newestUnread?.let { "${it.senderName}: ${it.subject}" }
+                            ?: "Sprawdź skrzynkę @student.polsl.pl."
+                        sendNotification(
+                            title = title,
+                            body = body,
+                            notificationId = NOTIF_ID_MAIL,
+                            channel = NotificationChannelKind.MAIL,
+                        )
+                    }
+                }
+                result
+            } else {
+                null
+            }
+
+            val notesRepo = notesRepository
+            val notesResult = if (notesRepo != null) {
+                val notesConfig = runCatching { notesRepo.getSyncConfig() }.getOrNull()
+                if (notesConfig != null && notesConfig.mode != NotesSyncMode.DISABLED) {
+                    notesRepo.syncWithServer()
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+
+            val planSucceeded = scheduleResult is SyncResult.Success || scheduleResult is SyncResult.Partial
+            val moodleSucceeded = moodleResult is SyncResult.Success || moodleResult is SyncResult.Partial
+            val mailSucceeded = mailResult is SyncResult.Success || mailResult is SyncResult.Partial
+            val anyError = scheduleResult is SyncResult.Error ||
+                gradesResult?.syncResult is SyncResult.Error ||
+                moodleResult is SyncResult.Error ||
+                mailResult is SyncResult.Error ||
+                (usosLoggedIn && scheduleResult is SyncResult.AuthRequired)
+
+            if (!anyError && (planSucceeded || moodleSucceeded || mailSucceeded)) {
+                recordSyncSuccess(trigger, clockMillis())
+            } else if (anyError && trigger != SyncTrigger.MANUAL) {
+                recordBackgroundFailure()
+            }
+
+            if (trigger != SyncTrigger.PERIODIC_DAILY || newChangesCount > 0 || moodleInstances.isNotEmpty() || newUnreadMailCount > 0) {
+                try {
+                    onAfterSync()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Widget refresh errors must never abort sync completion.
+                }
+            }
+
+            FullSyncReport(
+                scheduleResult = scheduleResult,
+                gradesResult = gradesResult,
+                moodleResult = moodleResult,
+                newChangesCount = newChangesCount,
+                newGradesCount = gradesResult?.newGradesCount ?: 0,
+                upcoming24hCount = upcoming24hCount,
+                mailResult = mailResult,
+                newUnreadMailCount = newUnreadMailCount,
+                crstestsResult = crstestsResult,
+                notesResult = notesResult,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (trigger != SyncTrigger.MANUAL) {
+                recordBackgroundFailure()
+            }
+            throw e
+        }
+    }
+
+    private fun recordSyncSuccess(trigger: SyncTrigger, completedAtMs: Long) {
+        val current = AppContainer.loadSyncStatus(database)
+        val newFull = if (trigger == SyncTrigger.MANUAL || trigger == SyncTrigger.PERIODIC_SCHEDULE) {
+            completedAtMs
+        } else {
+            current.lastFullSyncAtEpochMs
+        }
+        runCatching {
+            database.settingQueries.upsertSetting(AppContainer.KEY_LAST_LIGHT_SYNC_AT, completedAtMs.toString())
+            if (newFull != null) {
+                database.settingQueries.upsertSetting(AppContainer.KEY_LAST_FULL_SYNC_AT, newFull.toString())
+            }
+            database.settingQueries.upsertSetting(AppContainer.KEY_LAST_BG_SYNC_FAILED, "false")
+        }
+        onStatusUpdated(
+            SyncStatusSnapshot(
+                lastLightSyncAtEpochMs = completedAtMs,
+                lastFullSyncAtEpochMs = newFull,
+                lastBackgroundSyncFailed = false,
+            ),
         )
+    }
+
+    private fun recordBackgroundFailure() {
+        runCatching {
+            database.settingQueries.upsertSetting(AppContainer.KEY_LAST_BG_SYNC_FAILED, "true")
+        }
+        onStatusUpdated(AppContainer.loadSyncStatus(database).copy(lastBackgroundSyncFailed = true))
     }
 
     private fun notifyUpcomingDeadlines(): Int {
@@ -490,6 +554,9 @@ class AppContainer(
 
     val notificationHistory: NotificationHistoryStore = NotificationHistoryStore(database)
 
+    private val _syncStatus = MutableStateFlow(loadSyncStatus(database))
+    val syncStatus: StateFlow<SyncStatusSnapshot> = _syncStatus.asStateFlow()
+
     val syncCoordinator: SyncCoordinator = SyncCoordinator(
         database = database,
         usosRepository = usosRepository,
@@ -504,6 +571,7 @@ class AppContainer(
         },
         notificationPreferences = { getNotificationPreferences() },
         notificationHistory = notificationHistory,
+        onStatusUpdated = { _syncStatus.value = it },
     )
 
     private val backgroundSyncHandler: suspend (SyncTrigger) -> Unit = { trigger ->
@@ -622,6 +690,8 @@ class AppContainer(
         }
     }
 
+    fun getSyncStatus(): SyncStatusSnapshot = loadSyncStatus(database).also { _syncStatus.value = it }
+
     fun getSyncIntervalDays(): Int {
         val raw = runCatching {
             database.settingQueries.selectSetting(KEY_SYNC_INTERVAL_DAYS).executeAsOneOrNull()
@@ -663,8 +733,28 @@ class AppContainer(
         const val KEY_OVERLAY_BLUR = "overlay_blur"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         const val KEY_CRSTESTS_SCOPE_MISSING = "crstests_scope_missing"
+        const val KEY_LAST_LIGHT_SYNC_AT = "last_light_sync_at"
+        const val KEY_LAST_FULL_SYNC_AT = "last_full_sync_at"
+        const val KEY_LAST_BG_SYNC_FAILED = "last_bg_sync_failed"
         const val DEFAULT_SYNC_INTERVAL_DAYS = 7
         val ALLOWED_SYNC_INTERVAL_DAYS: List<Int> = listOf(1, 3, 7, 14)
+
+        internal fun loadSyncStatus(database: PolslHubDatabase): SyncStatusSnapshot {
+            val light = runCatching {
+                database.settingQueries.selectSetting(KEY_LAST_LIGHT_SYNC_AT).executeAsOneOrNull()
+            }.getOrNull()?.toLongOrNull()
+            val full = runCatching {
+                database.settingQueries.selectSetting(KEY_LAST_FULL_SYNC_AT).executeAsOneOrNull()
+            }.getOrNull()?.toLongOrNull()
+            val failed = runCatching {
+                database.settingQueries.selectSetting(KEY_LAST_BG_SYNC_FAILED).executeAsOneOrNull()
+            }.getOrNull()?.toBooleanStrictOrNull() ?: false
+            return SyncStatusSnapshot(
+                lastLightSyncAtEpochMs = light,
+                lastFullSyncAtEpochMs = full,
+                lastBackgroundSyncFailed = failed,
+            )
+        }
 
         fun createDefaultHttpClient(): HttpClient = createPolslHttpClient()
     }

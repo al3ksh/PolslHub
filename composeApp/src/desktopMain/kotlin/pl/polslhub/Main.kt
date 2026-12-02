@@ -98,7 +98,8 @@ private fun runApp(args: Array<String>) = application {
         }
     }
 
-    var windowVisible by remember { mutableStateOf("--minimized" !in args) }
+    val startMinimized = remember { "--minimized" in args && pl.polslhub.platform.PlatformInfo.supportsTray }
+    var windowVisible by remember { mutableStateOf(!startMinimized) }
     var bringToFrontRequest by remember { mutableStateOf(0) }
     var trayHintShown by remember { mutableStateOf(false) }
     var nativeWindow by remember { mutableStateOf<java.awt.Window?>(null) }
@@ -133,7 +134,7 @@ private fun runApp(args: Array<String>) = application {
         }
         onDispose { pl.polslhub.platform.SingleInstance.onShowRequested = null }
     }
-    var mainWindowFocused by remember { mutableStateOf("--minimized" !in args) }
+    var mainWindowFocused by remember { mutableStateOf(!startMinimized) }
     val toastQueue = remember { mutableStateListOf<InAppNotification>() }
 
     LaunchedEffect(themePreset, iconVariant) {
@@ -315,6 +316,7 @@ private fun runApp(args: Array<String>) = application {
         }
         LaunchedEffect(bringToFrontRequest) {
             if (bringToFrontRequest > 0) {
+                if (!window.isVisible) window.isVisible = true
                 if (window.isMinimized) window.isMinimized = false
                 window.toFront()
                 window.requestFocus()

@@ -5,6 +5,7 @@ package pl.polslhub.platform
  */
 expect object DesktopAutostart {
     val isSupported: Boolean
+    val isAvailable: Boolean
     fun isEnabled(): Boolean
     fun setEnabled(enabled: Boolean): Boolean
 }
