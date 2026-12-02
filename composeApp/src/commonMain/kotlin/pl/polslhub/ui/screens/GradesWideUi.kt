@@ -36,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -103,34 +102,7 @@ internal fun WideUsosSummaryCard(grades: List<UsosGrade>, metrics: GradeAverageM
             }
             if (latest != null) {
                 Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (latest.isNew) "NOWA" else "OSTATNIA",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = colors.accent,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
-                        ),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = latest.valueSymbol.plComma(),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            color = wideGradeColor(latest.valueSymbol, latest.passes),
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = WIDE_TNUM,
-                        ),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = latest.courseName,
-                        style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                UsosLatestGradeRow(latest = latest, modifier = Modifier.fillMaxWidth())
             }
         }
     }
@@ -157,17 +129,6 @@ private fun WideSummaryStat(value: String, label: String) {
                 fontFeatureSettings = WIDE_TNUM,
             ),
         )
-    }
-}
-
-@Composable
-private fun wideGradeColor(symbol: String, passes: Boolean?): Color {
-    val colors = LocalPolslColors.current
-    val n = parseNumericGrade(symbol)
-    return when {
-        passes == false || (n != null && n <= 2.0) -> colors.accentRose
-        n != null && n >= 4.5 -> colors.accent
-        else -> colors.textPrimary
     }
 }
 
@@ -334,7 +295,7 @@ private fun WideUsosGradeRow(grade: UsosGrade, hairline: Boolean) {
                 text = grade.valueSymbol.plComma(),
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.titleLarge.copy(
-                    color = wideGradeColor(grade.valueSymbol, grade.passes),
+                    color = usosGradeColor(grade.valueSymbol, grade.passes),
                     fontSize = if (grade.valueSymbol.length > 3) 14.sp else 20.sp,
                     fontWeight = FontWeight.Bold,
                     fontFeatureSettings = WIDE_TNUM,
@@ -450,7 +411,7 @@ internal fun WideTestRootSection(
                         Text(
                             text = sym.plComma(),
                             style = MaterialTheme.typography.titleMedium.copy(
-                                color = wideGradeColor(sym, null),
+                                color = usosGradeColor(sym, null),
                                 fontWeight = FontWeight.Bold,
                                 fontFeatureSettings = WIDE_TNUM,
                             ),
@@ -546,7 +507,7 @@ private fun WideTestNodeRow(item: IndentedTestNode, hairline: Boolean) {
                     Text(
                         text = sym.plComma(),
                         style = MaterialTheme.typography.titleMedium.copy(
-                            color = wideGradeColor(sym, null),
+                            color = usosGradeColor(sym, null),
                             fontWeight = FontWeight.Bold,
                             fontFeatureSettings = WIDE_TNUM,
                         ),

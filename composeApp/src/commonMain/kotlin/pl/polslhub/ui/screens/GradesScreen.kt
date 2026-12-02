@@ -53,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalFocusManager
@@ -999,4 +1000,58 @@ internal fun formatPolishGradesCount(count: Int): String = when {
     count == 1 -> "1 ocena"
     count % 10 in 2..4 && count % 100 !in 12..14 -> "$count oceny"
     else -> "$count ocen"
+}
+
+/** Fail -> red, top grades -> accent, rest neutral. */
+@Composable
+internal fun usosGradeColor(symbol: String, passes: Boolean?): Color {
+    val colors = LocalPolslColors.current
+    val n = parseNumericGrade(symbol)
+    return when {
+        passes == false || (n != null && n <= 2.0) -> colors.accentRose
+        n != null && n >= 4.5 -> colors.accent
+        else -> colors.textPrimary
+    }
+}
+
+/**
+ * Latest grade summary line shared by phone and wide USOS summary cards.
+ * Aligns all three mixed-size texts on a common baseline so "OSTATNIA"/"NOWA"
+ * and the course name do not float relative to the grade value.
+ */
+@Composable
+internal fun UsosLatestGradeRow(latest: UsosGrade, modifier: Modifier = Modifier) {
+    val colors = LocalPolslColors.current
+    Row(modifier = modifier) {
+        Text(
+            text = if (latest.isNew) "NOWA" else "OSTATNIA",
+            style = MaterialTheme.typography.labelSmall.copy(
+                color = colors.accent,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+            ),
+            maxLines = 1,
+            modifier = Modifier.alignByBaseline(),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = latest.valueSymbol.replace('.', ','),
+            style = MaterialTheme.typography.titleMedium.copy(
+                color = usosGradeColor(latest.valueSymbol, latest.passes),
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum",
+            ),
+            maxLines = 1,
+            modifier = Modifier.alignByBaseline(),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = latest.courseName,
+            style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).alignByBaseline(),
+        )
+    }
 }

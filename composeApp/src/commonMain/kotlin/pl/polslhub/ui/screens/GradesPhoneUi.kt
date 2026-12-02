@@ -47,7 +47,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -377,34 +376,7 @@ private fun GradesPhoneSummary(grades: List<UsosGrade>, metrics: GradeAverageMet
             }
             if (latest != null) {
                 Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (latest.isNew) "NOWA" else "OSTATNIA",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = colors.accent,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
-                        ),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = latest.valueSymbol.pl(),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            color = gradeColor(latest.valueSymbol, latest.passes),
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = TNUM,
-                        ),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = latest.courseName,
-                        style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                UsosLatestGradeRow(latest = latest, modifier = Modifier.fillMaxWidth())
             }
         }
     }
@@ -437,18 +409,6 @@ private fun SummaryStat(value: String, label: String) {
 // ---------------------------------------------------------------------------------------------
 // Shared pieces
 // ---------------------------------------------------------------------------------------------
-
-/** Fail -> red, top grades -> accent, rest neutral. */
-@Composable
-private fun gradeColor(symbol: String, passes: Boolean?): Color {
-    val colors = LocalPolslColors.current
-    val n = parseNumericGrade(symbol)
-    return when {
-        passes == false || (n != null && n <= 2.0) -> colors.accentRose
-        n != null && n >= 4.5 -> colors.accent
-        else -> colors.textPrimary
-    }
-}
 
 @Composable
 private fun ChevronToggle(expanded: Boolean, label: String) {
@@ -619,7 +579,7 @@ private fun UsosGradeRow(grade: UsosGrade, hairline: Boolean) {
                 text = grade.valueSymbol.pl(),
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.titleLarge.copy(
-                    color = gradeColor(grade.valueSymbol, grade.passes),
+                    color = usosGradeColor(grade.valueSymbol, grade.passes),
                     fontSize = if (grade.valueSymbol.length > 3) 14.sp else 21.sp,
                     fontWeight = FontWeight.Bold,
                     fontFeatureSettings = TNUM,
@@ -725,7 +685,7 @@ private fun TestRootSection(group: UsosTestRootGroup, isExpanded: Boolean, onTog
                         Text(
                             text = sym.pl(),
                             style = MaterialTheme.typography.titleMedium.copy(
-                                color = gradeColor(sym, null),
+                                color = usosGradeColor(sym, null),
                                 fontWeight = FontWeight.Bold,
                                 fontFeatureSettings = TNUM,
                             ),
@@ -814,7 +774,7 @@ private fun TestNodeRow(item: IndentedTestNode, hairline: Boolean) {
                     Text(
                         text = sym.pl(),
                         style = MaterialTheme.typography.titleMedium.copy(
-                            color = gradeColor(sym, null),
+                            color = usosGradeColor(sym, null),
                             fontWeight = FontWeight.Bold,
                             fontFeatureSettings = TNUM,
                         ),
