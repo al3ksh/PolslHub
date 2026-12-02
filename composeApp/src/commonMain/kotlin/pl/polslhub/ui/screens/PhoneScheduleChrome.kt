@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,6 +47,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
@@ -402,7 +404,7 @@ internal fun PhoneWeekStrip(
             ) {
                 Box(
                     modifier = Modifier
-                        .padding(top = 21.dp)
+                        .padding(top = 22.dp)
                         .size(36.dp)
                         .clip(CircleShape)
                         .background(colors.accent),
@@ -422,14 +424,24 @@ internal fun PhoneWeekStrip(
                             .padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(
-                            text = DateTimeFormatters.shortWeekdayTitle(date.dayOfWeek).uppercase(),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = colors.textTertiary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                        )
+                        Box(
+                            modifier = Modifier.height(14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = DateTimeFormatters.shortWeekdayTitle(date.dayOfWeek).uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = colors.textTertiary,
+                                    fontSize = 10.sp,
+                                    lineHeight = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    lineHeightStyle = LineHeightStyle(
+                                        alignment = LineHeightStyle.Alignment.Center,
+                                        trim = LineHeightStyle.Trim.Both,
+                                    ),
+                                ),
+                            )
+                        }
                         Box(modifier = Modifier.padding(top = 4.dp).size(36.dp), contentAlignment = Alignment.Center) {
                             val fg by animateColorAsState(
                                 when {
@@ -444,10 +456,16 @@ internal fun PhoneWeekStrip(
                                 text = date.dayOfMonth.toString(),
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     color = fg,
+                                    lineHeight = 16.sp,
                                     fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
                                     fontFeatureSettings = "tnum",
+                                    lineHeightStyle = LineHeightStyle(
+                                        alignment = LineHeightStyle.Alignment.Center,
+                                        trim = LineHeightStyle.Trim.Both,
+                                    ),
                                 ),
                                 textAlign = TextAlign.Center,
+                                modifier = Modifier.offset(y = (-0.75).dp),
                             )
                         }
                         Box(

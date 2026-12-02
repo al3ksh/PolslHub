@@ -139,6 +139,7 @@ import androidx.compose.ui.text.AnnotatedString
 import pl.polslhub.ui.components.LongPressMenuBox
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -1039,7 +1040,7 @@ private fun PhoneWeekOverviewGrid(
                         Box(
                             modifier = Modifier
                                 .width(colWidth)
-                                .height(42.dp)
+                                .height(44.dp)
                                 .interactiveClick { onSelectDay(date) },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1060,6 +1061,7 @@ private fun PhoneWeekOverviewGrid(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Box(
                                     modifier = Modifier
+                                        .size(if (isCompactWeekend) 20.dp else 22.dp)
                                         .clip(CircleShape)
                                         .background(
                                             when {
@@ -1067,8 +1069,7 @@ private fun PhoneWeekOverviewGrid(
                                                 isSelected -> colors.glassSubtleTint
                                                 else -> Color.Transparent
                                             },
-                                        )
-                                        .padding(horizontal = if (isCompactWeekend) 3.dp else 6.dp, vertical = 1.dp),
+                                        ),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
@@ -1076,11 +1077,17 @@ private fun PhoneWeekOverviewGrid(
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             color = if (isToday) colors.onAccent else colors.textPrimary,
                                             fontSize = 11.5.sp,
+                                            lineHeight = 12.sp,
                                             fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Medium,
                                             fontFeatureSettings = "tnum",
+                                            lineHeightStyle = LineHeightStyle(
+                                                alignment = LineHeightStyle.Alignment.Center,
+                                                trim = LineHeightStyle.Trim.Both,
+                                            ),
                                         ),
                                         maxLines = 1,
                                         softWrap = false,
+                                        modifier = Modifier.offset(y = (-1).dp),
                                     )
                                 }
                             }
@@ -1189,6 +1196,7 @@ private fun PhoneWeekOverviewGrid(
                                         ),
                                         maxLines = 1,
                                         softWrap = false,
+                                        modifier = Modifier.offset(y = (-1).dp),
                                     )
                                 }
                             }
