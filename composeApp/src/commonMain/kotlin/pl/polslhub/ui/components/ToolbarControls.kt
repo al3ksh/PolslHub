@@ -45,9 +45,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import pl.polslhub.model.Plan
 import pl.polslhub.model.PlanKind
 import pl.polslhub.ui.theme.LocalPolslColors
@@ -242,7 +244,12 @@ fun PlanSwitcherPill(
             text = activePlan?.name ?: "Wybierz plan",
             style = MaterialTheme.typography.labelLarge.copy(
                 color = colors.textPrimary,
+                lineHeight = 15.sp,
                 fontWeight = FontWeight.SemiBold,
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both,
+                ),
             ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

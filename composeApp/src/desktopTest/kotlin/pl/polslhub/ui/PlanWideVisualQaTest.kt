@@ -248,12 +248,52 @@ class PlanWideVisualQaTest {
                     vm.inspectLesson(null)
                     capture("wide_plan_obsidian_week.png")
 
-                    // Hover Wednesday 10:15 block (around x=760dp, y=380dp in 1220x820) to verify highlight + tooltip
+                    // Hover Tuesday 12:15 left block (x=515dp, y=515dp) so tooltip overlaps colored lesson blocks
+                    val hoverOverBlock = Offset(515f * density, 515f * density)
                     scene.sendPointerEvent(
                         eventType = PointerEventType.Move,
-                        position = Offset(760f * density, 380f * density),
+                        position = hoverOverBlock,
                     )
                     capture("wide_plan_obsidian_hover.png", frames = 4)
+                    vm.setOverlayBlurEnabled(false)
+                    capture("wide_plan_obsidian_hover_no_blur.png", frames = 3)
+                    vm.setOverlayBlurEnabled(true)
+                    vm.setThemePreset(ThemePreset.LIGHT)
+                    capture("wide_plan_light_hover.png", frames = 3)
+                    vm.setThemePreset(ThemePreset.OBSIDIAN)
+
+                    // Quick sweep across 5 blocks to verify tooltip appearance/dismissal latency (blur vs no-blur vs idle)
+                    val sweepTargets = listOf(
+                        Offset(378f * density, 380f * density),
+                        Offset(560f * density, 380f * density),
+                        Offset(760f * density, 380f * density),
+                        Offset(940f * density, 515f * density),
+                        Offset(1120f * density, 380f * density),
+                    )
+                    fun measureSweep(blurEnabled: Boolean, withTooltip: Boolean): Pair<Double, Double> {
+                        vm.setOverlayBlurEnabled(blurEnabled)
+                        scene.render(nanoTime); nanoTime += 16_000_000L
+                        val times = mutableListOf<Double>()
+                        for (pos in sweepTargets) {
+                            scene.sendPointerEvent(PointerEventType.Move, if (withTooltip) pos else Offset(10f * density, 10f * density))
+                            repeat(3) {
+                                val t0 = System.nanoTime()
+                                scene.render(nanoTime)
+                                times += (System.nanoTime() - t0) / 1e6
+                                nanoTime += 150_000_000L
+                            }
+                        }
+                        return times.sorted()[times.size / 2] to times.max()
+                    }
+                    val (idleMed, idleMax) = measureSweep(blurEnabled = true, withTooltip = false)
+                    val (blurMed, blurMax) = measureSweep(blurEnabled = true, withTooltip = true)
+                    val (noblurMed, noblurMax) = measureSweep(blurEnabled = false, withTooltip = true)
+                    vm.setOverlayBlurEnabled(true)
+                    println(
+                        "[tooltip-perf] blur=true(no-tooltip) med=%.1f max=%.1f | blur=true(tooltip) med=%.1f max=%.1f | blur=false(tooltip) med=%.1f max=%.1f".format(
+                            idleMed, idleMax, blurMed, blurMax, noblurMed, noblurMax,
+                        ),
+                    )
 
                     // Move pointer away
                     scene.sendPointerEvent(
