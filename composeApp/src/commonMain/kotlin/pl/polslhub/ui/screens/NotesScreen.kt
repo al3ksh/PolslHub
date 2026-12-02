@@ -53,6 +53,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -409,59 +410,68 @@ fun NotesScreen(
     }
 
     val selectedId = state.selectedNoteId
-    if (selectedId != null) {
-        val editingNote = if (selectedId == PolslHubViewModel.NEW_NOTE_ID) {
-            null
-        } else {
-            state.notes.firstOrNull { it.id == selectedId }
-        }
-        if (selectedId == PolslHubViewModel.NEW_NOTE_ID || editingNote != null) {
-            NoteEditorDialog(
-                note = editingNote,
-                courseOptions = courseOptions,
-                isWide = isWide,
-                onDismiss = { onSelectNote(null) },
-                onSave = { title, body, courseId, courseName, pinned ->
-                    onSaveNote(
-                        editingNote?.id,
-                        title,
-                        body,
-                        editingNote?.lessonId,
-                        courseId,
-                        courseName,
-                        pinned,
-                    )
-                    onSelectNote(null)
-                },
-                onDelete = editingNote?.let { target ->
-                    { pendingDelete = target }
-                },
-            )
-        }
+    val editingNote = if (selectedId != null && selectedId != PolslHubViewModel.NEW_NOTE_ID) {
+        state.notes.firstOrNull { it.id == selectedId }
+    } else {
+        null
+    }
+    val showNoteEditor = selectedId == PolslHubViewModel.NEW_NOTE_ID || editingNote != null
+    var retainedEditingNote by remember { mutableStateOf<StudentNote?>(null) }
+    if (showNoteEditor) {
+        retainedEditingNote = editingNote
     }
 
-    pendingDelete?.let { target ->
-        DeleteNoteDialog(
-            note = target,
-            onCancel = { pendingDelete = null },
-            onConfirm = {
-                pendingDelete = null
-                onDeleteNote(target.id)
-                if (state.selectedNoteId == target.id) onSelectNote(null)
-            },
-        )
-    }
+    NoteEditorDialog(
+        visible = showNoteEditor,
+        note = retainedEditingNote,
+        courseOptions = courseOptions,
+        isWide = isWide,
+        onDismiss = { onSelectNote(null) },
+        onSave = { title, body, courseId, courseName, pinned ->
+            onSaveNote(
+                retainedEditingNote?.id,
+                title,
+                body,
+                retainedEditingNote?.lessonId,
+                courseId,
+                courseName,
+                pinned,
+            )
+            onSelectNote(null)
+        },
+        onDelete = retainedEditingNote?.let { target ->
+            { pendingDelete = target }
+        },
+    )
+
+    DeleteNoteDialog(
+        note = pendingDelete,
+        onCancel = { pendingDelete = null },
+        onConfirm = { target ->
+            pendingDelete = null
+            onDeleteNote(target.id)
+            if (state.selectedNoteId == target.id) onSelectNote(null)
+        },
+    )
 }
 
 @Composable
 private fun DeleteNoteDialog(
-    note: StudentNote,
+    note: StudentNote?,
     onCancel: () -> Unit,
-    onConfirm: () -> Unit,
+    onConfirm: (StudentNote) -> Unit,
 ) {
+    var retained by remember { mutableStateOf(note) }
+    if (note != null) retained = note
+    val target = retained ?: return
+
     val colors = LocalPolslColors.current
-    val name = note.title.trim().ifEmpty { "Bez tytułu" }
-    GlassDialog(onDismissRequest = onCancel, title = "Usunąć notatkę?") {
+    val name = target.title.trim().ifEmpty { "Bez tytułu" }
+    GlassDialog(
+        visible = note != null,
+        onDismissRequest = onCancel,
+        title = "Usunąć notatkę?",
+    ) {
         Text(
             text = "Notatka „$name” zostanie usunięta. Tej operacji nie można cofnąć.",
             style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
@@ -469,13 +479,18 @@ private fun DeleteNoteDialog(
         Spacer(modifier = Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GlassActionButton(text = "Anuluj", onClick = onCancel)
-            GlassActionButton(text = "Usuń", onClick = onConfirm, accent = colors.accentRose)
+            GlassActionButton(
+                text = "Usuń",
+                onClick = { if (note != null) onConfirm(target) },
+                accent = colors.accentRose,
+            )
         }
     }
 }
 
 @Composable
 private fun NoteEditorDialog(
+    visible: Boolean,
     note: StudentNote?,
     courseOptions: List<CourseLinkOption>,
     isWide: Boolean,
@@ -491,29 +506,28 @@ private fun NoteEditorDialog(
 ) {
     val colors = LocalPolslColors.current
     val focusManager = LocalFocusManager.current
-    var title by remember(note?.id) { mutableStateOf(note?.title.orEmpty()) }
-    var body by remember(note?.id) { mutableStateOf(note?.body.orEmpty()) }
-    var selectedCourseId by remember(note?.id) { mutableStateOf(note?.courseId) }
-    var selectedCourseName by remember(note?.id) { mutableStateOf(note?.courseName) }
-    var pinned by remember(note?.id) { mutableStateOf(note?.pinned ?: false) }
+    var title by remember { mutableStateOf(note?.title.orEmpty()) }
+    var body by remember { mutableStateOf(note?.body.orEmpty()) }
+    var selectedCourseId by remember { mutableStateOf(note?.courseId) }
+    var selectedCourseName by remember { mutableStateOf(note?.courseName) }
+    var pinned by remember { mutableStateOf(note?.pinned ?: false) }
     var courseDropdownExpanded by remember { mutableStateOf(false) }
 
-    if (courseDropdownExpanded) {
-        val onPick: (CourseLinkOption?) -> Unit = { option ->
-            selectedCourseId = option?.courseId
-            selectedCourseName = option?.courseName
+    LaunchedEffect(visible, note?.id) {
+        if (visible) {
+            title = note?.title.orEmpty()
+            body = note?.body.orEmpty()
+            selectedCourseId = note?.courseId
+            selectedCourseName = note?.courseName
+            pinned = note?.pinned ?: false
             courseDropdownExpanded = false
-        }
-        if (isWide) {
-            GlassDialog(onDismissRequest = { courseDropdownExpanded = false }, title = "Przypisz przedmiot") {
-                CoursePickerContent(courseOptions, selectedCourseId, onPick, Modifier.height(380.dp))
-            }
         } else {
-            CoursePickerSheet(courseOptions, selectedCourseId, { courseDropdownExpanded = false }, onPick)
+            courseDropdownExpanded = false
         }
     }
 
     GlassDialog(
+        visible = visible,
         onDismissRequest = onDismiss,
         title = if (note == null) "Nowa notatka" else "Edytuj notatkę",
         subtitle = note?.let { "Ostatnia zmiana: ${DateTimeFormatters.formatRelativeSync(it.updatedAtEpochMs)}" },
@@ -637,6 +651,7 @@ private fun NoteEditorDialog(
                     text = "Usuń",
                     icon = Icons.Outlined.DeleteOutline,
                     onClick = {
+                        if (!visible) return@GlassActionButton
                         focusManager.clearFocus(force = true)
                         onDelete()
                     },
@@ -646,6 +661,7 @@ private fun NoteEditorDialog(
             GlassActionButton(
                 text = "Anuluj",
                 onClick = {
+                    if (!visible) return@GlassActionButton
                     focusManager.clearFocus(force = true)
                     onDismiss()
                 },
@@ -656,6 +672,7 @@ private fun NoteEditorDialog(
                 enabled = title.isNotBlank() || body.isNotBlank(),
                 accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.45f),
                 onClick = {
+                    if (!visible) return@GlassActionButton
                     focusManager.clearFocus(force = true)
                     onSave(title, body, selectedCourseId, selectedCourseName, pinned)
                 },
@@ -664,6 +681,23 @@ private fun NoteEditorDialog(
                     .focusProperties { canFocus = false },
             )
         }
+    }
+
+    val onPickCourse: (CourseLinkOption?) -> Unit = { option ->
+        selectedCourseId = option?.courseId
+        selectedCourseName = option?.courseName
+        courseDropdownExpanded = false
+    }
+    if (isWide) {
+        GlassDialog(
+            visible = visible && courseDropdownExpanded,
+            onDismissRequest = { courseDropdownExpanded = false },
+            title = "Przypisz przedmiot",
+        ) {
+            CoursePickerContent(courseOptions, selectedCourseId, onPickCourse, Modifier.height(380.dp))
+        }
+    } else if (visible && courseDropdownExpanded) {
+        CoursePickerSheet(courseOptions, selectedCourseId, { courseDropdownExpanded = false }, onPickCourse)
     }
 }
 

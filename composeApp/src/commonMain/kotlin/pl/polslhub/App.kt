@@ -582,15 +582,16 @@ fun App(
                 },
             )
 
-            state.inspectedAssignment?.let { assignment ->
-                val instName = state.moodleInstances.firstOrNull { it.id == assignment.instanceId }?.displayName
-                AssignmentDetailDialog(
-                    assignment = assignment,
-                    instanceDisplayName = instName,
-                    onDismiss = { viewModel.inspectAssignment(null) },
-                    onOpenUrl = viewModel::openMoodleUrl,
-                )
+            val inspectedAssignment = state.inspectedAssignment
+            val assignmentInstanceName = inspectedAssignment?.let { assignment ->
+                state.moodleInstances.firstOrNull { it.id == assignment.instanceId }?.displayName
             }
+            AssignmentDetailDialog(
+                assignment = inspectedAssignment,
+                instanceDisplayName = assignmentInstanceName,
+                onDismiss = { viewModel.inspectAssignment(null) },
+                onOpenUrl = viewModel::openMoodleUrl,
+            )
 
             // First-run setup overlay; login dialogs below are composed after it, so they open on top.
             AnimatedVisibility(
