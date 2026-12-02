@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.2 — 2026-12-02
+
+- **Potwierdzenia:** wylogowanie z USOS i Outlooka, odłączenie wydziału Moodle, usunięcie planu i wyczyszczenie historii powiadomień pytają o potwierdzenie.
+- **Płynne okna:** okna i arkusze (m.in. „O aplikacji”, Wygląd, notatki, logowanie do Moodle, szczegóły aktualizacji) płynnie się pojawiają i znikają.
+- **Status synchronizacji** w Ustawieniach: kiedy ostatnio sprawdzono, kiedy następne sprawdzenie i kiedy była pełna synchronizacja semestru.
+- **Komputer (Windows):** opcja „Uruchamiaj z systemem” — aplikacja startuje schowana w zasobniku, więc powiadomienia działają w tle.
+- **Komputer:** rozmyty panel szczegółów zajęć i podpowiedź po najechaniu; zmiana ikony aplikacji działa dla okna, paska zadań i zasobnika.
+- **Poprawki wyglądu:** wyśrodkowane numery dni, równe „Mój plan”, ikony w Ustawieniach, podsumowanie ocen i napisy przy ikonach; kosz zamiast „Wyczyść”; zaokrąglone podświetlenie powiadomień; odstępy w przełącznikach.
+
 ## 1.5.1 — 2026-12-01
 
 - **Sprawdzanie w tle co 6 godzin** (ok. 2:00, 8:00, 14:00, 20:00): plan na najbliższe 3 tygodnie, oceny, Moodle i poczta — powiadomienia o zmianach przychodzą szybciej. Cały semestr nadal pobierany co kilka dni lub ręcznie.
