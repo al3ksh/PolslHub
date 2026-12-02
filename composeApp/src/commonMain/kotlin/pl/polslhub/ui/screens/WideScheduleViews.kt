@@ -65,6 +65,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -78,6 +79,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -112,6 +114,8 @@ import pl.polslhub.ui.components.SubtleSegmentSwitch
 import pl.polslhub.ui.components.WeekPickerPopup
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.components.lessonStyleFor
+import pl.polslhub.ui.components.overlayCard
+import pl.polslhub.ui.components.rememberOverlayBlur
 import pl.polslhub.ui.components.shortLocation
 import pl.polslhub.ui.components.shortTeachers
 import pl.polslhub.ui.components.typeTagLabel
@@ -256,7 +260,12 @@ internal fun WideScheduleHeader(
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 color = colors.textSecondary,
                                 fontSize = 13.sp,
+                                lineHeight = 16.sp,
                                 fontWeight = FontWeight.Medium,
+                                lineHeightStyle = LineHeightStyle(
+                                    alignment = LineHeightStyle.Alignment.Center,
+                                    trim = LineHeightStyle.Trim.Both,
+                                ),
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1191,6 +1200,7 @@ internal fun LessonHoverTooltip(
     val teacherPart = shortTeachers(lesson.lecturers) ?: lesson.lecturers?.takeIf { it.isNotBlank() }
     val detailLine = listOfNotNull(roomPart, teacherPart).joinToString(" · ")
     val shape = RoundedCornerShape(10.dp)
+    val blurActive = rememberOverlayBlur()
 
     Popup(
         popupPositionProvider = positionProvider,
@@ -1199,10 +1209,15 @@ internal fun LessonHoverTooltip(
         Column(
             modifier = Modifier
                 .widthIn(max = 236.dp)
-                .shadow(10.dp, shape, clip = false)
-                .clip(shape)
-                .background(colors.dialogSurface.copy(alpha = 1f))
-                .border(1.dp, colors.divider, shape)
+                .then(
+                    if (blurActive) {
+                        Modifier
+                    } else {
+                        Modifier.shadow(10.dp, shape, clip = false)
+                    },
+                )
+                .overlayCard(shape)
+                .border(1.dp, if (blurActive) colors.strongBevelBrush else SolidColor(colors.divider), shape)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -1354,9 +1369,15 @@ internal fun WideDayWeekStrip(
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     color = dayFg,
                                     fontSize = 13.5.sp,
+                                    lineHeight = 14.sp,
                                     fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.SemiBold,
                                     fontFeatureSettings = "tnum",
+                                    lineHeightStyle = LineHeightStyle(
+                                        alignment = LineHeightStyle.Alignment.Center,
+                                        trim = LineHeightStyle.Trim.Both,
+                                    ),
                                 ),
+                                modifier = Modifier.offset(y = (-1).dp),
                             )
                         }
                         Spacer(modifier = Modifier.height(3.dp))
