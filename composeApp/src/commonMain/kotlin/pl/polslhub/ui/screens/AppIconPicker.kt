@@ -2,8 +2,8 @@ package pl.polslhub.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,7 +31,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import pl.polslhub.platform.AppIconPlatform
@@ -51,14 +50,18 @@ internal const val APP_ICON_CHANGE_WARNING =
     "Po zmianie ikona może zniknąć z ekranu głównego — w razie potrzeby dodaj ją ponownie z listy aplikacji."
 
 /**
- * "Ikona aplikacji" picker: a horizontal row of icon previews, the selected one marked with an accent
+ * "Ikona aplikacji" picker: a grid of icon previews, the selected one marked with an accent
  * ring. Where the platform may lose the home-screen shortcut (no tray = phone) a confirmation is shown
  * first; the change is applied on confirm. Renders nothing when [AppIconPlatform.isSupported] is false.
  */
 @Composable
-internal fun AppIconPickerRow(modifier: Modifier = Modifier, onChanged: () -> Unit = {}) {
+internal fun AppIconPickerRow(
+    modifier: Modifier = Modifier,
+    initialSelected: AppIconVariant = AppIconPlatform.current(),
+    onChanged: () -> Unit = {},
+) {
     if (!AppIconPlatform.isSupported) return
-    var selected by remember { mutableStateOf(AppIconPlatform.current()) }
+    var selected by remember { mutableStateOf(initialSelected) }
     var pending by remember { mutableStateOf<AppIconVariant?>(null) }
     val needsConfirm = !PlatformInfo.supportsTray
 
@@ -69,22 +72,35 @@ internal fun AppIconPickerRow(modifier: Modifier = Modifier, onChanged: () -> Un
         }
     }
 
-    Row(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
-        AppIconVariant.entries.forEach { variant ->
-            AppIconChoice(
-                variant = variant,
-                selected = variant == selected,
-                onClick = {
-                    if (variant == selected) return@AppIconChoice
-                    if (needsConfirm) pending = variant else commit(variant)
-                },
-            )
+        val columns = if (maxWidth >= 430.dp) 6 else 3
+        val rows = AppIconVariant.entries.chunked(columns)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            rows.forEach { rowVariants ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    rowVariants.forEach { variant ->
+                        AppIconChoice(
+                            variant = variant,
+                            selected = variant == selected,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                if (variant == selected) return@AppIconChoice
+                                if (needsConfirm) pending = variant else commit(variant)
+                            },
+                        )
+                    }
+                    repeat((columns - rowVariants.size).coerceAtLeast(0)) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
         }
     }
 
@@ -136,18 +152,24 @@ internal fun AppIconPickerRow(modifier: Modifier = Modifier, onChanged: () -> Un
 }
 
 @Composable
-private fun AppIconChoice(variant: AppIconVariant, selected: Boolean, onClick: () -> Unit) {
+private fun AppIconChoice(
+    variant: AppIconVariant,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val colors = LocalPolslColors.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .interactiveClick(onClick = onClick),
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .interactiveClick(onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 6.dp),
     ) {
         AppIconPreview(
             variant = variant,
-            size = 60.dp,
+            size = 56.dp,
             modifier = Modifier.then(
                 if (selected) {
                     Modifier.border(2.5.dp, colors.accent, RoundedCornerShape(16.dp))
@@ -158,12 +180,13 @@ private fun AppIconChoice(variant: AppIconVariant, selected: Boolean, onClick: (
         )
         Text(
             text = variant.label,
-            style = MaterialTheme.typography.labelMedium.copy(
+            style = MaterialTheme.typography.labelSmall.copy(
                 color = if (selected) colors.textPrimary else colors.textSecondary,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             ),
+            textAlign = TextAlign.Center,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
         )
     }
 }

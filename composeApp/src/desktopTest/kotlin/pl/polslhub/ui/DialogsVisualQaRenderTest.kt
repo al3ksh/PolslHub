@@ -1,8 +1,12 @@
 package pl.polslhub.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
@@ -16,9 +20,13 @@ import pl.polslhub.model.MoodleInstance
 import pl.polslhub.model.Plan
 import pl.polslhub.model.PlanKind
 import pl.polslhub.model.StudentNote
+import pl.polslhub.platform.AppIconVariant
 import pl.polslhub.ui.components.AboutAppDialog
 import pl.polslhub.ui.components.AssignmentDetailDialog
+import pl.polslhub.ui.components.GlassDialog
+import pl.polslhub.ui.components.OverlaySheetBody
 import pl.polslhub.ui.components.UpdateDetailsDialog
+import pl.polslhub.ui.screens.AppearanceContent
 import pl.polslhub.ui.screens.DeletePlanConfirmationDialog
 import pl.polslhub.ui.screens.LogoutConfirmationDialog
 import pl.polslhub.ui.screens.NotesScreen
@@ -280,5 +288,47 @@ class DialogsVisualQaRenderTest {
         }
         renderNotesSnapshot("phone_note_editor_dialog.png", 412, 915, 2f, isWide = false)
         renderNotesSnapshot("desktop_note_editor_dialog.png", 1220, 820, 1.5f, isWide = true)
+
+        renderSnapshot(
+            fileName = "desktop_appearance_dialog_peach.png",
+            widthDp = 1220,
+            heightDp = 820,
+            density = 1.5f,
+            preset = ThemePreset.OBSIDIAN,
+            isWide = true,
+        ) {
+            GlassDialog(visible = true, onDismissRequest = {}, title = "Wygląd") {
+                AppearanceContent(
+                    selectedPreset = ThemePreset.LIGHT_PEACH,
+                    onSelectTheme = {},
+                    onIconChanged = {},
+                    initialSelectedIcon = AppIconVariant.PEACH,
+                )
+            }
+        }
+
+        listOf(360 to "phone_appearance_sheet_360_peach.png", 412 to "phone_appearance_sheet_412_peach.png").forEach { (w, name) ->
+            renderSnapshot(
+                fileName = name,
+                widthDp = w,
+                heightDp = 915,
+                density = 2f,
+                preset = ThemePreset.OBSIDIAN,
+                isWide = false,
+            ) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                    OverlaySheetBody {
+                        Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp)) {
+                            AppearanceContent(
+                                selectedPreset = ThemePreset.LIGHT_PEACH,
+                                onSelectTheme = {},
+                                onIconChanged = {},
+                                initialSelectedIcon = AppIconVariant.PEACH,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

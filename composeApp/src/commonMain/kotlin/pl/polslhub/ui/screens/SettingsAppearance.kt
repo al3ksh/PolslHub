@@ -35,7 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.platform.AppIconPlatform
@@ -103,10 +103,11 @@ internal fun AppearanceRow(
 
 /** Sheet body: "Motyw" (light + dark swatches) and "Ikona aplikacji". Changes apply live. */
 @Composable
-private fun AppearanceContent(
+internal fun AppearanceContent(
     selectedPreset: ThemePreset,
     onSelectTheme: (ThemePreset) -> Unit,
     onIconChanged: () -> Unit,
+    initialSelectedIcon: pl.polslhub.platform.AppIconVariant = AppIconPlatform.current(),
 ) {
     val lightPresets = remember { ThemePreset.entries.filter { it.isLight } }
     val darkPresets = remember { ThemePreset.entries.filter { !it.isLight } }
@@ -115,7 +116,7 @@ private fun AppearanceContent(
     ThemePresetGroup("Ciemne", darkPresets, selectedPreset, onSelectTheme)
     if (AppIconPlatform.isSupported) {
         AppearanceSectionTitle("Ikona aplikacji")
-        AppIconPickerRow(onChanged = onIconChanged)
+        AppIconPickerRow(initialSelected = initialSelectedIcon, onChanged = onIconChanged)
     }
 }
 
@@ -181,7 +182,7 @@ private fun ThemePresetGroup(
             modifier = Modifier.padding(horizontal = 6.dp),
         )
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val columns = if (maxWidth >= 320.dp) 5 else 3
+            val columns = if (maxWidth >= 430.dp) 5 else 3
             val rows = presets.chunked(columns)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 rows.forEach { rowPresets ->
@@ -246,8 +247,9 @@ private fun ThemeSwatchTile(
                 color = if (selected) colors.textPrimary else colors.textSecondary,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             ),
+            textAlign = TextAlign.Center,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
         )
     }
 }

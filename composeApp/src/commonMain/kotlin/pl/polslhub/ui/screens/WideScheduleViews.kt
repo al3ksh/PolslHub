@@ -73,6 +73,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -243,16 +244,31 @@ internal fun WideScheduleHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
             )
+            val planPillPadH = 10.dp
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(top = 3.dp),
             ) {
-                Box {
+                // Keep the plan name aligned with "Plan zajęć" while letting the hover pill extend left.
+                Box(
+                    modifier = Modifier.layout { measurable, constraints ->
+                        val padPx = planPillPadH.roundToPx()
+                        val loose = if (constraints.hasBoundedWidth) {
+                            constraints.copy(maxWidth = (constraints.maxWidth + padPx).coerceAtLeast(0))
+                        } else {
+                            constraints
+                        }
+                        val placeable = measurable.measure(loose)
+                        layout((placeable.width - padPx).coerceAtLeast(0), placeable.height) {
+                            placeable.placeRelative(-padPx, 0)
+                        }
+                    },
+                ) {
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .interactiveClick { planMenuExpanded = true }
-                            .padding(end = 4.dp, top = 2.dp, bottom = 2.dp),
+                            .padding(horizontal = planPillPadH, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(

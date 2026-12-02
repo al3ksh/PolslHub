@@ -248,6 +248,14 @@ class PlanWideVisualQaTest {
                     vm.inspectLesson(null)
                     capture("wide_plan_obsidian_week.png")
 
+                    // Hover the leftmost padding of the "Mój plan ⌄" selector pill to verify symmetric pill + hit box
+                    val hoverOverPlanPillLeft = Offset(240f * density, 88f * density)
+                    scene.sendPointerEvent(
+                        eventType = PointerEventType.Move,
+                        position = hoverOverPlanPillLeft,
+                    )
+                    capture("wide_plan_obsidian_plan_pill_hover.png", frames = 3)
+
                     // Hover Tuesday 12:15 left block (x=515dp, y=515dp) so tooltip overlaps colored lesson blocks
                     val hoverOverBlock = Offset(515f * density, 515f * density)
                     scene.sendPointerEvent(
