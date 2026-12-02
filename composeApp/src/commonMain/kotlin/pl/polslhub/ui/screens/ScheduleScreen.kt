@@ -110,6 +110,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -166,6 +167,11 @@ import pl.polslhub.ui.components.InlineLessonNoteCard
 import pl.polslhub.ui.components.SegmentedPillBar
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.components.lessonStyleFor
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import pl.polslhub.ui.components.LocalOverlayHazeState
+import pl.polslhub.ui.components.overlayCard
+import pl.polslhub.ui.components.rememberOverlayBlur
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.util.DateTimeFormatters
@@ -496,6 +502,8 @@ fun ScheduleScreen(
             }
 
             val showOverlayInspector = useDockedInspector && state.inspectedLesson != null
+            val overlayBlurEnabled = rememberOverlayBlur()
+            val inspectorHazeState = remember { HazeState() }
             val latestShift by rememberUpdatedState<(Int) -> Unit> { shiftPeriod(it) }
             Box(
                 modifier = Modifier
@@ -581,7 +589,19 @@ fun ScheduleScreen(
                         onShiftDays((page - targetPage) * if (isWeekMode) 7 else 1)
                     }
                 } else {
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (overlayBlurEnabled) {
+                                Modifier
+                                    .hazeSource(state = inspectorHazeState)
+                                    .background(MaterialTheme.colorScheme.background)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
                     AnimatedContent(
                         targetState = periodKey,
                         transitionSpec = {
@@ -703,19 +723,23 @@ fun ScheduleScreen(
                 ) {
                     lastInspectedLesson?.let { inspected ->
                         val linkedNote = findLinkedNoteForLesson(inspected, state.notes)
-                        LessonInspectorPanel(
-                            lesson = inspected,
-                            linkedNote = linkedNote,
-                            onSaveNote = onSaveNote,
-                            onClose = {
-                                focusManager.clearFocus(force = true)
-                                onInspectLesson(null)
-                            },
-                            onCheckLecturerPlan = onCheckLecturerPlan,
-                            onCheckRoomPlan = onCheckRoomPlan,
-                            onOpenCourses = onOpenCourses,
-                            modifier = Modifier.width(340.dp).fillMaxHeight(),
-                        )
+                        CompositionLocalProvider(
+                            LocalOverlayHazeState provides if (overlayBlurEnabled) inspectorHazeState else null,
+                        ) {
+                            LessonInspectorPanel(
+                                lesson = inspected,
+                                linkedNote = linkedNote,
+                                onSaveNote = onSaveNote,
+                                onClose = {
+                                    focusManager.clearFocus(force = true)
+                                    onInspectLesson(null)
+                                },
+                                onCheckLecturerPlan = onCheckLecturerPlan,
+                                onCheckRoomPlan = onCheckRoomPlan,
+                                onOpenCourses = onOpenCourses,
+                                modifier = Modifier.width(340.dp).fillMaxHeight(),
+                            )
+                        }
                     }
                 }
             }
@@ -1609,11 +1633,17 @@ private fun LessonInspectorPanel(
     val showPlanSection = (lecturerList.isNotEmpty() && onCheckLecturerPlan != null) ||
         (roomNumber != null && onCheckRoomPlan != null)
 
+    val blurActive = rememberOverlayBlur()
     Column(
         modifier = modifier
-            .shadow(elevation = 18.dp, shape = panelShape, clip = false)
-            .clip(panelShape)
-            .background(colors.dialogSurface.copy(alpha = 1f), panelShape)
+            .then(
+                if (blurActive) {
+                    Modifier
+                } else {
+                    Modifier.shadow(elevation = 18.dp, shape = panelShape, clip = false)
+                },
+            )
+            .overlayCard(panelShape)
             .border(1.dp, colors.strongBevelBrush, panelShape)
             .pointerInput(Unit) { detectTapGestures { } },
     ) {

@@ -261,10 +261,16 @@ class PlanWideVisualQaTest {
                         position = Offset(10f * density, 10f * density),
                     )
 
-                    // Open docked inspector
+                    // Open docked inspector (frosted in Obsidian, opaque when blur disabled, frosted in Light)
                     val inspectTarget = vm.uiState.value.activePlanLessons.firstOrNull { it.courseName == "Bazy Danych" }
                     vm.inspectLesson(inspectTarget)
                     capture("wide_plan_obsidian_inspector.png")
+                    vm.setOverlayBlurEnabled(false)
+                    capture("wide_plan_obsidian_inspector_no_blur.png")
+                    vm.setOverlayBlurEnabled(true)
+                    vm.setThemePreset(ThemePreset.LIGHT)
+                    capture("wide_plan_light_inspector.png")
+                    vm.setThemePreset(ThemePreset.OBSIDIAN)
                     vm.inspectLesson(null)
 
                     // Wide Day view
