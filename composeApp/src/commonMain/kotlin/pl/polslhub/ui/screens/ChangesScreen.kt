@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Refresh
@@ -30,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -46,6 +47,8 @@ import pl.polslhub.model.Lesson
 import pl.polslhub.model.PlanChange
 import pl.polslhub.platform.NotificationChannelKind
 import pl.polslhub.ui.PolslHubUiState
+import pl.polslhub.ui.components.GlassActionButton
+import pl.polslhub.ui.components.GlassDialog
 import pl.polslhub.ui.components.GlassEmptyState
 import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.components.LongPressAction
@@ -101,6 +104,7 @@ fun ChangesScreen(
 ) {
     val colors = LocalPolslColors.current
     var selected by remember { mutableStateOf(NotificationFilter.ALL) }
+    var showClearConfirm by remember { mutableStateOf(false) }
 
     val history = state.notificationHistory
     val hasPlanDetails = state.changes.isNotEmpty()
@@ -147,16 +151,25 @@ fun ChangesScreen(
                     .padding(bottom = 14.dp)
                     .padding(end = if (isWide) 0.dp else LocalCompactTopEndReserve.current),
                 trailing = {
-                    if (history.isNotEmpty()) {
-                        HeaderTextAction("Wyczyść", onClearHistory)
-                    }
-                    if (isWide) {
-                        WideHeaderIconButton(
-                            icon = Icons.Outlined.Refresh,
-                            contentDescription = "Odśwież",
-                            onClick = onRefresh,
-                            isLoading = state.isSyncing,
-                        )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (history.isNotEmpty()) {
+                            WideHeaderIconButton(
+                                icon = Icons.Outlined.DeleteOutline,
+                                contentDescription = "Wyczyść historię",
+                                onClick = { showClearConfirm = true },
+                            )
+                        }
+                        if (isWide) {
+                            WideHeaderIconButton(
+                                icon = Icons.Outlined.Refresh,
+                                contentDescription = "Odśwież",
+                                onClick = onRefresh,
+                                isLoading = state.isSyncing,
+                            )
+                        }
                     }
                 },
             )
@@ -204,6 +217,7 @@ fun ChangesScreen(
                         entry = entry,
                         highlighted = !entry.seen || entry.id in state.highlightedNotificationIds,
                         hairline = idx < entries.lastIndex,
+                        isWide = isWide,
                         onClick = {
                             when (entry.filterBucket()) {
                                 NotificationFilter.GRADES -> onOpenGrades()
@@ -250,6 +264,49 @@ fun ChangesScreen(
                     }
                 }
             }
+        }
+    }
+
+    ClearHistoryConfirmationDialog(
+        visible = showClearConfirm,
+        count = history.size,
+        onDismiss = { showClearConfirm = false },
+        onConfirm = {
+            showClearConfirm = false
+            onClearHistory()
+        },
+    )
+}
+
+@Composable
+private fun ClearHistoryConfirmationDialog(
+    visible: Boolean,
+    count: Int,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    var retainedCount by remember { mutableStateOf(count) }
+    if (visible) retainedCount = count
+
+    val colors = LocalPolslColors.current
+    GlassDialog(
+        visible = visible,
+        onDismissRequest = onDismiss,
+        title = "Wyczyścić historię?",
+        subtitle = if (retainedCount > 0) countLabel(retainedCount) else null,
+    ) {
+        Text(
+            text = "Zapisana historia powiadomień zostanie usunięta z tego urządzenia. Twoje zajęcia, oceny, terminy i wiadomości pozostaną nienaruszone.",
+            style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GlassActionButton(text = "Anuluj", onClick = onDismiss)
+            GlassActionButton(
+                text = "Wyczyść",
+                onClick = { if (visible) onConfirm() },
+                accent = colors.accentRose,
+            )
         }
     }
 }
@@ -327,6 +384,7 @@ private fun NotificationRow(
     entry: AppNotification,
     highlighted: Boolean,
     hairline: Boolean,
+    isWide: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = LocalPolslColors.current
@@ -338,46 +396,49 @@ private fun NotificationRow(
         NotificationFilter.MAIL -> colors.accentBlue
         NotificationFilter.ALL -> colors.accent
     }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .interactiveClick(onClick = onClick)
-            .lightRow(hairline)
-            .padding(horizontal = 4.dp, vertical = 12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    val rowShape = RoundedCornerShape(if (isWide) 10.dp else 12.dp)
+    Column(modifier = Modifier.fillMaxWidth().lightRow(hairline)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(rowShape)
+                .interactiveClick(onClick = onClick)
+                .padding(horizontal = if (isWide) 10.dp else 4.dp, vertical = 12.dp),
         ) {
-            TypeTag(bucket.tagLabel(), tint)
-            if (highlighted) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(colors.accent))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TypeTag(bucket.tagLabel(), tint)
+                if (highlighted) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(colors.accent))
+                }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = DateTimeFormatters.formatShortDateTime(entry.timestampMs),
+                    style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary).merge(Tabular),
+                )
             }
-            Spacer(Modifier.weight(1f))
             Text(
-                text = DateTimeFormatters.formatShortDateTime(entry.timestampMs),
-                style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary).merge(Tabular),
-            )
-        }
-        Text(
-            text = entry.title,
-            style = MaterialTheme.typography.titleSmall.copy(
-                color = colors.textPrimary,
-                fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
-            ),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        if (entry.body.isNotBlank()) {
-            Text(
-                text = entry.body,
-                style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-                maxLines = 3,
+                text = entry.title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    color = colors.textPrimary,
+                    fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
+                ),
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = 6.dp),
             )
+            if (entry.body.isNotBlank()) {
+                Text(
+                    text = entry.body,
+                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
     }
 }
@@ -408,53 +469,46 @@ private fun ChangeRow(
             LongPressAction("Oznacz jako przeczytane", Icons.Outlined.DoneAll, onClick = onMarkSeen),
         )
     }
-    LongPressMenuBox(
-        actions = actions,
-        onClick = { if (!change.seen) onMarkSeen() },
-        modifier = Modifier.fillMaxWidth(),
-        shape = if (isWide) RoundedCornerShape(10.dp) else RoundedCornerShape(12.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (isWide) {
-                        Modifier.wideHoverRow(
-                            enabled = !change.seen || actions.isNotEmpty(),
-                            showHandCursor = !change.seen,
-                        )
-                    } else {
-                        Modifier
-                    },
-                )
-                .lightRow(hairline)
-                .padding(horizontal = 4.dp, vertical = 12.dp),
+    val rowShape = RoundedCornerShape(if (isWide) 10.dp else 12.dp)
+    Column(modifier = Modifier.fillMaxWidth().lightRow(hairline)) {
+        LongPressMenuBox(
+            actions = actions,
+            onClick = { if (!change.seen) onMarkSeen() },
+            modifier = Modifier.fillMaxWidth(),
+            shape = rowShape,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(rowShape)
+                    .padding(horizontal = if (isWide) 10.dp else 4.dp, vertical = 12.dp),
             ) {
-                TypeTag(tagLabel, tagTint)
-                if (highlighted) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(colors.accent))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TypeTag(tagLabel, tagTint)
+                    if (highlighted) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(colors.accent))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = DateTimeFormatters.formatShortDateTime(change.detectedAtEpochMs),
+                        style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary).merge(Tabular),
+                    )
                 }
-                Spacer(Modifier.weight(1f))
                 Text(
-                    text = DateTimeFormatters.formatShortDateTime(change.detectedAtEpochMs),
-                    style = MaterialTheme.typography.labelSmall.copy(color = colors.textTertiary).merge(Tabular),
+                    text = change.summary,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        color = colors.textPrimary,
+                        fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
+                    ),
+                    modifier = Modifier.padding(top = 6.dp),
                 )
-            }
-            Text(
-                text = change.summary,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    color = colors.textPrimary,
-                    fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
-                ),
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            if (beforeLesson != null || afterLesson != null) {
-                OldNewLine(change.kind, beforeLesson, afterLesson)
+                if (beforeLesson != null || afterLesson != null) {
+                    OldNewLine(change.kind, beforeLesson, afterLesson)
+                }
             }
         }
     }

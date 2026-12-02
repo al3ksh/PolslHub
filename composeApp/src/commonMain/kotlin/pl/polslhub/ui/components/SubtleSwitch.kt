@@ -1,6 +1,7 @@
 package pl.polslhub.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -33,7 +34,9 @@ fun <T> SubtleSegmentSwitch(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(colors.glassSubtleTint)
-            .padding(2.dp),
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEach { (value, label) ->
             val isSelected = value == selected

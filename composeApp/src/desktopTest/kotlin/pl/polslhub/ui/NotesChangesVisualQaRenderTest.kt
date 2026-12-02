@@ -198,6 +198,9 @@ class NotesChangesVisualQaRenderTest {
                 render("changes_desktop.png", 1220, 820, 1.5f, {
                     vm.selectDestination(AppDestination.CHANGES)
                 })
+                render("changes_desktop_hover.png", 1220, 820, 1.5f, {
+                    vm.selectDestination(AppDestination.CHANGES)
+                }, hoverDp = Offset(420f, 395f))
             } finally {
                 vm.close()
                 vmScope.cancel()

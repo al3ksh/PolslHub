@@ -13,10 +13,13 @@ import pl.polslhub.app.ThemePreset
 import pl.polslhub.model.MoodleAssignment
 import pl.polslhub.model.MoodleAssignmentSource
 import pl.polslhub.model.MoodleInstance
+import pl.polslhub.model.Plan
+import pl.polslhub.model.PlanKind
 import pl.polslhub.model.StudentNote
 import pl.polslhub.ui.components.AboutAppDialog
 import pl.polslhub.ui.components.AssignmentDetailDialog
 import pl.polslhub.ui.components.UpdateDetailsDialog
+import pl.polslhub.ui.screens.DeletePlanConfirmationDialog
 import pl.polslhub.ui.screens.LogoutConfirmationDialog
 import pl.polslhub.ui.screens.NotesScreen
 import pl.polslhub.ui.screens.PendingLogout
@@ -136,6 +139,27 @@ class DialogsVisualQaRenderTest {
         ) {
             LogoutConfirmationDialog(
                 pendingLogout = PendingLogout.Moodle(sampleInstance),
+                onDismiss = {},
+                onConfirm = {},
+            )
+        }
+
+        renderSnapshot(
+            fileName = "desktop_delete_plan_dialog.png",
+            widthDp = 1220,
+            heightDp = 820,
+            density = 1.5f,
+            preset = ThemePreset.OBSIDIAN,
+            isWide = true,
+        ) {
+            DeletePlanConfirmationDialog(
+                plan = Plan(
+                    id = "lecturer:108",
+                    name = "dr hab. inż. Marek Nowak",
+                    kind = PlanKind.LECTURER,
+                    source = "108",
+                    isActive = false,
+                ),
                 onDismiss = {},
                 onConfirm = {},
             )

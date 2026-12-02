@@ -76,29 +76,27 @@ internal fun AppearanceRow(
             if (iconVariant != null) AppIconPreview(iconVariant, size = 24.dp)
         },
     )
-    if (open) {
-        val dismiss: () -> Unit = {
-            open = false
-            iconRevision += 1
+    val dismiss: () -> Unit = {
+        open = false
+        iconRevision += 1
+    }
+    if (isWide) {
+        GlassDialog(visible = open, onDismissRequest = dismiss, title = "Wygląd") {
+            AppearanceContent(selectedPreset, onSelectTheme, onIconChanged = { iconRevision += 1 })
         }
-        if (isWide) {
-            GlassDialog(onDismissRequest = dismiss, title = "Wygląd") {
+    } else if (open) {
+        @OptIn(ExperimentalMaterial3Api::class)
+        ModalBottomSheet(onDismissRequest = dismiss, containerColor = overlayContainerColor(), dragHandle = null) {
+          OverlaySheetBody {
+            Text(
+                text = "Wygląd",
+                style = MaterialTheme.typography.titleMedium.copy(color = colors.textPrimary, fontWeight = FontWeight.Bold),
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
+            )
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
                 AppearanceContent(selectedPreset, onSelectTheme, onIconChanged = { iconRevision += 1 })
             }
-        } else {
-            @OptIn(ExperimentalMaterial3Api::class)
-            ModalBottomSheet(onDismissRequest = dismiss, containerColor = overlayContainerColor(), dragHandle = null) {
-              OverlaySheetBody {
-                Text(
-                    text = "Wygląd",
-                    style = MaterialTheme.typography.titleMedium.copy(color = colors.textPrimary, fontWeight = FontWeight.Bold),
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
-                )
-                Column(modifier = Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
-                    AppearanceContent(selectedPreset, onSelectTheme, onIconChanged = { iconRevision += 1 })
-                }
-              }
-            }
+          }
         }
     }
 }

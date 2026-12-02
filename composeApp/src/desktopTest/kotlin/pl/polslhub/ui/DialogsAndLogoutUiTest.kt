@@ -29,10 +29,14 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import pl.polslhub.app.ThemePreset
+import pl.polslhub.model.AppNotification
 import pl.polslhub.model.MoodleAssignment
 import pl.polslhub.model.MoodleAssignmentSource
 import pl.polslhub.model.MoodleInstance
+import pl.polslhub.model.Plan
+import pl.polslhub.model.PlanKind
 import pl.polslhub.model.StudentNote
+import pl.polslhub.platform.NotificationChannelKind
 import pl.polslhub.ui.components.AboutAppDialog
 import pl.polslhub.ui.components.AddPlanDialog
 import pl.polslhub.ui.components.ApiKeysDialog
@@ -41,6 +45,7 @@ import pl.polslhub.ui.components.GlassDialog
 import pl.polslhub.ui.components.MoodleLoginDialog
 import pl.polslhub.ui.components.UpdateDetailsDialog
 import pl.polslhub.ui.components.UsosOAuthDialog
+import pl.polslhub.ui.screens.ChangesScreen
 import pl.polslhub.ui.screens.NotesScreen
 import pl.polslhub.ui.screens.SettingsScreen
 import pl.polslhub.ui.theme.PolslHubTheme
@@ -598,5 +603,186 @@ class DialogsAndLogoutUiTest {
 
         mainClock.advanceTimeBy(200)
         onNodeWithText("Testowy dialog").assertDoesNotExist()
+    }
+
+    @Test
+    fun planDeletionRequiresConfirmationAndAnimatesExit() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val deletedIds = mutableListOf<String>()
+        val extraPlan = Plan(
+            id = "lecturer:108",
+            name = "dr hab. inż. Marek Nowak",
+            kind = PlanKind.LECTURER,
+            source = "108",
+            isActive = false,
+        )
+        val settingsState = loggedInSettingsState().copy(
+            plans = listOf(
+                Plan(id = "me", name = "Mój plan", kind = PlanKind.ME, source = "me", isActive = true),
+                extraPlan,
+            ),
+        )
+
+        setContent {
+            PolslHubTheme(ThemePreset.OBSIDIAN, null, null) {
+                Box(modifier = Modifier.size(900.dp, 850.dp)) {
+                    SettingsScreen(
+                        state = settingsState,
+                        isWide = true,
+                        contentBottomPadding = PaddingValues(bottom = 24.dp),
+                        onStartUsosLogin = {},
+                        onLogoutUsos = {},
+                        onSaveConsumerKeys = { _, _ -> },
+                        onClearConsumerOverride = {},
+                        onSelectPlan = {},
+                        onDeletePlan = { deletedIds += it },
+                        onOpenAddPlan = {},
+                        onOpenMoodleLogin = {},
+                        onSyncMoodleInstance = {},
+                        onLogoutMoodleInstance = {},
+                        onOpenMailSetup = {},
+                        onLogoutOutlook = {},
+                        onOpenOutlookWeb = {},
+                        onSelectTheme = {},
+                        onSelectSyncIntervalDays = {},
+                        onSyncAllNow = {},
+                        onExportIcs = {},
+                    )
+                }
+            }
+        }
+        mainClock.advanceTimeByFrame()
+
+        onNodeWithContentDescription("Usuń plan").performClick()
+        mainClock.advanceTimeBy(250)
+
+        assertTrue(deletedIds.isEmpty())
+        onNodeWithText("Usunąć plan „dr hab. inż. Marek Nowak”?").assertIsDisplayed()
+
+        onNodeWithText("Anuluj").performClick()
+        mainClock.advanceTimeBy(60)
+        onNodeWithText("Usunąć plan „dr hab. inż. Marek Nowak”?").assertExists()
+        mainClock.advanceTimeBy(200)
+        onNodeWithText("Usunąć plan „dr hab. inż. Marek Nowak”?").assertDoesNotExist()
+        assertTrue(deletedIds.isEmpty())
+
+        onNodeWithContentDescription("Usuń plan").performClick()
+        mainClock.advanceTimeBy(250)
+        onNodeWithText("Usuń").performClick()
+        mainClock.advanceTimeBy(60)
+        assertEquals(listOf("lecturer:108"), deletedIds)
+        onNodeWithText("Usunąć plan „dr hab. inż. Marek Nowak”?").assertExists()
+        mainClock.advanceTimeBy(200)
+        onNodeWithText("Usunąć plan „dr hab. inż. Marek Nowak”?").assertDoesNotExist()
+    }
+
+    @Test
+    fun changesClearHistoryUsesIconButtonAndRequiresConfirmation() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        var clearCount = 0
+        var history by mutableStateOf(
+            listOf(
+                AppNotification(
+                    id = 1L,
+                    channel = NotificationChannelKind.PLAN_CHANGES.name,
+                    title = "Zmiana w planie",
+                    body = "Bazy Danych (WYK): zajęcia odwołane",
+                    timestampMs = 1_800_000_000_000L,
+                    seen = false,
+                ),
+            ),
+        )
+
+        setContent {
+            PolslHubTheme(ThemePreset.OBSIDIAN, null, null) {
+                Box(modifier = Modifier.size(900.dp, 700.dp)) {
+                    ChangesScreen(
+                        state = PolslHubUiState(
+                            themePreset = ThemePreset.OBSIDIAN,
+                            notificationHistory = history,
+                        ),
+                        isWide = true,
+                        contentBottomPadding = PaddingValues(bottom = 24.dp),
+                        onMarkAllSeen = {},
+                        onMarkChangeSeen = {},
+                        onRefresh = {},
+                        onClearHistory = {
+                            clearCount++
+                            history = emptyList()
+                        },
+                    )
+                }
+            }
+        }
+        mainClock.advanceTimeByFrame()
+
+        onNodeWithText("Wyczyść").assertDoesNotExist()
+        onNodeWithContentDescription("Wyczyść historię").assertIsDisplayed().performClick()
+        mainClock.advanceTimeBy(250)
+
+        assertEquals(0, clearCount)
+        onNodeWithText("Wyczyścić historię?").assertIsDisplayed()
+
+        onNodeWithText("Anuluj").performClick()
+        mainClock.advanceTimeBy(60)
+        onNodeWithText("Wyczyścić historię?").assertExists()
+        mainClock.advanceTimeBy(200)
+        onNodeWithText("Wyczyścić historię?").assertDoesNotExist()
+        assertEquals(0, clearCount)
+
+        onNodeWithContentDescription("Wyczyść historię").performClick()
+        mainClock.advanceTimeBy(250)
+        onNodeWithText("Wyczyść").performClick()
+        mainClock.advanceTimeBy(60)
+        assertEquals(1, clearCount)
+        onNodeWithText("Wyczyścić historię?").assertExists()
+        mainClock.advanceTimeBy(200)
+        onNodeWithText("Wyczyścić historię?").assertDoesNotExist()
+    }
+
+    @Test
+    fun appearanceDialogAnimatesOpenAndCloseOnDesktop() = runComposeUiTest {
+        mainClock.autoAdvance = false
+
+        setContent {
+            PolslHubTheme(ThemePreset.OBSIDIAN, null, null) {
+                Box(modifier = Modifier.size(1000.dp, 900.dp)) {
+                    SettingsScreen(
+                        state = loggedInSettingsState(),
+                        isWide = true,
+                        contentBottomPadding = PaddingValues(bottom = 24.dp),
+                        onStartUsosLogin = {},
+                        onLogoutUsos = {},
+                        onSaveConsumerKeys = { _, _ -> },
+                        onClearConsumerOverride = {},
+                        onSelectPlan = {},
+                        onDeletePlan = {},
+                        onOpenAddPlan = {},
+                        onOpenMoodleLogin = {},
+                        onSyncMoodleInstance = {},
+                        onLogoutMoodleInstance = {},
+                        onOpenMailSetup = {},
+                        onLogoutOutlook = {},
+                        onOpenOutlookWeb = {},
+                        onSelectTheme = {},
+                        onSelectSyncIntervalDays = {},
+                        onSyncAllNow = {},
+                        onExportIcs = {},
+                    )
+                }
+            }
+        }
+        mainClock.advanceTimeByFrame()
+
+        onNodeWithText("Motyw").assertDoesNotExist()
+        onNodeWithText("Wygląd").performClick()
+        mainClock.advanceTimeBy(250)
+        onNodeWithText("Motyw").assertIsDisplayed()
+
+        onNodeWithText("Motyw").performKeyInput { pressKey(Key.Escape) }
+        mainClock.advanceTimeBy(60)
+        onNodeWithText("Motyw").assertExists()
+        mainClock.advanceTimeBy(200)
+        onNodeWithText("Motyw").assertDoesNotExist()
     }
 }
