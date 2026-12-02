@@ -11,9 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -31,6 +29,9 @@ import pl.polslhub.app.ThemePreset
 import pl.polslhub.db.DesktopDatabaseDriverFactory
 import pl.polslhub.platform.AppIconPlatform
 import pl.polslhub.platform.AppIconVariant
+import pl.polslhub.platform.applyDesktopWindowIcon
+import pl.polslhub.platform.createDesktopWindowPainter
+import pl.polslhub.platform.loadDesktopTrayIconImage
 import pl.polslhub.platform.DesktopBackDispatcher
 import pl.polslhub.platform.DesktopOAuthCallbackProvider
 import pl.polslhub.platform.DesktopPlatformBridge
@@ -84,7 +85,7 @@ private fun runApp(args: Array<String>) = application {
         viewModel.uiState.map { it.themePreset }.distinctUntilChanged()
     }.collectAsState(initial = viewModel.uiState.value.themePreset)
     val iconVariant by AppIconPlatform.selectedState
-    val windowIcon = remember(themePreset, iconVariant) { createPolslHubWindowIcon(preset = themePreset, variant = iconVariant) }
+    val windowIcon = remember(iconVariant) { createDesktopWindowPainter(iconVariant) }
 
     LaunchedEffect(container) {
         container.scheduleConfiguredBackgroundSync()
@@ -139,7 +140,7 @@ private fun runApp(args: Array<String>) = application {
     LaunchedEffect(themePreset, iconVariant) {
         WindowsTitleBarStyler.applyNativeMenuTheme(isLight = themePreset.isLight)
         platformBridge.installTray(
-            image = renderPolslHubIconImage(themePreset, 64, iconVariant),
+            image = loadDesktopTrayIconImage(iconVariant),
             isLightTheme = themePreset.isLight,
             onOpen = { openMainWindow() },
             onSyncNow = { viewModel.syncAllNow() },
@@ -332,6 +333,9 @@ private fun runApp(args: Array<String>) = application {
             WindowsTitleBarStyler.apply(window, themePreset)
 
         }
+        LaunchedEffect(window, iconVariant) {
+            applyDesktopWindowIcon(window, iconVariant)
+        }
         if (DesktopPerf.fpsEnabled) {
             LaunchedEffect(window) { DesktopPerf.logRenderInfo(window) }
             FpsLogger()
@@ -363,15 +367,6 @@ private fun windowIconColorsFor(preset: ThemePreset): WindowIconColors = when (p
     ThemePreset.MIDNIGHT -> WindowIconColors(Color(0x0F, 0x21, 0x44), Color(0xF1, 0xF5, 0xF9), Color(0x60, 0xA5, 0xFA))
     ThemePreset.EMERALD -> WindowIconColors(Color(0x0C, 0x29, 0x23), Color(0xEC, 0xFD, 0xF5), Color(0x34, 0xD3, 0x99))
     ThemePreset.AMETHYST -> WindowIconColors(Color(0x1D, 0x11, 0x38), Color(0xF5, 0xF3, 0xFF), Color(0xA7, 0x8B, 0xFA))
-}
-
-private fun createPolslHubWindowIcon(
-    preset: ThemePreset,
-    size: Int = 256,
-    variant: AppIconVariant = AppIconVariant.DEFAULT,
-): BitmapPainter {
-    val image = renderPolslHubIconImage(preset, size, variant)
-    return BitmapPainter(image.toComposeImageBitmap())
 }
 
 internal fun renderPolslHubIconImage(
