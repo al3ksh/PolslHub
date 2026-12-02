@@ -88,8 +88,11 @@ internal fun AppIconPickerRow(modifier: Modifier = Modifier, onChanged: () -> Un
         }
     }
 
-    pending?.let { variant ->
+    var retainedPending by remember { mutableStateOf(pending) }
+    if (pending != null) retainedPending = pending
+    retainedPending?.let { variant ->
         GlassDialog(
+            visible = pending != null,
             onDismissRequest = { pending = null },
             title = "Zmienić ikonę?",
             subtitle = "Ikona: ${variant.label}",
@@ -120,8 +123,10 @@ internal fun AppIconPickerRow(modifier: Modifier = Modifier, onChanged: () -> Un
                     text = "Zmień",
                     accent = LocalPolslColors.current.accent,
                     onClick = {
-                        commit(variant)
-                        pending = null
+                        if (pending != null) {
+                            commit(variant)
+                            pending = null
+                        }
                     },
                     modifier = Modifier.weight(1f),
                 )

@@ -65,6 +65,7 @@ import pl.polslhub.app.AppContainer
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.config.AppBuildConfig
 import pl.polslhub.model.MoodleInstance
+import pl.polslhub.model.Plan
 import pl.polslhub.model.PlanKind
 import pl.polslhub.notes.NotesSyncMode
 import pl.polslhub.platform.AppIconPlatform
@@ -130,6 +131,7 @@ fun SettingsScreen(
     var showApiKeysDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     var pendingLogout by remember { mutableStateOf<PendingLogout?>(null) }
+    var pendingDeletePlan by remember { mutableStateOf<Plan?>(null) }
 
     val listState = rememberLazyListState()
     val showUpdateCard = state.update.showsUpdateCard()
@@ -376,7 +378,7 @@ fun SettingsScreen(
                                         icon = Icons.Outlined.DeleteOutline,
                                         description = "Usuń plan",
                                         tint = colors.accentRose,
-                                        onClick = { onDeletePlan(plan.id) },
+                                        onClick = { pendingDeletePlan = plan },
                                     )
                                 }
                             } else {
@@ -711,6 +713,15 @@ fun SettingsScreen(
             }
         },
     )
+
+    DeletePlanConfirmationDialog(
+        plan = pendingDeletePlan,
+        onDismiss = { pendingDeletePlan = null },
+        onConfirm = { target ->
+            pendingDeletePlan = null
+            onDeletePlan(target.id)
+        },
+    )
 }
 
 internal sealed interface PendingLogout {
@@ -729,7 +740,6 @@ internal fun LogoutConfirmationDialog(
     if (pendingLogout != null) retained = pendingLogout
     val target = retained ?: return
 
-    val colors = LocalPolslColors.current
     val (title, subtitle, body) = when (target) {
         PendingLogout.Usos -> Triple(
             "Wylogować z USOS?",
@@ -748,8 +758,57 @@ internal fun LogoutConfirmationDialog(
         )
     }
 
-    GlassDialog(
+    SettingsDestructiveConfirmDialog(
         visible = pendingLogout != null,
+        title = title,
+        subtitle = subtitle,
+        body = body,
+        confirmLabel = "Wyloguj",
+        onDismiss = onDismiss,
+        onConfirm = { if (pendingLogout != null) onConfirm(target) },
+    )
+}
+
+@Composable
+internal fun DeletePlanConfirmationDialog(
+    plan: Plan?,
+    onDismiss: () -> Unit,
+    onConfirm: (Plan) -> Unit,
+) {
+    var retained by remember { mutableStateOf(plan) }
+    if (plan != null) retained = plan
+    val target = retained ?: return
+
+    val kindLabel = when (target.kind) {
+        PlanKind.ME -> "Własny"
+        PlanKind.LECTURER -> "Prowadzący"
+        PlanKind.ROOM -> "Sala"
+        PlanKind.GROUP -> "Grupa"
+    }
+    SettingsDestructiveConfirmDialog(
+        visible = plan != null,
+        title = "Usunąć plan „${target.name}”?",
+        subtitle = kindLabel,
+        body = "Zapisane zajęcia i historia zmian tego planu zostaną usunięte z urządzenia. W razie potrzeby możesz dodać go ponownie później.",
+        confirmLabel = "Usuń",
+        onDismiss = onDismiss,
+        onConfirm = { if (plan != null) onConfirm(target) },
+    )
+}
+
+@Composable
+private fun SettingsDestructiveConfirmDialog(
+    visible: Boolean,
+    title: String,
+    subtitle: String?,
+    body: String,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val colors = LocalPolslColors.current
+    GlassDialog(
+        visible = visible,
         onDismissRequest = onDismiss,
         title = title,
         subtitle = subtitle,
@@ -762,8 +821,8 @@ internal fun LogoutConfirmationDialog(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GlassActionButton(text = "Anuluj", onClick = onDismiss)
             GlassActionButton(
-                text = "Wyloguj",
-                onClick = { onConfirm(target) },
+                text = confirmLabel,
+                onClick = onConfirm,
                 accent = colors.accentRose,
             )
         }
@@ -883,11 +942,15 @@ private fun SettingsIconButton(
     tint: Color,
     onClick: () -> Unit,
 ) {
+    val focusManager = LocalFocusManager.current
     Box(
         modifier = Modifier
-            .size(34.dp)
-            .clip(CircleShape)
-            .interactiveClick(onClick = onClick),
+            .size(36.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .interactiveClick {
+                focusManager.clearFocus(force = true)
+                onClick()
+            },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
