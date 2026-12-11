@@ -189,6 +189,7 @@ kotlin {
                 implementation(libs.java.keyring)
                 implementation(libs.jna.platform)
                 implementation(libs.pdfbox)
+                implementation("ca.weblite:webview:1.16.0")
             }
         }
         val desktopTest by getting {

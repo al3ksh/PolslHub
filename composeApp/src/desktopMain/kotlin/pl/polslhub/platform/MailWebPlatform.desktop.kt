@@ -1,10 +1,60 @@
 package pl.polslhub.platform
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Mail
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.currentComposer
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.awt.SwingPanel
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import pl.polslhub.platform.webview2.DesktopOutlookWebViewHost
+import pl.polslhub.platform.webview2.WebView2Environment
+import pl.polslhub.platform.webview2.isAllowedOutlookAppUrl as policyIsAllowedOutlookAppUrl
+import pl.polslhub.ui.components.rememberShouldHideHeavyweightWebView
+import pl.polslhub.ui.theme.LocalPolslColors
+import java.awt.GraphicsEnvironment
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
+import java.awt.event.HierarchyBoundsAdapter
+import java.awt.event.HierarchyEvent
+import java.awt.event.HierarchyListener
 import java.io.File
+import javax.swing.JPanel
 
-actual val supportsEmbeddedOutlookWebView: Boolean = false
+actual val supportsEmbeddedOutlookWebView: Boolean by lazy {
+    val available = WebView2Environment.isRuntimeAvailable()
+    if (!available && OutlookWebViewSession.fallbackNotice == null) {
+        OutlookWebViewSession.fallbackNotice = desktopFallbackNoticeText()
+    }
+    available
+}
+
+internal fun desktopFallbackNoticeText(): String =
+    if (!WebView2Environment.isWindowsOs()) {
+        "Wbudowany podgląd poczty wymaga środowiska WebView2 na Windows — możesz otworzyć Outlooka w osobnym oknie lub przeglądarce."
+    } else {
+        "Nie wykryto środowiska Microsoft Edge WebView2 — otwórz Outlooka w osobnym oknie lub przeglądarce."
+    }
 
 @Composable
 actual fun EmbeddedOutlookWebView(
@@ -16,7 +66,184 @@ actual fun EmbeddedOutlookWebView(
     onCanGoBackChanged: (Boolean) -> Unit,
     onExternalUrl: (String) -> Unit,
 ) {
-    // Desktop opens Outlook in a standalone Chromium --app window instead of an embedded WebView.
+    val colors = LocalPolslColors.current
+    val latestOnLoadingChanged by rememberUpdatedState(onLoadingChanged)
+    val latestOnCanGoBackChanged by rememberUpdatedState(onCanGoBackChanged)
+    val latestOnExternalUrl by rememberUpdatedState(onExternalUrl)
+    val hideForOverlay = rememberShouldHideHeavyweightWebView()
+    val latestHideForOverlay by rememberUpdatedState(hideForOverlay)
+    val sessionGeneration = DesktopOutlookWebViewHost.sessionGeneration
+
+    if (DesktopOutlookWebViewHost.initFailed) {
+        LaunchedEffect(Unit) {
+            OutlookWebViewSession.isRuntimeInitFailed = true
+            OutlookWebViewSession.fallbackNotice =
+                "Nie udało się uruchomić wbudowanego widoku WebView2 — otwórz Outlooka w osobnym oknie lub przeglądarce."
+        }
+    }
+
+    if (GraphicsEnvironment.isHeadless() ||
+        !supportsEmbeddedOutlookWebView ||
+        DesktopOutlookWebViewHost.initFailed ||
+        !hasSwingInteropContainer()
+    ) {
+        Box(
+            modifier = modifier
+                .background(colors.surfaceCard)
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (hideForOverlay) {
+                OverlayHiddenPlaceholder(
+                    iconTint = colors.textTertiary,
+                    textColor = colors.textSecondary,
+                )
+            }
+        }
+        return
+    }
+
+    DisposableEffect(Unit) {
+        DesktopOutlookWebViewHost.updateCallbacks(
+            onLoadingChanged = { latestOnLoadingChanged(it) },
+            onCanGoBackChanged = { latestOnCanGoBackChanged(it) },
+            onExternalUrl = { latestOnExternalUrl(it) },
+        )
+        onDispose { }
+    }
+
+    LaunchedEffect(colors.surfaceCard) {
+        DesktopOutlookWebViewHost.updateThemeBackground(colors.surfaceCard.toArgb())
+    }
+
+    var lastHandledReload by remember { mutableIntStateOf(reloadTrigger) }
+    var lastHandledBack by remember { mutableIntStateOf(backTrigger) }
+
+    LaunchedEffect(reloadTrigger) {
+        if (reloadTrigger != lastHandledReload) {
+            lastHandledReload = reloadTrigger
+            DesktopOutlookWebViewHost.reload()
+        }
+    }
+
+    LaunchedEffect(backTrigger) {
+        if (backTrigger != lastHandledBack) {
+            lastHandledBack = backTrigger
+            DesktopOutlookWebViewHost.goBack()
+        }
+    }
+
+    val slotPanel = remember(sessionGeneration) {
+        JPanel().apply {
+            isOpaque = false
+            layout = null
+            addComponentListener(
+                object : ComponentAdapter() {
+                    override fun componentResized(e: ComponentEvent?) {
+                        DesktopOutlookWebViewHost.updateSlotVisibility(this@apply, url, latestHideForOverlay)
+                    }
+
+                    override fun componentMoved(e: ComponentEvent?) {
+                        DesktopOutlookWebViewHost.updateSlotVisibility(this@apply, url, latestHideForOverlay)
+                    }
+                },
+            )
+            addHierarchyBoundsListener(
+                object : HierarchyBoundsAdapter() {
+                    override fun ancestorMoved(e: HierarchyEvent?) {
+                        DesktopOutlookWebViewHost.updateSlotVisibility(this@apply, url, latestHideForOverlay)
+                    }
+
+                    override fun ancestorResized(e: HierarchyEvent?) {
+                        DesktopOutlookWebViewHost.updateSlotVisibility(this@apply, url, latestHideForOverlay)
+                    }
+                },
+            )
+            addHierarchyListener(
+                HierarchyListener { e ->
+                    if ((e.changeFlags and HierarchyEvent.SHOWING_CHANGED.toLong()) != 0L) {
+                        if (isShowing) {
+                            DesktopOutlookWebViewHost.attachSlot(this@apply, url, latestHideForOverlay)
+                        } else {
+                            DesktopOutlookWebViewHost.updateSlotVisibility(this@apply, url, latestHideForOverlay)
+                        }
+                    }
+                },
+            )
+        }
+    }
+
+    DisposableEffect(slotPanel) {
+        DesktopOutlookWebViewHost.attachSlot(slotPanel, url, latestHideForOverlay)
+        onDispose {
+            DesktopOutlookWebViewHost.detachSlot(slotPanel)
+        }
+    }
+
+    LaunchedEffect(slotPanel, hideForOverlay, url, sessionGeneration) {
+        DesktopOutlookWebViewHost.updateSlotVisibility(slotPanel, url, hideForOverlay)
+    }
+
+    Box(modifier = modifier.background(colors.surfaceCard)) {
+        SwingPanel(
+            background = colors.surfaceCard,
+            modifier = if (hideForOverlay) Modifier.size(0.dp) else Modifier.fillMaxSize(),
+            factory = { slotPanel },
+            update = { panel ->
+                DesktopOutlookWebViewHost.updateSlotVisibility(panel, url, latestHideForOverlay)
+            },
+        )
+        if (hideForOverlay) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.surfaceCard)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                OverlayHiddenPlaceholder(
+                    iconTint = colors.textTertiary,
+                    textColor = colors.textSecondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverlayHiddenPlaceholder(
+    iconTint: androidx.compose.ui.graphics.Color,
+    textColor: androidx.compose.ui.graphics.Color,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Mail,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(28.dp),
+        )
+        Text(
+            text = "Podgląd poczty jest tymczasowo ukryty, gdy otwarte jest okno lub menu.",
+            style = MaterialTheme.typography.bodyMedium.copy(color = textColor),
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun hasSwingInteropContainer(): Boolean {
+    val compositionLocals = currentComposer.currentCompositionLocalMap
+    return remember(compositionLocals) {
+        runCatching {
+            val clazz = Class.forName("androidx.compose.ui.viewinterop.InteropContainer_skikoKt")
+            val getter = clazz.getDeclaredMethod("getLocalInteropContainer")
+            val local = getter.invoke(null) as? androidx.compose.runtime.CompositionLocal<*>
+            local != null && compositionLocals[local] != null
+        }.getOrDefault(false)
+    }
 }
 
 actual fun openOutlookStandaloneWindow(
@@ -52,8 +279,7 @@ actual fun openOutlookStandaloneWindow(
 }
 
 internal fun isAllowedOutlookAppUrl(url: String): Boolean =
-    url.startsWith("https://outlook.office.com/", ignoreCase = true) ||
-        url.startsWith("https://outlook.office365.com/", ignoreCase = true)
+    policyIsAllowedOutlookAppUrl(url)
 
 private fun findWindowsAppBrowserExecutable(): File? {
     val programFilesX86 = System.getenv("ProgramFiles(x86)")?.takeIf { it.isNotBlank() } ?: "C:\\Program Files (x86)"

@@ -4,6 +4,7 @@ import pl.polslhub.config.AppBuildConfig
 import pl.polslhub.update.UpdateController
 import pl.polslhub.update.UpdateUiState
 import pl.polslhub.platform.NotificationPreferences
+import pl.polslhub.platform.OutlookWebViewSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -2054,6 +2055,7 @@ class PolslHubViewModel(
         cancelPendingOAuth2Session()
         scope.launch {
             container.outlookRepository.logout(clearClientId = false)
+            OutlookWebViewSession.clear()
             _uiState.update {
                 it.copy(
                     isOutlookLoggedIn = false,

@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Login
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -53,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,14 +64,17 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import pl.polslhub.mail.OUTLOOK_WEB_URL
 import pl.polslhub.model.MailMessage
 import pl.polslhub.platform.EmbeddedOutlookWebView
+import pl.polslhub.platform.OutlookWebViewSession
 import pl.polslhub.platform.openOutlookStandaloneWindow
 import pl.polslhub.platform.supportsEmbeddedOutlookWebView
 import pl.polslhub.ui.PolslHubUiState
 import pl.polslhub.ui.components.GlassActionButton
 import pl.polslhub.ui.components.GlassBadge
+import pl.polslhub.ui.components.GlassDialog
 import pl.polslhub.ui.components.GlassEmptyState
 import pl.polslhub.ui.components.GlassFinderField
 import pl.polslhub.ui.components.GlassGroupCard
@@ -100,7 +105,8 @@ fun MailScreen(
 ) {
     if (!state.isOutlookLoggedIn) {
         var showGraphSetup by remember { mutableStateOf(false) }
-        if (supportsEmbeddedOutlookWebView && !showGraphSetup) {
+        val embeddedAvailable = supportsEmbeddedOutlookWebView && !OutlookWebViewSession.isRuntimeInitFailed
+        if (embeddedAvailable && !showGraphSetup) {
             MailEmbeddedWebViewPane(
                 isWide = isWide,
                 contentBottomPadding = contentBottomPadding,
@@ -115,7 +121,8 @@ fun MailScreen(
                 contentBottomPadding = contentBottomPadding,
                 onStartOutlookLogin = onStartOutlookLogin,
                 onOpenOutlookWeb = onOpenOutlookWeb,
-                onBackToWebView = if (supportsEmbeddedOutlookWebView) {
+                fallbackNotice = if (!embeddedAvailable) OutlookWebViewSession.fallbackNotice else null,
+                onBackToWebView = if (embeddedAvailable) {
                     { showGraphSetup = false }
                 } else {
                     null
@@ -313,10 +320,12 @@ private fun MailEmbeddedWebViewPane(
     onShowGraphSetup: () -> Unit,
 ) {
     val colors = LocalPolslColors.current
+    val scope = rememberCoroutineScope()
     var reloadTrigger by remember { mutableIntStateOf(0) }
     var backTrigger by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
     var canGoBack by remember { mutableStateOf(false) }
+    var showLogoutConfirm by remember { mutableStateOf(false) }
     PlatformBackHandler(enabled = canGoBack) { backTrigger++ }
 
     Column(
@@ -376,6 +385,14 @@ private fun MailEmbeddedWebViewPane(
                 onClick = onShowGraphSetup,
                 size = 34.dp,
             )
+            if (OutlookWebViewSession.onClearSession != null) {
+                GlassIconButton(
+                    icon = Icons.AutoMirrored.Outlined.Logout,
+                    contentDescription = "Wyloguj z Outlooka",
+                    onClick = { showLogoutConfirm = true },
+                    size = 34.dp,
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -411,6 +428,34 @@ private fun MailEmbeddedWebViewPane(
             }
         }
     }
+
+    GlassDialog(
+        visible = showLogoutConfirm,
+        onDismissRequest = { showLogoutConfirm = false },
+        title = "Wylogować z Outlooka?",
+        subtitle = "Usunie zapisaną sesję i dane logowania wbudowanego widoku poczty.",
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            GlassActionButton(
+                text = "Anuluj",
+                onClick = { showLogoutConfirm = false },
+                modifier = Modifier.weight(1f),
+            )
+            GlassActionButton(
+                text = "Wyloguj",
+                icon = Icons.AutoMirrored.Outlined.Logout,
+                onClick = {
+                    showLogoutConfirm = false
+                    scope.launch { OutlookWebViewSession.clear() }
+                },
+                accent = colors.accentCoral.copy(alpha = if (colors.isLight) 0.18f else 0.28f),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
 }
 
 @Composable
@@ -420,6 +465,7 @@ private fun MailNotConnectedView(
     contentBottomPadding: PaddingValues,
     onStartOutlookLogin: (String) -> Unit,
     onOpenOutlookWeb: () -> Unit,
+    fallbackNotice: String? = null,
     onBackToWebView: (() -> Unit)? = null,
 ) {
     val colors = LocalPolslColors.current
@@ -528,6 +574,31 @@ private fun MailNotConnectedView(
                 text = "Otwórz swoją uczelnianą skrzynkę w osobnym oknie aplikacji lub w domyślnej przeglądarce.",
                 style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
             )
+
+            if (!fallbackNotice.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.glassSubtleTint)
+                        .border(0.75.dp, colors.divider, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Info,
+                        contentDescription = null,
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = fallbackNotice,
+                        style = MaterialTheme.typography.bodySmall.copy(color = colors.textSecondary),
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
