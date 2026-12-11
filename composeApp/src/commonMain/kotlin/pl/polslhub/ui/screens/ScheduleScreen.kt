@@ -846,10 +846,104 @@ private fun visibleDatesOfWeek(
 private const val PAGER_HALF = 20_000
 private val EPOCH_DATE = LocalDate(1970, 1, 1)
 
+internal enum class TouchpadSwipePhase {
+    Idle,
+    Tracking,
+    Committed,
+}
+
+internal sealed interface TouchpadSwipeEffect {
+    data object Ignore : TouchpadSwipeEffect
+    data class RubberBand(val offsetPx: Float) : TouchpadSwipeEffect
+    data class Commit(val direction: Int) : TouchpadSwipeEffect
+    data object Swallow : TouchpadSwipeEffect
+    data object SpringBack : TouchpadSwipeEffect
+}
+
 /**
- * Desktop touchpad / Shift+wheel horizontal scrolling -> drives [HorizontalPager] live with the
- * scroll gesture and settles smoothly with a 220ms eased animation when fingers lift.
- * Clamped to +/-1 page per continuous gesture so touchpad inertia never skips multiple periods.
+ * Discrete "one page per gesture" state machine for desktop touchpad / Shift+wheel scrolling:
+ * Idle -> Tracking (rubber-band up to 15% of width) -> Committed (locked for the whole
+ * momentum/inertia tail until no horizontal events arrive for [debounceMs]).
+ */
+internal class DiscreteTouchpadPagerStateMachine(
+    private val debounceMs: Long = TOUCHPAD_GESTURE_DEBOUNCE_MS,
+) {
+    var phase: TouchpadSwipePhase = TouchpadSwipePhase.Idle
+        private set
+    var accumulatedPx: Float = 0f
+        private set
+    var committedDirection: Int = 0
+        private set
+    var lastEventMs: Long = Long.MIN_VALUE
+        private set
+
+    fun onScrollEvent(
+        dx: Float,
+        dy: Float,
+        uptimeMillis: Long,
+        pageWidthPx: Float,
+    ): TouchpadSwipeEffect {
+        if (abs(dx) <= abs(dy) || abs(dx) < 1e-4f) {
+            return TouchpadSwipeEffect.Ignore
+        }
+
+        if (phase != TouchpadSwipePhase.Idle &&
+            lastEventMs != Long.MIN_VALUE &&
+            uptimeMillis - lastEventMs > debounceMs
+        ) {
+            resetToIdle()
+        }
+
+        val width = pageWidthPx.coerceAtLeast(1f)
+        val stepPx = (width * 0.12f).coerceIn(80f, 160f)
+        val thresholdPx = (width * 0.08f).coerceIn(64f, 120f)
+        val maxRubberBandPx = width * 0.15f
+        val deltaPx = dx * stepPx
+
+        lastEventMs = uptimeMillis
+
+        return when (phase) {
+            TouchpadSwipePhase.Idle, TouchpadSwipePhase.Tracking -> {
+                val nextAccum = accumulatedPx + deltaPx
+                if (abs(nextAccum) >= thresholdPx) {
+                    val dir = if (nextAccum > 0f) 1 else -1
+                    phase = TouchpadSwipePhase.Committed
+                    committedDirection = dir
+                    accumulatedPx = nextAccum
+                    TouchpadSwipeEffect.Commit(dir)
+                } else {
+                    phase = TouchpadSwipePhase.Tracking
+                    accumulatedPx = nextAccum
+                    TouchpadSwipeEffect.RubberBand(nextAccum.coerceIn(-maxRubberBandPx, maxRubberBandPx))
+                }
+            }
+            TouchpadSwipePhase.Committed -> TouchpadSwipeEffect.Swallow
+        }
+    }
+
+    fun onQuietTimeout(uptimeMillis: Long): TouchpadSwipeEffect {
+        if (phase == TouchpadSwipePhase.Idle) return TouchpadSwipeEffect.Ignore
+        if (lastEventMs != Long.MIN_VALUE && uptimeMillis - lastEventMs < debounceMs) {
+            return TouchpadSwipeEffect.Ignore
+        }
+        val wasTracking = phase == TouchpadSwipePhase.Tracking
+        resetToIdle()
+        return if (wasTracking) TouchpadSwipeEffect.SpringBack else TouchpadSwipeEffect.Ignore
+    }
+
+    private fun resetToIdle() {
+        phase = TouchpadSwipePhase.Idle
+        accumulatedPx = 0f
+        committedDirection = 0
+        lastEventMs = Long.MIN_VALUE
+    }
+}
+
+/**
+ * Desktop touchpad / Shift+wheel horizontal scrolling -> discrete "one page per gesture"
+ * driving [HorizontalPager]: small movements rubber-band up to 15% of width and spring back,
+ * crossing the threshold commits exactly one 220ms eased page turn, and the remaining
+ * momentum/inertia tail is swallowed until quiet for [TOUCHPAD_GESTURE_DEBOUNCE_MS].
  * Vertical scrolling (|dy| >= |dx|) is left untouched.
  */
 @Composable
@@ -857,71 +951,99 @@ private fun Modifier.pagerTouchpadScroll(pagerState: PagerState): Modifier {
     val scope = rememberCoroutineScope()
     val latestPager by rememberUpdatedState(pagerState)
     return pointerInput(pagerState) {
-        var lastMs = 0L
-        var gestureStartPage = pagerState.currentPage
-        var gestureSettled = false
-        var settleJob: kotlinx.coroutines.Job? = null
+        val stateMachine = DiscreteTouchpadPagerStateMachine()
+        var anchorPage = pagerState.targetPage
+        var scrollJob: kotlinx.coroutines.Job? = null
+        var animJob: kotlinx.coroutines.Job? = null
+        var quietJob: kotlinx.coroutines.Job? = null
+
         awaitPointerEventScope {
             while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Final)
+                val event = awaitPointerEvent(PointerEventPass.Initial)
                 if (event.type != PointerEventType.Scroll) continue
                 val change = event.changes.firstOrNull() ?: continue
                 if (change.isConsumed) continue
+
                 val d = change.scrollDelta
-                if (abs(d.x) <= abs(d.y) || abs(d.x) < 1e-4f) continue
-
-                val now = change.uptimeMillis
+                val wasIdle = stateMachine.phase == TouchpadSwipePhase.Idle
                 val pager = latestPager
-                if (now - lastMs > GESTURE_END_MS) {
-                    gestureStartPage = pager.currentPage
-                    gestureSettled = false
-                }
-                lastMs = now
-                change.consume()
-                if (gestureSettled) continue
-
                 val pageWidth = size.width.toFloat().coerceAtLeast(1f)
-                val stepPx = (pageWidth * 0.22f).coerceIn(120f, 340f)
-                val rawDeltaPx = d.x * stepPx
-                val currentTotalOffset = (pager.currentPage - gestureStartPage) + pager.currentPageOffsetFraction
-                val maxOffset = 0.92f
-                val allowedDeltaPages = if (rawDeltaPx > 0f) {
-                    (maxOffset - currentTotalOffset).coerceAtLeast(0f)
-                } else {
-                    (-maxOffset - currentTotalOffset).coerceAtMost(0f)
-                }
-                val clampedDeltaPx = if (abs(rawDeltaPx / pageWidth) > abs(allowedDeltaPages)) {
-                    allowedDeltaPages * pageWidth
-                } else {
-                    rawDeltaPx
+                val now = change.uptimeMillis
+                val timedOutFromPrev = !wasIdle &&
+                    stateMachine.lastEventMs != Long.MIN_VALUE &&
+                    now - stateMachine.lastEventMs > TOUCHPAD_GESTURE_DEBOUNCE_MS
+
+                val effect = stateMachine.onScrollEvent(
+                    dx = d.x,
+                    dy = d.y,
+                    uptimeMillis = now,
+                    pageWidthPx = pageWidth,
+                )
+                if (effect == TouchpadSwipeEffect.Ignore) continue
+
+                change.consume()
+
+                if (wasIdle || timedOutFromPrev) {
+                    anchorPage = pager.targetPage.coerceIn(0, pager.pageCount - 1)
                 }
 
-                settleJob?.cancel()
-                scope.launch {
-                    if (abs(clampedDeltaPx) > 0.5f) {
-                        pager.scroll(MutatePriority.UserInput) { scrollBy(clampedDeltaPx) }
+                quietJob?.cancel()
+                quietJob = scope.launch {
+                    var startFrameMs = Long.MIN_VALUE
+                    while (true) {
+                        val frameMs = withFrameNanos { it / 1_000_000L }
+                        if (startFrameMs == Long.MIN_VALUE) startFrameMs = frameMs
+                        if (frameMs - startFrameMs >= TOUCHPAD_GESTURE_DEBOUNCE_MS) break
+                    }
+                    val timeoutEffect = stateMachine.onQuietTimeout(now + TOUCHPAD_GESTURE_DEBOUNCE_MS)
+                    if (timeoutEffect == TouchpadSwipeEffect.SpringBack) {
+                        scrollJob?.cancel()
+                        animJob?.cancel()
+                        val backTarget = anchorPage.coerceIn(0, pager.pageCount - 1)
+                        animJob = scope.launch {
+                            pager.animateScrollToPage(
+                                page = backTarget,
+                                animationSpec = tween(durationMillis = PAGER_ANIMATION_MS, easing = FastOutSlowInEasing),
+                            )
+                        }
                     }
                 }
-                settleJob = scope.launch {
-                    kotlinx.coroutines.delay(110L)
-                    gestureSettled = true
-                    val totalMoved = (pager.currentPage - gestureStartPage) + pager.currentPageOffsetFraction
-                    val target = when {
-                        totalMoved > 0.12f -> gestureStartPage + 1
-                        totalMoved < -0.12f -> gestureStartPage - 1
-                        else -> gestureStartPage
-                    }.coerceIn(0, pager.pageCount - 1)
-                    pager.animateScrollToPage(
-                        page = target,
-                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                    )
+
+                when (effect) {
+                    is TouchpadSwipeEffect.RubberBand -> {
+                        val targetOffsetPx = effect.offsetPx
+                        val baseAnchor = anchorPage
+                        scrollJob?.cancel()
+                        animJob?.cancel()
+                        scrollJob = scope.launch {
+                            val currentOffsetPx =
+                                ((pager.currentPage - baseAnchor) + pager.currentPageOffsetFraction) * pageWidth
+                            val delta = targetOffsetPx - currentOffsetPx
+                            if (abs(delta) > 0.5f) {
+                                pager.scroll(MutatePriority.UserInput) { scrollBy(delta) }
+                            }
+                        }
+                    }
+                    is TouchpadSwipeEffect.Commit -> {
+                        scrollJob?.cancel()
+                        animJob?.cancel()
+                        val targetPage = (anchorPage + effect.direction).coerceIn(0, pager.pageCount - 1)
+                        animJob = scope.launch {
+                            pager.animateScrollToPage(
+                                page = targetPage,
+                                animationSpec = tween(durationMillis = PAGER_ANIMATION_MS, easing = FastOutSlowInEasing),
+                            )
+                        }
+                    }
+                    TouchpadSwipeEffect.Swallow, TouchpadSwipeEffect.SpringBack, TouchpadSwipeEffect.Ignore -> Unit
                 }
             }
         }
     }
 }
 
-private const val GESTURE_END_MS = 180L
+private const val TOUCHPAD_GESTURE_DEBOUNCE_MS = 230L
+private const val PAGER_ANIMATION_MS = 220
 
 /** Keeps a pager and the selected date in sync in both directions. */
 @Composable

@@ -341,14 +341,30 @@ class PlanWideVisualQaTest {
                     vm.setThemePreset(ThemePreset.OBSIDIAN)
                     vm.inspectLesson(null)
 
-                    // Verify touchpad horizontal scroll gesture shifts week smoothly
+                    // Verify touchpad horizontal scroll gesture shifts exactly 1 week even with a long momentum tail
                     val beforeScrollDate = vm.uiState.value.selectedDate
                     val scrollCenter = Offset(700f * density, 400f * density)
+                    // Vertical scroll over the grid must not shift pages
                     repeat(4) {
                         scene.sendPointerEvent(
                             eventType = PointerEventType.Scroll,
                             position = scrollCenter,
-                            scrollDelta = Offset(0.55f, 0f),
+                            scrollDelta = Offset(0.1f, 1.5f),
+                            timeMillis = nanoTime / 1_000_000L,
+                        )
+                        scene.render(nanoTime)
+                        nanoTime += 16_000_000L
+                    }
+                    assertEquals(beforeScrollDate, vm.uiState.value.selectedDate)
+
+                    // Strong horizontal swipe + momentum tail must shift exactly 1 week (+7 days)
+                    val momentumDeltas = listOf(0.55f, 0.85f, 1.3f, 1.1f, 0.9f, 0.7f, 0.5f, 0.35f, 0.25f, 0.15f, 0.1f, 0.05f)
+                    for (dx in momentumDeltas) {
+                        scene.sendPointerEvent(
+                            eventType = PointerEventType.Scroll,
+                            position = scrollCenter,
+                            scrollDelta = Offset(dx, 0f),
+                            timeMillis = nanoTime / 1_000_000L,
                         )
                         scene.render(nanoTime)
                         nanoTime += 16_000_000L
@@ -358,6 +374,23 @@ class PlanWideVisualQaTest {
                         nanoTime += 25_000_000L
                     }
                     assertEquals(beforeScrollDate.plus(7, DateTimeUnit.DAY), vm.uiState.value.selectedDate)
+
+                    // After the quiet pause (>230 ms above), a second swipe advances 1 more week (+14 days)
+                    repeat(4) {
+                        scene.sendPointerEvent(
+                            eventType = PointerEventType.Scroll,
+                            position = scrollCenter,
+                            scrollDelta = Offset(0.55f, 0f),
+                            timeMillis = nanoTime / 1_000_000L,
+                        )
+                        scene.render(nanoTime)
+                        nanoTime += 16_000_000L
+                    }
+                    repeat(25) {
+                        scene.render(nanoTime)
+                        nanoTime += 25_000_000L
+                    }
+                    assertEquals(beforeScrollDate.plus(14, DateTimeUnit.DAY), vm.uiState.value.selectedDate)
                     vm.selectDate(today)
                     repeat(20) {
                         scene.render(nanoTime)
