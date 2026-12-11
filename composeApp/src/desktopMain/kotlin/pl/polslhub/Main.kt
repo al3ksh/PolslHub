@@ -67,6 +67,10 @@ private const val DEFAULT_WINDOW_WIDTH = 1220
 private const val DEFAULT_WINDOW_HEIGHT = 820
 
 fun main(args: Array<String>) {
+    // Must be set before AWT creates any window: stops Win32 from erasing exposed areas with the
+    // white window-class brush while the native WebView is hidden/removed.
+    System.setProperty("sun.awt.noerasebackground", "true")
+    System.setProperty("sun.awt.erasebackgroundonresize", "false")
     pl.polslhub.ui.theme.PerfFlags.noBlur = System.getenv("POLSLHUB_NO_BLUR") == "1"
     // A second launch only brings the running window to the front (or forwards a polslhub:// URI).
     if (!pl.polslhub.platform.SingleInstance.acquire(args)) return

@@ -52,6 +52,8 @@ class MailWebViewNoLightFlashTest {
 
     @Test
     fun mailAreaNeverShowsLightPixelsAndFreezeFrameStaysVisible() {
+        System.setProperty("sun.awt.noerasebackground", "true")
+        System.setProperty("sun.awt.erasebackgroundonresize", "false")
         if (!WebView2Environment.isWindowsOs() ||
             GraphicsEnvironment.isHeadless() ||
             !WebView2Environment.isRuntimeAvailable()
@@ -221,6 +223,39 @@ class MailWebViewNoLightFlashTest {
                 }
             }
 
+
+            // Tight-loop sampler: one Robot, small region, no sleeps, no EDT round trips. Catches 1-2 frame flashes.
+            fun fastBurst(label: String, durationMs: Long, trigger: () -> Unit) {
+                ensureFront()
+                val full = mailRectOnScreen() ?: Rectangle(60, 100, 600, 400)
+                val region = Rectangle(full.x + 12, full.y + full.height - 150, minOf(170, full.width / 4), 130)
+                trigger()
+                val end = System.nanoTime() + durationMs * 1_000_000
+                var frames = 0
+                var flashFrames = 0
+                var worst = 0.0
+                var firstFlashMs = -1L
+                val t0 = System.nanoTime()
+                val px = IntArray(region.width * region.height)
+                while (System.nanoTime() < end) {
+                    val img = robot.createScreenCapture(region)
+                    img.getRGB(0, 0, region.width, region.height, px, 0, region.width)
+                    var bright = 0
+                    for (p in px) {
+                        if (maxOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF) > BRIGHT_THRESHOLD) bright++
+                    }
+                    val frac = bright.toDouble() / px.size
+                    frames++
+                    if (frac > MAX_BRIGHT_FRACTION) {
+                        flashFrames++
+                        if (firstFlashMs < 0) firstFlashMs = (System.nanoTime() - t0) / 1_000_000
+                        if (frac > worst) worst = frac
+                    }
+                }
+                println("[MailWebViewNoLightFlashTest] FAST $label: frames=$frames flashFrames=$flashFrames worstBright=${"%.3f".format(worst)} firstFlashAtMs=$firstFlashMs")
+                if (flashFrames > 0) failures += "FAST $label: $flashFrames/$frames frames with >2% bright pixels (worst ${"%.3f".format(worst)}, first at ${firstFlashMs}ms)"
+            }
+
             // --- First open: sample from the very beginning until the page is visibly painted.
             val openDeadline = System.nanoTime() + 25_000L * 1_000_000
             var painted = false
@@ -246,8 +281,8 @@ class MailWebViewNoLightFlashTest {
             println("[MailWebViewNoLightFlashTest] baseline avg=${baseline.avg.joinToString()} blue=${"%.2f".format(baseline.blueFraction)} max=${baseline.maxChannel}")
 
             // --- (a) overlay open (dialog -> OverlayVisibilityTracker -> freeze-frame path)
-            SwingUtilities.invokeAndWait { showDialog = true }
-            burst("dialog-open", 1200)
+            fastBurst("dialog-open", 500) { SwingUtilities.invokeLater { showDialog = true } }
+            burst("dialog-open", 700)
             val underOverlay = capture("dialog-steady")
             println("[MailWebViewNoLightFlashTest] under dialog avg=${underOverlay.avg.joinToString()} blue=${"%.2f".format(underOverlay.blueFraction)} max=${underOverlay.maxChannel}")
             // Frozen+blurred page: dimmed but still tinted like the page (blue > red), not a flat box.
@@ -256,26 +291,26 @@ class MailWebViewNoLightFlashTest {
                 "Under overlay the frozen page is not visible (gray/blank box?): avg=${underOverlay.avg.joinToString()} baseline=${baseline.avg.joinToString()}",
             )
 
-            SwingUtilities.invokeAndWait { showDialog = false }
-            burst("dialog-close", 1200)
+            fastBurst("dialog-close", 500) { SwingUtilities.invokeLater { showDialog = false } }
+            burst("dialog-close", 700)
             val afterClose = capture("after-dialog-close")
             assertTrue(afterClose.blueFraction > baseline.blueFraction * 0.5, "Page not restored after dialog close: ${afterClose.blueFraction}")
 
             // --- (b) switch away and back
-            SwingUtilities.invokeAndWait { tab = "other" }
-            burst("tab-away", 1000)
-            SwingUtilities.invokeAndWait { tab = "mail" }
-            burst("tab-back", 2500)
+            fastBurst("tab-away", 500) { SwingUtilities.invokeLater { tab = "other" } }
+            burst("tab-away", 700)
+            fastBurst("tab-back", 800) { SwingUtilities.invokeLater { tab = "mail" } }
+            burst("tab-back", 2000)
             val afterBack = capture("after-back")
             println("[MailWebViewNoLightFlashTest] after back avg=${afterBack.avg.joinToString()} blue=${"%.2f".format(afterBack.blueFraction)}")
 
             // --- overlay once more with Ctrl-K-like pure tracker overlay (no dialog window)
             val id = 424242
-            SwingUtilities.invokeAndWait { OverlayVisibilityTracker.setActive(id, true) }
-            burst("tracker-open", 900)
+            fastBurst("tracker-open", 500) { SwingUtilities.invokeLater { OverlayVisibilityTracker.setActive(id, true) } }
+            burst("tracker-open", 600)
             val trackerSteady = capture("tracker-steady")
-            SwingUtilities.invokeAndWait { OverlayVisibilityTracker.setActive(id, false) }
-            burst("tracker-close", 900)
+            fastBurst("tracker-close", 500) { SwingUtilities.invokeLater { OverlayVisibilityTracker.setActive(id, false) } }
+            burst("tracker-close", 600)
 
             val maxSeen = samples.maxOf { it.maxChannel }
             println(

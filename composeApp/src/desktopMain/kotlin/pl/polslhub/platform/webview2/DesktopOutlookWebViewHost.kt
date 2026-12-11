@@ -276,9 +276,21 @@ internal object DesktopOutlookWebViewHost {
             applyInteropContainerState(slot, hide = true)
             activeSlot = null
             slotActive = false
-            hideHostPanel()
+            // Do not hide the native host in the same instant the tab content is swapped: the
+            // replacement Compose frame has not been presented yet and the uncovered area would
+            // flash white. Keep the last page on screen for a few frames, then hide it
+            // (unless a slot has been attached again in the meantime).
+            val ticket = ++detachTicket
+            val timer = javax.swing.Timer(DETACH_HIDE_DELAY_MS) {
+                if (ticket == detachTicket && activeSlot == null) hideHostPanel()
+            }
+            timer.isRepeats = false
+            timer.start()
         }
     }
+
+    private var detachTicket = 0
+    private const val DETACH_HIDE_DELAY_MS = 140
 
     fun reload() {
         runOnEdt {
@@ -472,10 +484,24 @@ internal object DesktopOutlookWebViewHost {
             runCatching { peer.releaseNativeFocus() }
             runCatching { peer.setVisible(false) }
         }
+        // The WebView2 peer is hidden right away, but the opaque (theme coloured) backing panel
+        // stays for a few frames: hiding both in the same instant lets Win32/Swing expose a
+        // white one-frame flash before Skia repaints the freeze-frame underneath.
         hostPanel?.let { panel ->
-            if (panel.isVisible) panel.isVisible = false
+            if (panel.isVisible && !panelHidePending) {
+                panelHidePending = true
+                val t = javax.swing.Timer(PANEL_HIDE_DELAY_MS) {
+                    panelHidePending = false
+                    if (!(slotActive && !overlayHidden) && panel.isVisible) panel.isVisible = false
+                }
+                t.isRepeats = false
+                t.start()
+            }
         }
     }
+
+    private var panelHidePending = false
+    private const val PANEL_HIDE_DELAY_MS = 100
 
     private fun attachPeer(awtCanvas: Canvas, url: String) {
         if (attachAttempted || initFailed || disposedProcess) return

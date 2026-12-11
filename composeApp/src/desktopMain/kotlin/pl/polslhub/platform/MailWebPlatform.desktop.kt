@@ -246,7 +246,10 @@ actual fun EmbeddedOutlookWebView(
 
     if (freezeState is WebViewFreezeState.Frozen && !freezeState.nativeHidden) {
         LaunchedEffect(freezeState) {
-            withFrameNanos { }
+            // Hide the native WebView only after Skia has really presented the snapshot (a few
+            // frames), otherwise the uncovered area flashes white for one frame.
+            repeat(3) { withFrameNanos { } }
+            kotlinx.coroutines.delay(60)
             freezeController.onSnapshotDrawn()
         }
     } else if (freezeState is WebViewFreezeState.Restoring) {
@@ -288,7 +291,7 @@ actual fun EmbeddedOutlookWebView(
             cardBackground = colors.surfaceCard,
             iconTint = colors.textTertiary,
             textColor = colors.textSecondary,
-            onSnapshotFrameDrawn = { freezeController.onSnapshotDrawn() },
+            onSnapshotFrameDrawn = {},
             modifier = Modifier.fillMaxSize(),
         )
     }
