@@ -310,8 +310,28 @@ class PlanWideVisualQaTest {
                     )
 
                     // Open docked inspector (frosted in Obsidian, opaque when blur disabled, frosted in Light)
+                    // Also measure 1st-open vs 2nd-open frame cost after warm-up.
                     val inspectTarget = vm.uiState.value.activePlanLessons.firstOrNull { it.courseName == "Bazy Danych" }
-                    vm.inspectLesson(inspectTarget)
+                    fun measureInspectorOpen(): Pair<Double, Double> {
+                        val openTimes = mutableListOf<Double>()
+                        vm.inspectLesson(inspectTarget)
+                        repeat(12) {
+                            val t0 = System.nanoTime()
+                            scene.render(nanoTime)
+                            openTimes += (System.nanoTime() - t0) / 1e6
+                            nanoTime += 20_000_000L
+                        }
+                        return openTimes.first() to openTimes.max()
+                    }
+                    val (firstOpenFrame1, firstOpenMax) = measureInspectorOpen()
+                    vm.inspectLesson(null)
+                    repeat(12) { scene.render(nanoTime); nanoTime += 20_000_000L }
+                    val (secondOpenFrame1, secondOpenMax) = measureInspectorOpen()
+                    println(
+                        "[inspector-perf] 1st-open frame1=%.1fms max=%.1fms | 2nd-open frame1=%.1fms max=%.1fms".format(
+                            firstOpenFrame1, firstOpenMax, secondOpenFrame1, secondOpenMax,
+                        ),
+                    )
                     capture("wide_plan_obsidian_inspector.png")
                     vm.setOverlayBlurEnabled(false)
                     capture("wide_plan_obsidian_inspector_no_blur.png")
@@ -320,6 +340,29 @@ class PlanWideVisualQaTest {
                     capture("wide_plan_light_inspector.png")
                     vm.setThemePreset(ThemePreset.OBSIDIAN)
                     vm.inspectLesson(null)
+
+                    // Verify touchpad horizontal scroll gesture shifts week smoothly
+                    val beforeScrollDate = vm.uiState.value.selectedDate
+                    val scrollCenter = Offset(700f * density, 400f * density)
+                    repeat(4) {
+                        scene.sendPointerEvent(
+                            eventType = PointerEventType.Scroll,
+                            position = scrollCenter,
+                            scrollDelta = Offset(0.55f, 0f),
+                        )
+                        scene.render(nanoTime)
+                        nanoTime += 16_000_000L
+                    }
+                    repeat(25) {
+                        scene.render(nanoTime)
+                        nanoTime += 25_000_000L
+                    }
+                    assertEquals(beforeScrollDate.plus(7, DateTimeUnit.DAY), vm.uiState.value.selectedDate)
+                    vm.selectDate(today)
+                    repeat(20) {
+                        scene.render(nanoTime)
+                        nanoTime += 25_000_000L
+                    }
 
                     // Wide Day view
                     vm.selectScheduleMode(ScheduleViewMode.DAY)

@@ -25,6 +25,14 @@ sealed class NativeTrayMenuItem {
     data class Action(
         val label: String,
         val enabled: Boolean = true,
+        val isDefault: Boolean = false,
+        val onClick: () -> Unit,
+    ) : NativeTrayMenuItem()
+
+    data class Checkbox(
+        val label: String,
+        val checked: Boolean,
+        val enabled: Boolean = true,
         val onClick: () -> Unit,
     ) : NativeTrayMenuItem()
 
@@ -35,6 +43,7 @@ internal data class MappedNativeTrayMenuItem(
     val commandId: Int,
     val flags: Int,
     val label: String?,
+    val isDefault: Boolean = false,
     val onClick: (() -> Unit)?,
 )
 
@@ -49,6 +58,8 @@ internal data class MappedNativeTrayMenuItem(
 object WindowsNativeTrayMenu {
     internal const val MF_STRING = 0x0000
     internal const val MF_GRAYED = 0x0001
+    internal const val MF_UNCHECKED = 0x0000
+    internal const val MF_CHECKED = 0x0008
     internal const val MF_SEPARATOR = 0x0800
 
     private const val TPM_RIGHTBUTTON = 0x0002
@@ -69,6 +80,12 @@ object WindowsNativeTrayMenu {
             uFlags: Int,
             uIDNewItem: UINT_PTR,
             lpNewItem: WString?,
+        ): Boolean
+
+        fun SetMenuDefaultItem(
+            hMenu: HMENU,
+            uItem: Int,
+            fByPos: Int,
         ): Boolean
 
         fun TrackPopupMenuEx(
@@ -170,6 +187,20 @@ object WindowsNativeTrayMenu {
                         commandId = cmdId,
                         flags = if (item.enabled) MF_STRING else (MF_STRING or MF_GRAYED),
                         label = item.label,
+                        isDefault = item.isDefault && item.enabled,
+                        onClick = if (item.enabled) item.onClick else null,
+                    )
+                }
+
+                is NativeTrayMenuItem.Checkbox -> {
+                    val cmdId = nextCommandId++
+                    val checkFlag = if (item.checked) MF_CHECKED else MF_UNCHECKED
+                    val enableFlag = if (item.enabled) 0 else MF_GRAYED
+                    MappedNativeTrayMenuItem(
+                        commandId = cmdId,
+                        flags = MF_STRING or checkFlag or enableFlag,
+                        label = item.label,
+                        isDefault = false,
                         onClick = if (item.enabled) item.onClick else null,
                     )
                 }
@@ -260,6 +291,10 @@ object WindowsNativeTrayMenu {
                     uIDNewItem = UINT_PTR(entry.commandId.toLong()),
                     lpNewItem = entry.label?.let(::WString),
                 )
+            }
+            val defaultEntry = mapped.firstOrNull { it.isDefault && it.commandId > 0 }
+            if (defaultEntry != null) {
+                api.SetMenuDefaultItem(hMenu, defaultEntry.commandId, 0)
             }
 
             api.SetForegroundWindow(hwnd)

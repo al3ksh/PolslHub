@@ -13,8 +13,14 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.swing.Swing
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.plus
+import pl.polslhub.model.Lesson
+import pl.polslhub.ui.util.DateTimeFormatters
+import java.awt.CheckboxMenuItem
 import java.awt.Desktop
 import java.awt.FileDialog
+import java.awt.Font
 import java.awt.Frame
 import java.awt.GraphicsEnvironment
 import java.awt.MenuItem
@@ -24,6 +30,7 @@ import java.awt.TrayIcon
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.awt.image.BufferedImage
+import javax.swing.SwingUtilities
 import java.io.File
 import java.net.URI
 import java.nio.file.Files
@@ -77,6 +84,19 @@ class DesktopPlatformBridge :
     @Volatile
     private var currentIsLightTheme: Boolean = false
 
+    private data class TrayMenuConfig(
+        val onOpen: () -> Unit,
+        val nextLessonLabelProvider: () -> String,
+        val onSyncNow: () -> Unit,
+        val onResetWindowBounds: () -> Unit,
+        val autostartStateProvider: () -> Pair<Boolean, Boolean>,
+        val onToggleAutostart: (Boolean) -> Unit,
+        val onQuit: () -> Unit,
+    )
+
+    @Volatile
+    private var trayMenuConfig: TrayMenuConfig? = null
+
     private val reminderJobs = mutableListOf<Job>()
 
     /** True when the OS has a notification area we can live in after the window closes. */
@@ -97,32 +117,33 @@ class DesktopPlatformBridge :
         image: BufferedImage,
         isLightTheme: Boolean = false,
         onOpen: () -> Unit,
+        nextLessonLabelProvider: () -> String,
         onSyncNow: () -> Unit,
+        onResetWindowBounds: () -> Unit,
+        autostartStateProvider: () -> Pair<Boolean, Boolean>,
+        onToggleAutostart: (Boolean) -> Unit,
         onQuit: () -> Unit,
     ) {
         currentIsLightTheme = isLightTheme
+        val config = TrayMenuConfig(
+            onOpen = onOpen,
+            nextLessonLabelProvider = nextLessonLabelProvider,
+            onSyncNow = onSyncNow,
+            onResetWindowBounds = onResetWindowBounds,
+            autostartStateProvider = autostartStateProvider,
+            onToggleAutostart = onToggleAutostart,
+            onQuit = onQuit,
+        )
+        trayMenuConfig = config
         if (!isTraySupported) return
         runCatching {
             val isWindows = WindowsNativeTrayMenu.isWindows
-            val popup = if (isWindows) {
-                null
-            } else {
-                PopupMenu().apply {
-                    add(MenuItem("Otwórz PolslHub").apply { addActionListener { onOpen() } })
-                    add(MenuItem("Synchronizuj teraz").apply { addActionListener { onSyncNow() } })
-                    addSeparator()
-                    add(MenuItem("Zakończ").apply { addActionListener { onQuit() } })
-                }
-            }
+            val popup = if (isWindows) null else buildAwtPopupMenu(config)
             val showNativeMenu = {
+                val activeConfig = trayMenuConfig ?: config
                 WindowsNativeTrayMenu.show(
                     isLight = currentIsLightTheme,
-                    items = listOf(
-                        NativeTrayMenuItem.Action(label = "Otwórz PolslHub", onClick = onOpen),
-                        NativeTrayMenuItem.Action(label = "Synchronizuj teraz", onClick = onSyncNow),
-                        NativeTrayMenuItem.Separator,
-                        NativeTrayMenuItem.Action(label = "Zakończ", onClick = onQuit),
-                    ),
+                    items = buildNativeMenuItems(activeConfig),
                 )
             }
             val listener = object : MouseAdapter() {
@@ -160,6 +181,74 @@ class DesktopPlatformBridge :
                 }
                 SystemTray.getSystemTray().add(created)
                 trayIcon = created
+            }
+        }
+    }
+
+    /** Refreshes the non-Windows AWT [PopupMenu] so the next-lesson line stays current. */
+    fun refreshTrayMenu() {
+        if (!isTraySupported || WindowsNativeTrayMenu.isWindows) return
+        val icon = trayIcon ?: return
+        val config = trayMenuConfig ?: return
+        SwingUtilities.invokeLater {
+            runCatching {
+                icon.popupMenu = buildAwtPopupMenu(config)
+            }
+        }
+    }
+
+    private fun buildNativeMenuItems(config: TrayMenuConfig): List<NativeTrayMenuItem> {
+        val (autostartAvailable, autostartEnabled) = config.autostartStateProvider()
+        return buildTrayMenuItems(
+            nextLessonLine = config.nextLessonLabelProvider(),
+            autostartAvailable = autostartAvailable,
+            autostartEnabled = autostartEnabled,
+            onOpen = config.onOpen,
+            onSyncNow = config.onSyncNow,
+            onResetWindowBounds = config.onResetWindowBounds,
+            onToggleAutostart = config.onToggleAutostart,
+            onQuit = config.onQuit,
+        )
+    }
+
+    private fun buildAwtPopupMenu(config: TrayMenuConfig): PopupMenu {
+        val (autostartAvailable, autostartEnabled) = config.autostartStateProvider()
+        val items = buildTrayMenuItems(
+            nextLessonLine = config.nextLessonLabelProvider(),
+            autostartAvailable = autostartAvailable,
+            autostartEnabled = autostartEnabled,
+            onOpen = config.onOpen,
+            onSyncNow = config.onSyncNow,
+            onResetWindowBounds = config.onResetWindowBounds,
+            onToggleAutostart = config.onToggleAutostart,
+            onQuit = config.onQuit,
+        )
+        return PopupMenu().apply {
+            for (item in items) {
+                when (item) {
+                    NativeTrayMenuItem.Separator -> addSeparator()
+                    is NativeTrayMenuItem.Action -> {
+                        val awtItem = MenuItem(item.label).apply {
+                            isEnabled = item.enabled
+                            if (item.isDefault) {
+                                font = Font(Font.DIALOG, Font.BOLD, 12)
+                            }
+                            if (item.enabled) {
+                                addActionListener { item.onClick() }
+                            }
+                        }
+                        add(awtItem)
+                    }
+                    is NativeTrayMenuItem.Checkbox -> {
+                        val awtCheck = CheckboxMenuItem(item.label, item.checked).apply {
+                            isEnabled = item.enabled
+                            if (item.enabled) {
+                                addItemListener { item.onClick() }
+                            }
+                        }
+                        add(awtCheck)
+                    }
+                }
             }
         }
     }
@@ -435,6 +524,68 @@ class DesktopPlatformBridge :
 
     companion object {
         private const val LINUX_NOTIFY_EXPIRE_MS = 6_500
+
+        internal fun formatTrayNextLessonLine(
+            lessons: List<Lesson>,
+            nowMs: Long = DateTimeFormatters.nowMs(),
+        ): String {
+            val today = DateTimeFormatters.today(nowMs)
+            val weekEnd = DateTimeFormatters.weekMonday(today).plus(6, DateTimeUnit.DAY)
+            val nextToday = lessons
+                .filter { lesson ->
+                    DateTimeFormatters.toLocalDate(lesson.startEpochMs) == today &&
+                        lesson.startEpochMs > nowMs
+                }
+                .minByOrNull { it.startEpochMs }
+
+            if (nextToday != null) {
+                val time = DateTimeFormatters.formatTime(nextToday.startEpochMs)
+                val title = nextToday.courseName.trim().let {
+                    if (it.length > 42) it.take(41).trimEnd() + "…" else it
+                }
+                val room = nextToday.room?.trim()?.takeIf { it.isNotEmpty() }?.let { " · s. $it" }.orEmpty()
+                return "Następne: $time $title$room"
+            }
+
+            val hasLaterThisWeek = lessons.any { lesson ->
+                val date = DateTimeFormatters.toLocalDate(lesson.startEpochMs)
+                date > today && date <= weekEnd
+            }
+            return if (hasLaterThisWeek) {
+                "Dziś brak zajęć"
+            } else {
+                "Brak zajęć do końca tygodnia"
+            }
+        }
+
+        internal fun buildTrayMenuItems(
+            nextLessonLine: String,
+            autostartAvailable: Boolean,
+            autostartEnabled: Boolean,
+            onOpen: () -> Unit,
+            onSyncNow: () -> Unit,
+            onResetWindowBounds: () -> Unit,
+            onToggleAutostart: (Boolean) -> Unit,
+            onQuit: () -> Unit,
+        ): List<NativeTrayMenuItem> = buildList {
+            add(NativeTrayMenuItem.Action(label = "Pokaż PolslHub", isDefault = true, onClick = onOpen))
+            add(NativeTrayMenuItem.Separator)
+            add(NativeTrayMenuItem.Action(label = nextLessonLine, enabled = false, onClick = {}))
+            add(NativeTrayMenuItem.Action(label = "Odśwież teraz", onClick = onSyncNow))
+            add(NativeTrayMenuItem.Action(label = "Przywróć pozycję okna", onClick = onResetWindowBounds))
+            add(NativeTrayMenuItem.Separator)
+            if (autostartAvailable) {
+                add(
+                    NativeTrayMenuItem.Checkbox(
+                        label = "Uruchamiaj z systemem",
+                        checked = autostartEnabled,
+                        onClick = { onToggleAutostart(!autostartEnabled) },
+                    ),
+                )
+                add(NativeTrayMenuItem.Separator)
+            }
+            add(NativeTrayMenuItem.Action(label = "Zakończ", onClick = onQuit))
+        }
 
         internal fun buildLinuxNotifySendCommand(title: String, body: String): List<String> = listOf(
             "notify-send",

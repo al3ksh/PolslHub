@@ -87,14 +87,17 @@ fun Modifier.overlayCard(shape: Shape, alpha: () -> Float = { 1f }): Modifier {
         return faded.clip(shape).background(opaque, shape)
     }
     val tint = overlaySurfaceColor(colors.dialogSurface, blurActive = true, isLightTheme = colors.isLight)
-    return faded.clip(shape).hazeEffect(
-        state = hazeState,
-        style = HazeStyle(
+    val style = remember(tint) {
+        HazeStyle(
             backgroundColor = Color.Transparent,
             tint = HazeTint(tint),
             blurRadius = 28.dp,
             noiseFactor = 0.03f,
-        ),
+        )
+    }
+    return faded.clip(shape).hazeEffect(
+        state = hazeState,
+        style = style,
     ) { this.alpha = alpha() }
 }
 

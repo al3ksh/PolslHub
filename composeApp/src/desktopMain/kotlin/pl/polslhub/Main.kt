@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -18,10 +19,14 @@ import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import pl.polslhub.app.AppContainer
@@ -55,6 +60,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 private const val TEST_NOTIFICATION_ID = 1999
+private const val DEFAULT_WINDOW_WIDTH = 1220
+private const val DEFAULT_WINDOW_HEIGHT = 820
 
 fun main(args: Array<String>) {
     pl.polslhub.ui.theme.PerfFlags.noBlur = System.getenv("POLSLHUB_NO_BLUR") == "1"
@@ -125,9 +132,32 @@ private fun runApp(args: Array<String>) = application {
     }
     platformBridge.onExitRequested = quitApp
 
+    val windowState = rememberWindowState(width = DEFAULT_WINDOW_WIDTH.dp, height = DEFAULT_WINDOW_HEIGHT.dp)
     val openMainWindow: () -> Unit = {
         windowVisible = true
         bringToFrontRequest++
+    }
+    val resetWindowBounds: () -> Unit = {
+        windowState.placement = WindowPlacement.Floating
+        windowState.isMinimized = false
+        windowState.size = DpSize(DEFAULT_WINDOW_WIDTH.dp, DEFAULT_WINDOW_HEIGHT.dp)
+        windowState.position = WindowPosition.Aligned(Alignment.Center)
+        nativeWindow?.let { win ->
+            javax.swing.SwingUtilities.invokeLater {
+                if (win is java.awt.Frame) {
+                    win.extendedState = java.awt.Frame.NORMAL
+                }
+                val area = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+                val w = DEFAULT_WINDOW_WIDTH.coerceAtMost(area.width)
+                val h = DEFAULT_WINDOW_HEIGHT.coerceAtMost(area.height)
+                win.setSize(w, h)
+                win.setLocation(
+                    area.x + (area.width - w) / 2,
+                    area.y + (area.height - h) / 2,
+                )
+            }
+        }
+        openMainWindow()
     }
     DisposableEffect(Unit) {
         pl.polslhub.platform.SingleInstance.onShowRequested = {
@@ -144,9 +174,39 @@ private fun runApp(args: Array<String>) = application {
             image = loadDesktopTrayIconImage(iconVariant),
             isLightTheme = themePreset.isLight,
             onOpen = { openMainWindow() },
+            nextLessonLabelProvider = {
+                DesktopPlatformBridge.formatTrayNextLessonLine(viewModel.uiState.value.activePlanLessons)
+            },
             onSyncNow = { viewModel.syncAllNow() },
+            onResetWindowBounds = { resetWindowBounds() },
+            autostartStateProvider = {
+                val ui = viewModel.uiState.value
+                ui.autostartAvailable to ui.autostartEnabled
+            },
+            onToggleAutostart = { enabled -> viewModel.setAutostartEnabled(enabled) },
             onQuit = { quitApp() },
         )
+    }
+
+    val trayStateKey by remember(viewModel) {
+        viewModel.uiState.map {
+            Triple(it.activePlanLessons, it.autostartAvailable, it.autostartEnabled)
+        }.distinctUntilChanged()
+    }.collectAsState(
+        initial = Triple(
+            viewModel.uiState.value.activePlanLessons,
+            viewModel.uiState.value.autostartAvailable,
+            viewModel.uiState.value.autostartEnabled,
+        ),
+    )
+    LaunchedEffect(trayStateKey, themePreset, iconVariant) {
+        platformBridge.refreshTrayMenu()
+    }
+    LaunchedEffect(platformBridge) {
+        while (true) {
+            delay(60_000L)
+            platformBridge.refreshTrayMenu()
+        }
     }
 
     // OS-level toast only when the user is not looking at the app (the in-app banner covers that case).
@@ -190,7 +250,7 @@ private fun runApp(args: Array<String>) = application {
         },
         title = "PolslHub",
         icon = windowIcon,
-        state = rememberWindowState(width = 1220.dp, height = 820.dp),
+        state = windowState,
         onPreviewKeyEvent = { keyEvent ->
             if (keyEvent.type != KeyEventType.KeyDown) {
                 false

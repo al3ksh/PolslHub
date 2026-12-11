@@ -51,7 +51,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -242,6 +245,7 @@ fun ScheduleScreen(
     val courseNamesWithNotes = remember(state.notes) {
         state.notes.mapNotNull { it.courseName?.trim()?.lowercase()?.takeIf { n -> n.isNotEmpty() } }.toSet()
     }
+    val inspectorHazeState = remember { HazeState() }
     var lastInspectedLesson by remember { mutableStateOf<Lesson?>(null) }
     if (state.inspectedLesson != null) {
         lastInspectedLesson = state.inspectedLesson
@@ -249,8 +253,8 @@ fun ScheduleScreen(
     val nowMs by rememberMinuteTickerMs()
     val monday = DateTimeFormatters.weekMonday(state.selectedDate)
 
-    // Phone pager lives here so that everything above it (toolbar label, "Dziś" chip, week strip)
-    // can follow the pager directly instead of waiting for the ViewModel round trip.
+    // Pager lives here (both phone and wide) so everything above it (toolbar label, "Dziś" chip,
+    // week strip, header) follows the pager directly instead of waiting for the ViewModel round trip.
     val originDate = remember { state.selectedDate }
     val originMonday = remember { DateTimeFormatters.weekMonday(originDate) }
     val pagerIsWeek = state.scheduleMode == ScheduleViewMode.WEEK
@@ -264,12 +268,21 @@ fun ScheduleScreen(
             pageCount = { PAGER_HALF * 2 },
         )
     }
+    val targetPageForState = PAGER_HALF + if (pagerIsWeek) {
+        originMonday.daysUntil(monday) / 7
+    } else {
+        originDate.daysUntil(state.selectedDate)
+    }
     // targetPage: follows the finger (flips once the drag passes the snap threshold) and the
     // destination of programmatic animations; it is a derived state so it only changes per page.
-    val shownDate: LocalDate = if (!isWide) {
+    val shownDate: LocalDate = run {
         val page = pagerState.targetPage - PAGER_HALF
-        if (pagerIsWeek) originMonday.plus(page * 7, DateTimeUnit.DAY) else originDate.plus(page, DateTimeUnit.DAY)
-    } else state.selectedDate
+        when {
+            pagerState.targetPage == targetPageForState -> state.selectedDate
+            pagerIsWeek -> originMonday.plus(page * 7, DateTimeUnit.DAY)
+            else -> originDate.plus(page, DateTimeUnit.DAY)
+        }
+    }
     val shownMonday = DateTimeFormatters.weekMonday(shownDate)
     val weekDates = remember(shownMonday) { (0..6).map { shownMonday.plus(it, DateTimeUnit.DAY) } }
 
@@ -504,28 +517,45 @@ fun ScheduleScreen(
 
             val showOverlayInspector = useDockedInspector && state.inspectedLesson != null
             val overlayBlurEnabled = rememberOverlayBlur()
-            val inspectorHazeState = remember { HazeState() }
-            val latestShift by rememberUpdatedState<(Int) -> Unit> { shiftPeriod(it) }
+            val inspectorProgress = remember { Animatable(if (showOverlayInspector) 1f else 0f) }
+            var warmingUpInspector by remember { mutableStateOf(false) }
+            var warmedUpInspector by remember { mutableStateOf(false) }
+
+            LaunchedEffect(useDockedInspector, overlayBlurEnabled) {
+                if (useDockedInspector && !warmedUpInspector) {
+                    withFrameNanos { }
+                    warmingUpInspector = true
+                    withFrameNanos { }
+                    warmingUpInspector = false
+                    warmedUpInspector = true
+                }
+            }
+            LaunchedEffect(showOverlayInspector) {
+                if (showOverlayInspector) {
+                    inspectorProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                    )
+                } else if (inspectorProgress.value > 0f) {
+                    inspectorProgress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+                    )
+                }
+            }
+
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .then(if (isWide) Modifier.horizontalSwipeScroll { dir -> latestShift(dir) } else Modifier),
+                    .clipToBounds(),
             ) {
-                val periodKey = SchedulePeriod(
-                    mode = state.scheduleMode,
-                    anchor = if (state.scheduleMode == ScheduleViewMode.WEEK) monday else state.selectedDate,
-                )
+                val isWeekMode = state.scheduleMode == ScheduleViewMode.WEEK
+                fun dateOfPage(page: Int, weekMode: Boolean): LocalDate {
+                    val base = if (weekMode) originMonday else originDate
+                    return base.plus((page - PAGER_HALF) * if (weekMode) 7 else 1, DateTimeUnit.DAY)
+                }
                 if (!isWide) {
-                    val isWeekMode = state.scheduleMode == ScheduleViewMode.WEEK
-                    val pageOrigin = if (isWeekMode) originMonday else originDate
-                    val targetPage = PAGER_HALF + if (isWeekMode) {
-                        originMonday.daysUntil(monday) / 7
-                    } else {
-                        originDate.daysUntil(state.selectedDate)
-                    }
-                    fun dateOfPage(page: Int): LocalDate =
-                        pageOrigin.plus((page - PAGER_HALF) * if (isWeekMode) 7 else 1, DateTimeUnit.DAY)
                     HorizontalPager(
                         state = pagerState,
                         modifier = Modifier.fillMaxSize(),
@@ -533,7 +563,7 @@ fun ScheduleScreen(
                         beyondViewportPageCount = 1,
                         key = { it },
                     ) { page ->
-                        val pageDate = dateOfPage(page)
+                        val pageDate = dateOfPage(page, isWeekMode)
                         if (isWeekMode) {
                             val pageWeek = remember(pageDate) { (0..6).map { pageDate.plus(it, DateTimeUnit.DAY) } }
                             PhoneWeekOverviewGrid(
@@ -586,161 +616,178 @@ fun ScheduleScreen(
                             )
                         }
                     }
-                    PagerDateSync(pagerState, targetPage) { page ->
-                        onShiftDays((page - targetPage) * if (isWeekMode) 7 else 1)
+                    PagerDateSync(pagerState, targetPageForState) { page ->
+                        onShiftDays((page - targetPageForState) * if (isWeekMode) 7 else 1)
                     }
                 } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(
-                            if (overlayBlurEnabled) {
-                                Modifier
-                                    .hazeSource(state = inspectorHazeState)
-                                    .background(MaterialTheme.colorScheme.background)
-                            } else {
-                                Modifier
-                            },
-                        ),
-                ) {
-                    AnimatedContent(
-                        targetState = periodKey,
-                        transitionSpec = {
-                            if (initialState.mode != targetState.mode) {
-                                fadeIn(tween(200)).togetherWith(fadeOut(tween(120)))
-                            } else {
-                                val forward = targetState.anchor > initialState.anchor
-                                val enter = slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) {
-                                    if (forward) it / 5 else -it / 5
-                                } + fadeIn(tween(220))
-                                val exit = slideOutHorizontally(tween(200)) {
-                                    if (forward) -it / 5 else it / 5
-                                } + fadeOut(tween(150))
-                                enter.togetherWith(exit)
-                            }
-                        },
-                        label = "schedulePeriod",
-                        modifier = Modifier.fillMaxSize(),
-                    ) { period ->
-                        if (period.mode == ScheduleViewMode.WEEK) {
-                            val periodWeek = remember(period.anchor) {
-                                (0..6).map { period.anchor.plus(it, DateTimeUnit.DAY) }
-                            }
-                            if (isWide) {
-                                val periodVisibleDates = remember(periodWeek, lessonsByDay, assignmentsByDay, state.selectedDate) {
-                                    visibleDatesOfWeek(periodWeek, lessonsByDay, assignmentsByDay, state.selectedDate)
-                                }
-                                WideWeekTimetable(
-                                    weekDates = periodVisibleDates,
-                                    todayDate = state.todayDate,
-                                    selectedDate = state.selectedDate,
-                                    inspectedLessonId = state.inspectedLesson?.id,
-                                    lessonsByDay = lessonsByDay,
-                                    assignmentsByDay = assignmentsByDay,
-                                    lessonIdsWithNotes = lessonIdsWithNotes,
-                                    courseIdsWithNotes = courseIdsWithNotes,
-                                    courseNamesWithNotes = courseNamesWithNotes,
-                                    nowMs = nowMs,
-                                    onSelectDay = { date ->
-                                        onSelectDate(date)
-                                        onDrillIntoDay(ScheduleViewMode.DAY)
-                                    },
-                                    onLessonClick = { lesson -> onInspectLesson(lesson) },
-                                    onAssignmentClick = onInspectAssignment,
-                                    onAddNote = { lesson -> onInspectLesson(lesson) },
-                                    onOpenCourse = weekOpenCourse,
-                                )
-                            } else {
-                                PhoneWeekOverviewGrid(
-                                    weekDates = periodWeek,
-                                    todayDate = state.todayDate,
-                                    selectedDate = state.selectedDate,
-                                    inspectedLessonId = state.inspectedLesson?.id,
-                                    lessonsByDay = lessonsByDay,
-                                    assignmentsByDay = assignmentsByDay,
-                                    lessonIdsWithNotes = lessonIdsWithNotes,
-                                    courseIdsWithNotes = courseIdsWithNotes,
-                                    courseNamesWithNotes = courseNamesWithNotes,
-                                    nowMs = nowMs,
-                                    onSelectDay = { date ->
-                                        onSelectDate(date)
-                                        onDrillIntoDay(ScheduleViewMode.DAY)
-                                    },
-                                    onLessonClick = { lesson -> onInspectLesson(lesson) },
-                                    onAssignmentClick = onInspectAssignment,
-                                    onAddNote = { lesson -> onInspectLesson(lesson) },
-                                    onOpenCourse = weekOpenCourse,
-                                )
-                            }
-                        } else {
-                            val day = period.anchor
-                            WideDayDiaryView(
-                                selectedDate = day,
-                                todayDate = state.todayDate,
-                                inspectedLessonId = state.inspectedLesson?.id,
-                                lessonIdsWithNotes = lessonIdsWithNotes,
-                                courseIdsWithNotes = courseIdsWithNotes,
-                                courseNamesWithNotes = courseNamesWithNotes,
-                                dayLessons = lessonsByDay[day].orEmpty().sortedBy { it.startEpochMs },
-                                dayAssignments = assignmentsByDay[day].orEmpty().sortedBy { it.dueEpochMs },
-                                nowMs = nowMs,
-                                onLessonClick = { lesson -> onInspectLesson(lesson) },
-                                onAssignmentClick = onInspectAssignment,
-                                onAddNote = { lesson -> onInspectLesson(lesson) },
-                                onOpenCourse = weekOpenCourse,
-                            )
-                        }
-                    }
-                }
-                }
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showOverlayInspector,
-                    enter = fadeIn(animationSpec = tween(180)),
-                    exit = fadeOut(animationSpec = tween(140)),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    val scrimSource = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .then(
+                                if (overlayBlurEnabled) {
+                                    Modifier
+                                        .hazeSource(state = inspectorHazeState)
+                                        .background(MaterialTheme.colorScheme.background)
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
+                        AnimatedContent(
+                            targetState = state.scheduleMode,
+                            transitionSpec = {
+                                fadeIn(tween(200)).togetherWith(fadeOut(tween(120)))
+                            },
+                            label = "wideScheduleMode",
+                            modifier = Modifier.fillMaxSize(),
+                        ) { mode ->
+                            val modeIsWeek = mode == ScheduleViewMode.WEEK
+                            val modePagerState = if (mode == state.scheduleMode) {
+                                pagerState
+                            } else {
+                                val fallbackTarget = PAGER_HALF + if (modeIsWeek) {
+                                    originMonday.daysUntil(monday) / 7
+                                } else {
+                                    originDate.daysUntil(state.selectedDate)
+                                }
+                                rememberPagerState(initialPage = fallbackTarget, pageCount = { PAGER_HALF * 2 })
+                            }
+                            HorizontalPager(
+                                state = modePagerState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pagerTouchpadScroll(modePagerState),
+                                pageSpacing = 16.dp,
+                                beyondViewportPageCount = 1,
+                                key = { it },
+                            ) { page ->
+                                val pageDate = dateOfPage(page, modeIsWeek)
+                                if (modeIsWeek) {
+                                    val periodWeek = remember(pageDate) {
+                                        (0..6).map { pageDate.plus(it, DateTimeUnit.DAY) }
+                                    }
+                                    val periodVisibleDates = remember(periodWeek, lessonsByDay, assignmentsByDay, state.selectedDate) {
+                                        visibleDatesOfWeek(periodWeek, lessonsByDay, assignmentsByDay, state.selectedDate)
+                                    }
+                                    WideWeekTimetable(
+                                        weekDates = periodVisibleDates,
+                                        todayDate = state.todayDate,
+                                        selectedDate = state.selectedDate,
+                                        inspectedLessonId = state.inspectedLesson?.id,
+                                        lessonsByDay = lessonsByDay,
+                                        assignmentsByDay = assignmentsByDay,
+                                        lessonIdsWithNotes = lessonIdsWithNotes,
+                                        courseIdsWithNotes = courseIdsWithNotes,
+                                        courseNamesWithNotes = courseNamesWithNotes,
+                                        nowMs = nowMs,
+                                        onSelectDay = { date ->
+                                            onSelectDate(date)
+                                            onDrillIntoDay(ScheduleViewMode.DAY)
+                                        },
+                                        onLessonClick = { lesson -> onInspectLesson(lesson) },
+                                        onAssignmentClick = onInspectAssignment,
+                                        onAddNote = { lesson -> onInspectLesson(lesson) },
+                                        onOpenCourse = weekOpenCourse,
+                                    )
+                                } else {
+                                    WideDayDiaryView(
+                                        selectedDate = pageDate,
+                                        todayDate = state.todayDate,
+                                        inspectedLessonId = state.inspectedLesson?.id,
+                                        lessonIdsWithNotes = lessonIdsWithNotes,
+                                        courseIdsWithNotes = courseIdsWithNotes,
+                                        courseNamesWithNotes = courseNamesWithNotes,
+                                        dayLessons = lessonsByDay[pageDate].orEmpty().sortedBy { it.startEpochMs },
+                                        dayAssignments = assignmentsByDay[pageDate].orEmpty().sortedBy { it.dueEpochMs },
+                                        nowMs = nowMs,
+                                        onLessonClick = { lesson -> onInspectLesson(lesson) },
+                                        onAssignmentClick = onInspectAssignment,
+                                        onAddNote = { lesson -> onInspectLesson(lesson) },
+                                        onOpenCourse = weekOpenCourse,
+                                    )
+                                }
+                            }
+                            if (mode == state.scheduleMode) {
+                                PagerDateSync(pagerState, targetPageForState) { page ->
+                                    onShiftDays((page - targetPageForState) * if (modeIsWeek) 7 else 1)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val isInspectorVisibleOrAnimating = showOverlayInspector || inspectorProgress.value > 0f
+                val scrimSource = remember { MutableInteractionSource() }
+                if (useDockedInspector && isInspectorVisibleOrAnimating) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = inspectorProgress.value }
                             .clip(RoundedCornerShape(18.dp))
                             .background(Color.Black.copy(alpha = if (colors.isLight) 0.12f else 0.30f))
                             .focusProperties { canFocus = false }
-                            .clickable(
-                                interactionSource = scrimSource,
-                                indication = null,
-                            ) {
-                                focusManager.clearFocus(force = true)
-                                onInspectLesson(null)
-                            },
+                            .then(
+                                if (showOverlayInspector) {
+                                    Modifier.clickable(
+                                        interactionSource = scrimSource,
+                                        indication = null,
+                                    ) {
+                                        focusManager.clearFocus(force = true)
+                                        onInspectLesson(null)
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     )
                 }
 
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showOverlayInspector,
-                    enter = slideInHorizontally(animationSpec = tween(180)) { it } + fadeIn(animationSpec = tween(180)),
-                    exit = slideOutHorizontally(animationSpec = tween(140)) { it } + fadeOut(animationSpec = tween(140)),
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                ) {
-                    lastInspectedLesson?.let { inspected ->
-                        val linkedNote = findLinkedNoteForLesson(inspected, state.notes)
-                        CompositionLocalProvider(
-                            LocalOverlayHazeState provides if (overlayBlurEnabled) inspectorHazeState else null,
-                        ) {
-                            LessonInspectorPanel(
-                                lesson = inspected,
-                                linkedNote = linkedNote,
-                                onSaveNote = onSaveNote,
-                                onClose = {
-                                    focusManager.clearFocus(force = true)
-                                    onInspectLesson(null)
-                                },
-                                onCheckLecturerPlan = onCheckLecturerPlan,
-                                onCheckRoomPlan = onCheckRoomPlan,
-                                onOpenCourses = onOpenCourses,
-                                modifier = Modifier.width(340.dp).fillMaxHeight(),
-                            )
-                        }
+                if (useDockedInspector) {
+                    val inspectorLesson = lastInspectedLesson ?: displayedLessons.firstOrNull() ?: WARMUP_PLACEHOLDER_LESSON
+                    val shouldRenderInspector = isInspectorVisibleOrAnimating || warmingUpInspector
+                    val linkedNote = findLinkedNoteForLesson(inspectorLesson, state.notes)
+                    CompositionLocalProvider(
+                        LocalOverlayHazeState provides if (overlayBlurEnabled) inspectorHazeState else null,
+                    ) {
+                        LessonInspectorPanel(
+                            lesson = inspectorLesson,
+                            linkedNote = linkedNote,
+                            onSaveNote = onSaveNote,
+                            onClose = {
+                                focusManager.clearFocus(force = true)
+                                onInspectLesson(null)
+                            },
+                            onCheckLecturerPlan = onCheckLecturerPlan,
+                            onCheckRoomPlan = onCheckRoomPlan,
+                            onOpenCourses = onOpenCourses,
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .focusProperties { canFocus = showOverlayInspector }
+                                .layout { measurable, constraints ->
+                                    val placeable = measurable.measure(constraints)
+                                    if (shouldRenderInspector) {
+                                        layout(placeable.width, placeable.height) {
+                                            placeable.placeRelative(0, 0)
+                                        }
+                                    } else {
+                                        layout(0, 0) {}
+                                    }
+                                }
+                                .graphicsLayer {
+                                    if (isInspectorVisibleOrAnimating) {
+                                        val p = inspectorProgress.value
+                                        alpha = p
+                                        translationX = (1f - p) * size.width
+                                    } else if (warmingUpInspector) {
+                                        alpha = 0.005f
+                                        translationX = 0f
+                                    } else {
+                                        alpha = 0f
+                                    }
+                                }
+                                .width(340.dp)
+                                .fillMaxHeight(),
+                        )
                     }
                 }
             }
@@ -748,7 +795,21 @@ fun ScheduleScreen(
     }
 }
 
-private data class SchedulePeriod(val mode: ScheduleViewMode, val anchor: LocalDate)
+private val WARMUP_PLACEHOLDER_LESSON = Lesson(
+    id = "__warmup_inspector__",
+    planId = "me",
+    courseId = null,
+    courseName = "Podgląd zajęć",
+    classType = "Wykład",
+    groupNo = 1,
+    startEpochMs = 1_764_576_000_000L,
+    endEpochMs = 1_764_581_400_000L,
+    room = "101",
+    building = "AEiI",
+    lecturers = "Prowadzący",
+    unitId = null,
+    fetchedAtEpochMs = 0L,
+)
 
 /** Mon-Fri, extended to Saturday/Sunday only when those days have events or are selected. */
 /** Hint for the empty-day state: when the next lesson day is. */
@@ -786,58 +847,114 @@ private const val PAGER_HALF = 20_000
 private val EPOCH_DATE = LocalDate(1970, 1, 1)
 
 /**
- * Desktop touchpad / Shift+wheel horizontal scrolling -> one prev/next step per gesture.
- * Accumulates horizontal delta, fires once past the threshold, then stays locked until no
- * horizontal scroll events arrived for [GESTURE_END_MS] (so touchpad inertia doesn't repeat).
+ * Desktop touchpad / Shift+wheel horizontal scrolling -> drives [HorizontalPager] live with the
+ * scroll gesture and settles smoothly with a 220ms eased animation when fingers lift.
+ * Clamped to +/-1 page per continuous gesture so touchpad inertia never skips multiple periods.
  * Vertical scrolling (|dy| >= |dx|) is left untouched.
  */
-private fun Modifier.horizontalSwipeScroll(onStep: (direction: Int) -> Unit): Modifier = pointerInput(Unit) {
-    awaitPointerEventScope {
-        var accum = 0f
-        var locked = false
+@Composable
+private fun Modifier.pagerTouchpadScroll(pagerState: PagerState): Modifier {
+    val scope = rememberCoroutineScope()
+    val latestPager by rememberUpdatedState(pagerState)
+    return pointerInput(pagerState) {
         var lastMs = 0L
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            if (event.type != PointerEventType.Scroll) continue
-            val change = event.changes.firstOrNull() ?: continue
-            val d = change.scrollDelta
-            if (abs(d.x) <= abs(d.y)) continue
-            val now = change.uptimeMillis
-            if (now - lastMs > GESTURE_END_MS) {
-                accum = 0f
-                locked = false
-            }
-            lastMs = now
-            change.consume()
-            if (locked) continue
-            accum += d.x
-            if (abs(accum) >= SWIPE_THRESHOLD) {
-                onStep(if (accum > 0f) 1 else -1)
-                locked = true
-                accum = 0f
+        var gestureStartPage = pagerState.currentPage
+        var gestureSettled = false
+        var settleJob: kotlinx.coroutines.Job? = null
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Final)
+                if (event.type != PointerEventType.Scroll) continue
+                val change = event.changes.firstOrNull() ?: continue
+                if (change.isConsumed) continue
+                val d = change.scrollDelta
+                if (abs(d.x) <= abs(d.y) || abs(d.x) < 1e-4f) continue
+
+                val now = change.uptimeMillis
+                val pager = latestPager
+                if (now - lastMs > GESTURE_END_MS) {
+                    gestureStartPage = pager.currentPage
+                    gestureSettled = false
+                }
+                lastMs = now
+                change.consume()
+                if (gestureSettled) continue
+
+                val pageWidth = size.width.toFloat().coerceAtLeast(1f)
+                val stepPx = (pageWidth * 0.22f).coerceIn(120f, 340f)
+                val rawDeltaPx = d.x * stepPx
+                val currentTotalOffset = (pager.currentPage - gestureStartPage) + pager.currentPageOffsetFraction
+                val maxOffset = 0.92f
+                val allowedDeltaPages = if (rawDeltaPx > 0f) {
+                    (maxOffset - currentTotalOffset).coerceAtLeast(0f)
+                } else {
+                    (-maxOffset - currentTotalOffset).coerceAtMost(0f)
+                }
+                val clampedDeltaPx = if (abs(rawDeltaPx / pageWidth) > abs(allowedDeltaPages)) {
+                    allowedDeltaPages * pageWidth
+                } else {
+                    rawDeltaPx
+                }
+
+                settleJob?.cancel()
+                scope.launch {
+                    if (abs(clampedDeltaPx) > 0.5f) {
+                        pager.scroll(MutatePriority.UserInput) { scrollBy(clampedDeltaPx) }
+                    }
+                }
+                settleJob = scope.launch {
+                    kotlinx.coroutines.delay(110L)
+                    gestureSettled = true
+                    val totalMoved = (pager.currentPage - gestureStartPage) + pager.currentPageOffsetFraction
+                    val target = when {
+                        totalMoved > 0.12f -> gestureStartPage + 1
+                        totalMoved < -0.12f -> gestureStartPage - 1
+                        else -> gestureStartPage
+                    }.coerceIn(0, pager.pageCount - 1)
+                    pager.animateScrollToPage(
+                        page = target,
+                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                    )
+                }
             }
         }
     }
 }
 
 private const val GESTURE_END_MS = 180L
-private const val SWIPE_THRESHOLD = 1.0f
 
-/** Keeps a phone pager and the selected date in sync in both directions. */
+/** Keeps a pager and the selected date in sync in both directions. */
 @Composable
 private fun PagerDateSync(pagerState: PagerState, targetPage: Int, onSettled: (Int) -> Unit) {
     val latestTarget by rememberUpdatedState(targetPage)
     val latestSettled by rememberUpdatedState(onSettled)
     val dragged by pagerState.interactionSource.collectIsDraggedAsState()
+    var programmaticTarget by remember { mutableStateOf<Int?>(null) }
     // Selected date changed from outside (strip, calendar, Today, arrows) -> animate the pager.
     // Never fight a finger that is already dragging again (VM echo of the previous swipe).
     LaunchedEffect(targetPage) {
-        if (pagerState.currentPage != targetPage && !dragged) pagerState.animateScrollToPage(targetPage)
+        if (pagerState.currentPage != targetPage && !dragged) {
+            programmaticTarget = targetPage
+            try {
+                val delta = targetPage - pagerState.currentPage
+                if (abs(delta) > 2) {
+                    pagerState.scrollToPage(targetPage - if (delta > 0) 1 else -1)
+                }
+                pagerState.animateScrollToPage(
+                    page = targetPage,
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                )
+            } finally {
+                programmaticTarget = null
+            }
+        }
     }
     // User swiped and the pager settled on another page -> report to the selected date.
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
-            if (page != latestTarget) latestSettled(page)
+            if (programmaticTarget == null && page != latestTarget) {
+                latestSettled(page)
+            }
         }
     }
 }
