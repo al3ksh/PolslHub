@@ -54,11 +54,14 @@ Przy pierwszym uruchomieniu logujesz się do USOS-a przez stronę uczelni (OAuth
 
 **Oceny i poczta**
 - oceny z USOS i Moodle z oznaczaniem nowych
-- poczta uczelniana (Outlook) z licznikiem nieprzeczytanych
+- poczta uczelniana (Outlook) z licznikiem nieprzeczytanych; na Windowsie wbudowana w aplikację (Edge WebView2, logujesz się na stronie Microsoftu), a gdy WebView2 jest niedostępny, otwiera się w osobnym oknie
 
 **Na co dzień**
 - Android: widget „Najbliższe zajęcia” (matowe szkło, kolory z motywu aplikacji), synchronizacja w tle, przypomnienia przed zajęciami
-- Desktop: zasobnik systemowy, autostart, paleta poleceń, skróty klawiaturowe (`←` `→` `T` `D` `W`, `Alt+←`)
+- Desktop: paleta poleceń, skróty klawiaturowe (`←` `→` `T` `D` `W`, `Alt+←`), przewijanie tygodni gestem na touchpadzie (jedna strona na gest)
+- Windows: menu zasobnika (następne zajęcia, odśwież teraz, przywróć pozycję okna, uruchamianie z systemem, zakończ); opcja **„Uruchamiaj z systemem”** startuje aplikację schowaną w zasobniku, więc powiadomienia działają w tle
+- Powiadomienia na komputerze: natywne powiadomienia Windows lub w aplikacji; ustawienie **„Styl powiadomień”** (Automatycznie / Systemowe / W aplikacji)
+- Synchronizacja: lekkie sprawdzanie w tle co 6 godzin, a **status synchronizacji** w Ustawieniach pokazuje ostatnie i następne sprawdzenie oraz ostatnią pełną synchronizację semestru
 - notatki z opcjonalną synchronizacją (REST lub WebDAV)
 - 10 motywów z matowym szkłem, jasne i ciemne
 

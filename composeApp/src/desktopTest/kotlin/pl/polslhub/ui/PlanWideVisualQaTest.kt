@@ -219,7 +219,7 @@ class PlanWideVisualQaTest {
                     vm.uiState.first { it.plans.size == 2 && it.activePlanLessons.size >= 12 && it.isUsosLoggedIn }
                 }
 
-                val density = 1.5f
+                val density = System.getenv("POLSLHUB_QA_DENSITY")?.toFloatOrNull() ?: 1.5f
                 val widthDp = 1220
                 val heightDp = 820
                 val scene = ImageComposeScene(
