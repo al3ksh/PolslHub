@@ -273,13 +273,14 @@ fun ScheduleScreen(
     } else {
         originDate.daysUntil(state.selectedDate)
     }
+    val selectedDowOffset = monday.daysUntil(state.selectedDate)
     // targetPage: follows the finger (flips once the drag passes the snap threshold) and the
     // destination of programmatic animations; it is a derived state so it only changes per page.
     val shownDate: LocalDate = run {
         val page = pagerState.targetPage - PAGER_HALF
         when {
             pagerState.targetPage == targetPageForState -> state.selectedDate
-            pagerIsWeek -> originMonday.plus(page * 7, DateTimeUnit.DAY)
+            pagerIsWeek -> originMonday.plus(page * 7 + selectedDowOffset, DateTimeUnit.DAY)
             else -> originDate.plus(page, DateTimeUnit.DAY)
         }
     }
@@ -652,11 +653,15 @@ fun ScheduleScreen(
                                 }
                                 rememberPagerState(initialPage = fallbackTarget, pageCount = { PAGER_HALF * 2 })
                             }
+                            var touchpadGestureActive by remember(modePagerState) { mutableStateOf(false) }
                             HorizontalPager(
                                 state = modePagerState,
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .pagerTouchpadScroll(modePagerState),
+                                    .pagerTouchpadScroll(
+                                        pagerState = modePagerState,
+                                        onTouchpadActiveChange = { touchpadGestureActive = it },
+                                    ),
                                 pageSpacing = 16.dp,
                                 beyondViewportPageCount = 1,
                                 key = { it },
@@ -666,13 +671,16 @@ fun ScheduleScreen(
                                     val periodWeek = remember(pageDate) {
                                         (0..6).map { pageDate.plus(it, DateTimeUnit.DAY) }
                                     }
-                                    val periodVisibleDates = remember(periodWeek, lessonsByDay, assignmentsByDay, state.selectedDate) {
-                                        visibleDatesOfWeek(periodWeek, lessonsByDay, assignmentsByDay, state.selectedDate)
+                                    val pageSelectedDate = remember(pageDate, selectedDowOffset) {
+                                        pageDate.plus(selectedDowOffset, DateTimeUnit.DAY)
+                                    }
+                                    val periodVisibleDates = remember(periodWeek, lessonsByDay, assignmentsByDay, pageSelectedDate) {
+                                        visibleDatesOfWeek(periodWeek, lessonsByDay, assignmentsByDay, pageSelectedDate)
                                     }
                                     WideWeekTimetable(
                                         weekDates = periodVisibleDates,
                                         todayDate = state.todayDate,
-                                        selectedDate = state.selectedDate,
+                                        selectedDate = pageSelectedDate,
                                         inspectedLessonId = state.inspectedLesson?.id,
                                         lessonsByDay = lessonsByDay,
                                         assignmentsByDay = assignmentsByDay,
@@ -708,7 +716,11 @@ fun ScheduleScreen(
                                 }
                             }
                             if (mode == state.scheduleMode) {
-                                PagerDateSync(pagerState, targetPageForState) { page ->
+                                PagerDateSync(
+                                    pagerState = pagerState,
+                                    targetPage = targetPageForState,
+                                    touchpadActive = touchpadGestureActive,
+                                ) { page ->
                                     onShiftDays((page - targetPageForState) * if (modeIsWeek) 7 else 1)
                                 }
                             }
@@ -947,12 +959,17 @@ internal class DiscreteTouchpadPagerStateMachine(
  * Vertical scrolling (|dy| >= |dx|) is left untouched.
  */
 @Composable
-private fun Modifier.pagerTouchpadScroll(pagerState: PagerState): Modifier {
+private fun Modifier.pagerTouchpadScroll(
+    pagerState: PagerState,
+    onTouchpadActiveChange: (Boolean) -> Unit = {},
+): Modifier {
     val scope = rememberCoroutineScope()
     val latestPager by rememberUpdatedState(pagerState)
+    val latestActiveChange by rememberUpdatedState(onTouchpadActiveChange)
     return pointerInput(pagerState) {
         val stateMachine = DiscreteTouchpadPagerStateMachine()
         var anchorPage = pagerState.targetPage
+        var gestureBaseOffsetPx = 0f
         var scrollJob: kotlinx.coroutines.Job? = null
         var animJob: kotlinx.coroutines.Job? = null
         var quietJob: kotlinx.coroutines.Job? = null
@@ -968,6 +985,11 @@ private fun Modifier.pagerTouchpadScroll(pagerState: PagerState): Modifier {
                 val wasIdle = stateMachine.phase == TouchpadSwipePhase.Idle
                 val pager = latestPager
                 val pageWidth = size.width.toFloat().coerceAtLeast(1f)
+                val layoutInfo = pager.layoutInfo
+                val pageStepPx = (layoutInfo.pageSize + layoutInfo.pageSpacing)
+                    .takeIf { it > 0 }
+                    ?.toFloat()
+                    ?: pageWidth
                 val now = change.uptimeMillis
                 val timedOutFromPrev = !wasIdle &&
                     stateMachine.lastEventMs != Long.MIN_VALUE &&
@@ -984,7 +1006,9 @@ private fun Modifier.pagerTouchpadScroll(pagerState: PagerState): Modifier {
                 change.consume()
 
                 if (wasIdle || timedOutFromPrev) {
-                    anchorPage = pager.targetPage.coerceIn(0, pager.pageCount - 1)
+                    val maxPage = (pager.pageCount - 1).coerceAtLeast(0)
+                    anchorPage = pager.targetPage.coerceIn(0, maxPage)
+                    gestureBaseOffsetPx = ((pager.currentPage - anchorPage) + pager.currentPageOffsetFraction) * pageStepPx
                 }
 
                 quietJob?.cancel()
@@ -999,25 +1023,38 @@ private fun Modifier.pagerTouchpadScroll(pagerState: PagerState): Modifier {
                     if (timeoutEffect == TouchpadSwipeEffect.SpringBack) {
                         scrollJob?.cancel()
                         animJob?.cancel()
-                        val backTarget = anchorPage.coerceIn(0, pager.pageCount - 1)
+                        val maxPage = (pager.pageCount - 1).coerceAtLeast(0)
+                        val backTarget = anchorPage.coerceIn(0, maxPage)
                         animJob = scope.launch {
-                            pager.animateScrollToPage(
-                                page = backTarget,
-                                animationSpec = tween(durationMillis = PAGER_ANIMATION_MS, easing = FastOutSlowInEasing),
-                            )
+                            try {
+                                pager.animateScrollToPage(
+                                    page = backTarget,
+                                    animationSpec = tween(durationMillis = PAGER_ANIMATION_MS, easing = FastOutSlowInEasing),
+                                )
+                            } finally {
+                                if (stateMachine.phase == TouchpadSwipePhase.Idle) {
+                                    latestActiveChange(false)
+                                }
+                            }
                         }
+                    } else if (animJob?.isActive != true) {
+                        latestActiveChange(false)
                     }
                 }
 
                 when (effect) {
                     is TouchpadSwipeEffect.RubberBand -> {
-                        val targetOffsetPx = effect.offsetPx
+                        latestActiveChange(true)
+                        val maxRubberBandPx = pageWidth * 0.15f
+                        val minBound = minOf(-maxRubberBandPx, gestureBaseOffsetPx)
+                        val maxBound = maxOf(maxRubberBandPx, gestureBaseOffsetPx)
+                        val targetOffsetPx = (gestureBaseOffsetPx + effect.offsetPx).coerceIn(minBound, maxBound)
                         val baseAnchor = anchorPage
                         scrollJob?.cancel()
                         animJob?.cancel()
                         scrollJob = scope.launch {
                             val currentOffsetPx =
-                                ((pager.currentPage - baseAnchor) + pager.currentPageOffsetFraction) * pageWidth
+                                ((pager.currentPage - baseAnchor) + pager.currentPageOffsetFraction) * pageStepPx
                             val delta = targetOffsetPx - currentOffsetPx
                             if (abs(delta) > 0.5f) {
                                 pager.scroll(MutatePriority.UserInput) { scrollBy(delta) }
@@ -1025,14 +1062,22 @@ private fun Modifier.pagerTouchpadScroll(pagerState: PagerState): Modifier {
                         }
                     }
                     is TouchpadSwipeEffect.Commit -> {
+                        latestActiveChange(true)
                         scrollJob?.cancel()
                         animJob?.cancel()
-                        val targetPage = (anchorPage + effect.direction).coerceIn(0, pager.pageCount - 1)
+                        val maxPage = (pager.pageCount - 1).coerceAtLeast(0)
+                        val targetPage = (anchorPage + effect.direction).coerceIn(0, maxPage)
                         animJob = scope.launch {
-                            pager.animateScrollToPage(
-                                page = targetPage,
-                                animationSpec = tween(durationMillis = PAGER_ANIMATION_MS, easing = FastOutSlowInEasing),
-                            )
+                            try {
+                                pager.animateScrollToPage(
+                                    page = targetPage,
+                                    animationSpec = tween(durationMillis = PAGER_ANIMATION_MS, easing = FastOutSlowInEasing),
+                                )
+                            } finally {
+                                if (stateMachine.phase == TouchpadSwipePhase.Idle) {
+                                    latestActiveChange(false)
+                                }
+                            }
                         }
                     }
                     TouchpadSwipeEffect.Swallow, TouchpadSwipeEffect.SpringBack, TouchpadSwipeEffect.Ignore -> Unit
@@ -1047,15 +1092,21 @@ private const val PAGER_ANIMATION_MS = 220
 
 /** Keeps a pager and the selected date in sync in both directions. */
 @Composable
-private fun PagerDateSync(pagerState: PagerState, targetPage: Int, onSettled: (Int) -> Unit) {
+private fun PagerDateSync(
+    pagerState: PagerState,
+    targetPage: Int,
+    touchpadActive: Boolean = false,
+    onSettled: (Int) -> Unit,
+) {
     val latestTarget by rememberUpdatedState(targetPage)
     val latestSettled by rememberUpdatedState(onSettled)
+    val latestTouchpadActive by rememberUpdatedState(touchpadActive)
     val dragged by pagerState.interactionSource.collectIsDraggedAsState()
     var programmaticTarget by remember { mutableStateOf<Int?>(null) }
     // Selected date changed from outside (strip, calendar, Today, arrows) -> animate the pager.
     // Never fight a finger that is already dragging again (VM echo of the previous swipe).
     LaunchedEffect(targetPage) {
-        if (pagerState.currentPage != targetPage && !dragged) {
+        if (pagerState.currentPage != targetPage && !dragged && !latestTouchpadActive) {
             programmaticTarget = targetPage
             try {
                 val delta = targetPage - pagerState.currentPage
@@ -1073,8 +1124,10 @@ private fun PagerDateSync(pagerState: PagerState, targetPage: Int, onSettled: (I
     }
     // User swiped and the pager settled on another page -> report to the selected date.
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }.collect { page ->
-            if (programmaticTarget == null && page != latestTarget) {
+        snapshotFlow {
+            Triple(pagerState.settledPage, programmaticTarget, latestTouchpadActive)
+        }.collect { (page, progTarget, tpActive) ->
+            if (progTarget == null && !tpActive && page != latestTarget) {
                 latestSettled(page)
             }
         }

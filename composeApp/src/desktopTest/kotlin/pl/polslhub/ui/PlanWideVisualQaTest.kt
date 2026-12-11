@@ -4,7 +4,13 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsOwner
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
+import kotlin.math.abs
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -488,6 +494,387 @@ class PlanWideVisualQaTest {
                     scene.sendPointerEvent(PointerEventType.Press, planBtnPos)
                     scene.sendPointerEvent(PointerEventType.Release, planBtnPos)
                     capture("wide_plan_light_frosted_menu.png", frames = 6)
+                } finally {
+                    scene.close()
+                }
+            } finally {
+                vm.close()
+                vmScope.cancel()
+            }
+        } finally {
+            DateTimeFormatters.fixedNowMsForTests = null
+            container.close()
+        }
+    }
+
+    @Test
+    fun wideWeekTouchpadSwipeAndSpringBackHaveNoDiscontinuity() = runBlocking {
+        val outputDirProp = System.getenv("POLSLHUB_QA_SCREENSHOT_DIR")?.takeIf { it.isNotBlank() }
+            ?: System.getProperty("polslhub.qa.screenshotDir")?.takeIf { it.isNotBlank() }
+        val outputDir = outputDirProp?.let { File(it).apply { mkdirs() } }
+
+        val mockHttp = HttpClient(MockEngine) {
+            expectSuccess = false
+            engine { addHandler { respond("{}", HttpStatusCode.OK) } }
+        }
+        val secretStore = WidePlanQaSecretStore().apply {
+            put(UsosOAuthClient.KEY_ACCESS_TOKEN, "qa-sample-token-placeholder")
+            put(UsosOAuthClient.KEY_ACCESS_SECRET, "qa-sample-secret-placeholder")
+        }
+        val bridge = WidePlanQaPlatformBridge()
+        val container = AppContainer(
+            driverFactory = InMemoryDatabaseDriverFactory(),
+            secretStore = secretStore,
+            platformBridge = bridge,
+            fileSaver = bridge,
+            oauthCallbackProvider = WidePlanQaOAuthCallbackProvider(),
+            customHttpClient = mockHttp,
+        )
+
+        val today = LocalDate(2026, 12, 1) // Tuesday of ISO week 49
+        val mon49 = DateTimeFormatters.weekMonday(today) // 2026-11-30
+        val mon48 = mon49.plus(-7, DateTimeUnit.DAY)
+        val mon50 = mon49.plus(7, DateTimeUnit.DAY)
+        val mon51 = mon49.plus(14, DateTimeUnit.DAY)
+        fun atTimeMs(date: LocalDate, hour: Int, minute: Int): Long =
+            date.atTime(hour, minute, 0).toInstant(DateTimeFormatters.WARSAW_TZ).toEpochMilliseconds()
+        val fixedNowMs = atTimeMs(today, 12, 12)
+        DateTimeFormatters.fixedNowMsForTests = fixedNowMs
+
+        try {
+            val db = container.database
+            db.planQueries.upsertPlan(
+                id = "me",
+                name = "Mój plan",
+                kind = PlanKind.ME.dbValue,
+                source = "me",
+                is_active = 1L,
+                last_synced_at = fixedNowMs - 10L * 60_000L,
+            )
+
+            val weeklyFixtures = listOf(
+                Triple("w48_a", mon48, "Analiza Matematyczna W48"),
+                Triple("w49_a", mon49, "Systemy Operacyjne W49"),
+                Triple("w49_b", mon49.plus(2, DateTimeUnit.DAY), "Bazy Danych W49"),
+                Triple("w50_a", mon50, "Fizyka Kwantowa W50"),
+                Triple("w50_b", mon50.plus(1, DateTimeUnit.DAY), "Algorytmy W50"),
+                Triple("w51_a", mon51, "Grafika Komputerowa W51"),
+            )
+            weeklyFixtures.forEachIndexed { idx, (id, date, title) ->
+                val startMs = atTimeMs(date, 8, 30)
+                db.planQueries.upsertLesson(
+                    id = id,
+                    plan_id = "me",
+                    course_id = "INF-${200 + idx}",
+                    course_name = title,
+                    class_type = "Wykład",
+                    group_no = 1L,
+                    start_epoch_ms = startMs,
+                    end_epoch_ms = startMs + 90L * 60_000L,
+                    room = "10$idx",
+                    building = "Wydział AEiI",
+                    lecturers = "dr hab. inż. Marek Nowak",
+                    unit_id = "u_$id",
+                    fetched_at = fixedNowMs,
+                )
+            }
+
+            val vmScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val vm = PolslHubViewModel(
+                container = container,
+                clockMillis = { fixedNowMs },
+                externalScope = vmScope,
+            )
+            try {
+                withTimeout(5_000L) {
+                    vm.uiState.first { it.activePlanLessons.size == weeklyFixtures.size && it.isUsosLoggedIn }
+                }
+
+                val density = 1.5f
+                val widthDp = 1220
+                val heightDp = 820
+                val sceneWidthPx = widthDp * density
+                val scene = ImageComposeScene(
+                    width = sceneWidthPx.toInt(),
+                    height = (heightDp * density).toInt(),
+                    density = Density(density),
+                    coroutineContext = Dispatchers.Unconfined,
+                    content = { App(container = container, viewModelOverride = vm) },
+                )
+                var nanoTime = 0L
+
+                fun allSemantics(): List<SemanticsNode> {
+                    val composeScene = ImageComposeScene::class.java.getDeclaredField("scene")
+                        .apply { isAccessible = true }
+                        .get(scene)
+                    val mainOwner = composeScene.javaClass.getDeclaredField("mainOwner")
+                        .apply { isAccessible = true }
+                        .get(composeScene)
+                    val owner = mainOwner.javaClass.getMethod("getSemanticsOwner")
+                        .invoke(mainOwner) as SemanticsOwner
+                    return owner.getAllSemanticsNodes(mergingEnabled = false)
+                }
+
+                fun SemanticsNode.joinedText(): String? =
+                    config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }
+
+                fun findTextNode(predicate: (String) -> Boolean): SemanticsNode? =
+                    allSemantics().firstOrNull { node ->
+                        val t = node.joinedText() ?: return@firstOrNull false
+                        predicate(t)
+                    }
+
+                fun findVisibleTextNodes(viewportLeftPx: Float, predicate: (String) -> Boolean): List<SemanticsNode> =
+                    allSemantics().filter { node ->
+                        val t = node.joinedText() ?: return@filter false
+                        if (!predicate(t)) return@filter false
+                        val b = node.boundsInRoot
+                        b.width > 0f && b.right > viewportLeftPx + 2f && b.left < sceneWidthPx - 2f
+                    }
+
+                fun countChanges(values: List<String>): Int =
+                    values.zipWithNext().count { (a, b) -> a != b }
+
+                try {
+                    vm.setThemePreset(ThemePreset.OBSIDIAN)
+                    vm.selectDestination(AppDestination.TIMETABLE)
+                    vm.selectScheduleMode(ScheduleViewMode.WEEK)
+                    vm.selectDate(today)
+                    vm.inspectLesson(null)
+                    repeat(6) {
+                        scene.render(nanoTime)
+                        nanoTime += 50_000_000L
+                    }
+
+                    val initialW49Node = findTextNode { it == "Systemy Operacyjne W49" }
+                        ?: error("Expected W49 lesson node at rest")
+                    val initialHeaderNode = findTextNode { it.startsWith("TYDZIEŃ ") }
+                        ?: error("Expected header eyebrow node")
+                    val viewportLeftPx = initialHeaderNode.boundsInRoot.left
+                    val restX = initialW49Node.boundsInRoot.left
+                    val restY = initialW49Node.boundsInRoot.top
+                    val scrollCenter = Offset(700f * density, 400f * density)
+
+                    // 1) Forward swipe (Week 49 -> Week 50) with rubber-band + commit + momentum tail + settle.
+                    val swipeDeltas = listOf(0.25f, 0.25f, 0.55f, 0.70f, 0.50f, 0.35f, 0.20f, 0.10f, 0.05f)
+                    val headers = mutableListOf<String>()
+                    val w49Positions = mutableListOf<Float>()
+                    val w50Positions = mutableListOf<Pair<Float, Float>>()
+                    var capturedMid = false
+
+                    fun sampleFrame() {
+                        val header = findTextNode { it.startsWith("TYDZIEŃ ") }?.joinedText()
+                            ?: error("Missing header eyebrow during swipe")
+                        headers += header
+
+                        val thirdWeekNodes = findVisibleTextNodes(viewportLeftPx) {
+                            it.contains("W48") || it.contains("W51")
+                        }
+                        assertTrue(
+                            thirdWeekNodes.isEmpty(),
+                            "Third week content leaked into viewport: ${thirdWeekNodes.mapNotNull { it.joinedText() }}",
+                        )
+
+                        findVisibleTextNodes(viewportLeftPx) { it == "Systemy Operacyjne W49" }
+                            .firstOrNull()
+                            ?.let { w49Positions += it.boundsInRoot.left }
+
+                        findVisibleTextNodes(viewportLeftPx) { it == "Fizyka Kwantowa W50" }
+                            .firstOrNull()
+                            ?.let { w50Positions += it.boundsInRoot.left to it.boundsInRoot.top }
+                    }
+
+                    for (dx in swipeDeltas) {
+                        scene.sendPointerEvent(
+                            eventType = PointerEventType.Scroll,
+                            position = scrollCenter,
+                            scrollDelta = Offset(dx, 0f),
+                            timeMillis = nanoTime / 1_000_000L,
+                        )
+                        val img = scene.render(nanoTime)
+                        nanoTime += 16_000_000L
+                        sampleFrame()
+                        if (!capturedMid && w50Positions.isNotEmpty()) {
+                            capturedMid = true
+                            if (outputDir != null) {
+                                File(outputDir, "wide_plan_swipe_mid.png")
+                                    .writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+                            }
+                        }
+                    }
+
+                    repeat(45) {
+                        val img = scene.render(nanoTime)
+                        nanoTime += 16_000_000L
+                        sampleFrame()
+                        if (it == 44 && outputDir != null) {
+                            File(outputDir, "wide_plan_swipe_settled.png")
+                                .writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+                        }
+                    }
+
+                    assertEquals(today.plus(7, DateTimeUnit.DAY), vm.uiState.value.selectedDate)
+                    assertTrue(
+                        countChanges(headers) <= 1,
+                        "Header changed more than once during swipe: $headers",
+                    )
+                    assertTrue(headers.last().startsWith("TYDZIEŃ 50"), "Expected final header TYDZIEŃ 50, got ${headers.last()}")
+
+                    // Page offset must be monotonically non-increasing (moving left) with no backward snap.
+                    assertTrue(w49Positions.size >= 2, "Expected W49 visible across rubber-band/commit frames")
+                    for (i in 1 until w49Positions.size) {
+                        assertTrue(
+                            w49Positions[i] <= w49Positions[i - 1] + 0.5f,
+                            "W49 jumped backward at frame $i: ${w49Positions[i - 1]} -> ${w49Positions[i]}",
+                        )
+                    }
+                    assertTrue(w50Positions.size >= 3, "Expected W50 visible across commit/settle frames")
+                    for (i in 1 until w50Positions.size) {
+                        assertTrue(
+                            w50Positions[i].first <= w50Positions[i - 1].first + 0.5f,
+                            "W50 jumped backward at frame $i: ${w50Positions[i - 1].first} -> ${w50Positions[i].first}",
+                        )
+                    }
+                    val settledW50 = w50Positions.last()
+                    assertTrue(
+                        abs(settledW50.first - restX) < 1.5f,
+                        "Settled W50 X (${settledW50.first}) should match initial W49 X ($restX)",
+                    )
+                    assertTrue(
+                        abs(settledW50.second - restY) < 1.5f,
+                        "Settled W50 Y (${settledW50.second}) should preserve vertical scroll ($restY)",
+                    )
+                    // Once settled, later frames (including post-debounce date sync) must not shift X or Y.
+                    val settledTail = w50Positions.takeLast(10)
+                    for ((x, y) in settledTail) {
+                        assertTrue(abs(x - settledW50.first) < 0.5f, "Post-settle X shifted: $x vs ${settledW50.first}")
+                        assertTrue(abs(y - settledW50.second) < 0.5f, "Post-settle Y shifted: $y vs ${settledW50.second}")
+                    }
+
+                    // 2) Tiny swipe under threshold -> rubber-band + continuous spring-back, header unchanged.
+                    val rbHeaders = mutableListOf<String>()
+                    val rbW50X = mutableListOf<Float>()
+                    val tinyDeltas = listOf(0.20f, 0.15f)
+                    for (dx in tinyDeltas) {
+                        scene.sendPointerEvent(
+                            eventType = PointerEventType.Scroll,
+                            position = scrollCenter,
+                            scrollDelta = Offset(dx, 0f),
+                            timeMillis = nanoTime / 1_000_000L,
+                        )
+                        scene.render(nanoTime)
+                        nanoTime += 16_000_000L
+                        rbHeaders += findTextNode { it.startsWith("TYDZIEŃ ") }?.joinedText().orEmpty()
+                        findVisibleTextNodes(viewportLeftPx) { it == "Fizyka Kwantowa W50" }
+                            .firstOrNull()
+                            ?.let { rbW50X += it.boundsInRoot.left }
+                    }
+                    assertTrue(rbW50X.last() < settledW50.first - 2f, "Expected rubber-band displacement left")
+
+                    repeat(40) {
+                        scene.render(nanoTime)
+                        nanoTime += 16_000_000L
+                        rbHeaders += findTextNode { it.startsWith("TYDZIEŃ ") }?.joinedText().orEmpty()
+                        findVisibleTextNodes(viewportLeftPx) { it == "Fizyka Kwantowa W50" }
+                            .firstOrNull()
+                            ?.let { rbW50X += it.boundsInRoot.left }
+                    }
+                    assertEquals(0, countChanges(rbHeaders), "Header must not change on rubber-band spring-back: $rbHeaders")
+                    val minXIndex = rbW50X.indices.minByOrNull { rbW50X[it] } ?: 0
+                    for (i in minXIndex + 1 until rbW50X.size) {
+                        assertTrue(
+                            rbW50X[i] >= rbW50X[i - 1] - 0.5f,
+                            "Spring-back reversed at frame $i: ${rbW50X[i - 1]} -> ${rbW50X[i]}",
+                        )
+                    }
+                    assertTrue(
+                        abs(rbW50X.last() - settledW50.first) < 1.0f,
+                        "Spring-back did not return cleanly to rest X: ${rbW50X.last()} vs ${settledW50.first}",
+                    )
+                    assertEquals(today.plus(7, DateTimeUnit.DAY), vm.uiState.value.selectedDate)
+
+                    // 3) Saturday selectedDate swipe (W49 Sat -> W50 Sat): column widths/positions must not jump at settle.
+                    val sat49 = mon49.plus(5, DateTimeUnit.DAY)
+                    vm.selectDate(sat49)
+                    repeat(25) {
+                        scene.render(nanoTime)
+                        nanoTime += 16_000_000L
+                    }
+                    val viewportRightPx = sceneWidthPx - 24f * density
+                    val satHeaders = mutableListOf<String>()
+                    val satW50Positions = mutableListOf<Float>()
+                    val satW50UnclippedWidths = mutableListOf<Float>()
+                    val satW50Day12Presence = mutableListOf<Boolean>()
+                    fun recordSatFrame() {
+                        satHeaders += findTextNode { it.startsWith("TYDZIEŃ ") }?.joinedText().orEmpty()
+                        findVisibleTextNodes(viewportLeftPx) { it == "Fizyka Kwantowa W50" }
+                            .firstOrNull()
+                            ?.let { node ->
+                                satW50Positions += node.boundsInRoot.left
+                                if (node.boundsInRoot.left > viewportLeftPx + 20f &&
+                                    node.boundsInRoot.right < viewportRightPx - 10f
+                                ) {
+                                    satW50UnclippedWidths += node.boundsInRoot.width
+                                }
+                                satW50Day12Presence += findVisibleTextNodes(viewportLeftPx) { it == "12" }.isNotEmpty()
+                            }
+                    }
+                    for (dx in swipeDeltas) {
+                        scene.sendPointerEvent(
+                            eventType = PointerEventType.Scroll,
+                            position = scrollCenter,
+                            scrollDelta = Offset(dx, 0f),
+                            timeMillis = nanoTime / 1_000_000L,
+                        )
+                        scene.render(nanoTime)
+                        nanoTime += 16_000_000L
+                        recordSatFrame()
+                    }
+                    repeat(45) {
+                        scene.render(nanoTime)
+                        nanoTime += 16_000_000L
+                        recordSatFrame()
+                    }
+                    assertEquals(sat49.plus(7, DateTimeUnit.DAY), vm.uiState.value.selectedDate)
+                    assertTrue(countChanges(satHeaders) <= 1, "Saturday swipe header changed >1 time: $satHeaders")
+                    assertTrue(satW50UnclippedWidths.size >= 10, "Expected >=10 unclipped W50 frames")
+                    val settledSatX = satW50Positions.last()
+                    val settledSatW = satW50UnclippedWidths.last()
+                    for (w in satW50UnclippedWidths) {
+                        assertTrue(
+                            abs(w - settledSatW) < 0.5f,
+                            "Column/block width jumped during/after Saturday swipe: $w vs $settledSatW",
+                        )
+                    }
+                    assertTrue(satW50Day12Presence.last(), "Expected Saturday day 12 visible in W50")
+                    for (x in satW50Positions.takeLast(10)) {
+                        assertTrue(abs(x - settledSatX) < 0.5f, "Saturday post-settle X jumped: $x vs $settledSatX")
+                    }
+
+                    // 4) Arrow/keyboard period shift back (Week 50 -> Week 49): single smooth slide, header changes once.
+                    vm.shiftDate(-7)
+                    val arrowHeaders = mutableListOf<String>()
+                    val arrowW49X = mutableListOf<Float>()
+                    repeat(25) {
+                        scene.render(nanoTime)
+                        nanoTime += 16_000_000L
+                        arrowHeaders += findTextNode { it.startsWith("TYDZIEŃ ") }?.joinedText().orEmpty()
+                        val thirdWeekNodes = findVisibleTextNodes(viewportLeftPx) {
+                            it.contains("W48") || it.contains("W51")
+                        }
+                        assertTrue(thirdWeekNodes.isEmpty(), "Third week appeared on arrow shift: $thirdWeekNodes")
+                        findVisibleTextNodes(viewportLeftPx) { it == "Systemy Operacyjne W49" }
+                            .firstOrNull()
+                            ?.let { arrowW49X += it.boundsInRoot.left }
+                    }
+                    assertTrue(countChanges(arrowHeaders) <= 1, "Arrow shift header changed >1 time: $arrowHeaders")
+                    assertTrue(arrowW49X.size >= 3)
+                    for (i in 1 until arrowW49X.size) {
+                        assertTrue(
+                            arrowW49X[i] >= arrowW49X[i - 1] - 0.5f,
+                            "Arrow shift reversed at frame $i: ${arrowW49X[i - 1]} -> ${arrowW49X[i]}",
+                        )
+                    }
                 } finally {
                     scene.close()
                 }
