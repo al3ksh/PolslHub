@@ -266,18 +266,23 @@ actual fun EmbeddedOutlookWebView(
                 }
             },
     ) {
-        SwingPanel(
-            background = colors.surfaceCard,
-            modifier = Modifier.fillMaxSize(),
-            factory = { slotPanel },
-            update = { panel ->
-                val shouldBeVisible = !latestHideNativeWebView
-                if (panel.isVisible != shouldBeVisible) {
-                    panel.isVisible = shouldBeVisible
-                }
-                DesktopOutlookWebViewHost.updateSlotVisibility(panel, url, latestHideNativeWebView)
-            },
-        )
+        // While the freeze-frame replaces the native WebView, the whole interop container is
+        // removed from composition: Compose's SwingPanel keeps punching a transparent hole (and
+        // its opaque Swing group stays visible) which would otherwise paint over the snapshot.
+        if (!hideNativeWebView) {
+            SwingPanel(
+                background = colors.surfaceCard,
+                modifier = Modifier.fillMaxSize(),
+                factory = { slotPanel },
+                update = { panel ->
+                    val shouldBeVisible = !latestHideNativeWebView
+                    if (panel.isVisible != shouldBeVisible) {
+                        panel.isVisible = shouldBeVisible
+                    }
+                    DesktopOutlookWebViewHost.updateSlotVisibility(panel, url, latestHideNativeWebView)
+                },
+            )
+        }
         WebViewFreezeFrameSurface(
             freezeState = freezeState,
             cardBackground = colors.surfaceCard,

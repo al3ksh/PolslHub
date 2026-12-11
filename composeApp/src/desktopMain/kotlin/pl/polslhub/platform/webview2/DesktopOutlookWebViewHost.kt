@@ -188,11 +188,49 @@ internal object DesktopOutlookWebViewHost {
         runOnEdt {
             if (disposedProcess || activeSlot !== slot) return@runOnEdt
             overlayHidden = hideForOverlay
+            // Showing: reveal the interop group first (slot.isShowing depends on it).
+            if (!hideForOverlay) applyInteropContainerState(slot, hide = false)
             ensureAttachedToWindowOf(slot, initialUrl)
             val shown = syncVisibilityAndBounds(initialUrl)
+            // Hiding: the heavyweight host is already hidden above; now drop the gray interop box.
+            if (hideForOverlay) applyInteropContainerState(slot, hide = true)
             if (shown) {
                 onNativeShown?.invoke()
             }
+        }
+    }
+
+    /**
+     * Compose's `SwingInteropViewGroup` (the parent of the slot) is an OPAQUE JPanel with the
+     * default Swing background (#EEEEEE) that sits above the Skia layer. While the native WebView
+     * is replaced by a freeze-frame (or another tab) it must be hidden, otherwise it paints a flat
+     * light-gray box over the Compose content. Visible state: non-opaque + theme coloured.
+     */
+    private fun applyInteropContainerState(slot: Component, hide: Boolean) {
+        val group = slot.parent as? javax.swing.JComponent ?: return
+        group.isOpaque = false
+        group.background = backingColor
+        if (hide) {
+            if (group.isVisible) {
+                group.isVisible = false
+                // The Skia layer underneath is a native surface: Swing cannot repaint it, so ask
+                // Skia for a new frame right away (otherwise the uncovered area stays blank).
+                SwingUtilities.getWindowAncestor(group)?.let { requestSkiaRedraw(it) }
+            }
+        } else if (!group.isVisible) {
+            group.isVisible = true
+            group.revalidate()
+            group.repaint()
+        }
+    }
+
+    private fun requestSkiaRedraw(root: java.awt.Container) {
+        for (child in root.components) {
+            if (child is org.jetbrains.skiko.SkiaLayer) {
+                child.needRedraw()
+                return
+            }
+            if (child is java.awt.Container) requestSkiaRedraw(child)
         }
     }
 
@@ -235,6 +273,7 @@ internal object DesktopOutlookWebViewHost {
     fun detachSlot(slot: Component) {
         runOnEdt {
             if (activeSlot !== slot) return@runOnEdt
+            applyInteropContainerState(slot, hide = true)
             activeSlot = null
             slotActive = false
             hideHostPanel()

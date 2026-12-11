@@ -99,7 +99,7 @@ internal object WebViewSnapshotCapturer {
             { buffered, err ->
                 if (cancelled.get()) return@whenCompleteAsync
                 val bitmap = if (err == null && buffered != null && buffered.width > 0 && buffered.height > 0) {
-                    runCatching { buffered.toComposeImageBitmap() }.getOrNull()
+                    runCatching { toOpaqueBuffered(buffered).toComposeImageBitmap() }.getOrNull()
                 } else {
                     null
                 }
@@ -121,6 +121,24 @@ internal object WebViewSnapshotCapturer {
             cancelled.set(true)
             future.cancel(false)
         }
+    }
+
+    /**
+     * Flattens any alpha channel onto an opaque dark backing so a freeze-frame can never be
+     * (partly) transparent and let a light Swing/layered-pane background show through.
+     */
+    internal fun toOpaqueBuffered(src: java.awt.image.BufferedImage): java.awt.image.BufferedImage {
+        if (!src.colorModel.hasAlpha()) return src
+        val out = java.awt.image.BufferedImage(src.width, src.height, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        val g = out.createGraphics()
+        try {
+            g.color = java.awt.Color(0x10, 0x10, 0x14)
+            g.fillRect(0, 0, src.width, src.height)
+            g.drawImage(src, 0, 0, null)
+        } finally {
+            g.dispose()
+        }
+        return out
     }
 
     internal fun captureWithWin32(window: Window, awtCanvas: Component): ImageBitmap? {

@@ -139,10 +139,10 @@ class OutlookWebViewVisualQaRenderTest {
             ?: System.getProperty("polslhub.qa.screenshotDir")?.takeIf { it.isNotBlank() }
         val outputDir = outputDirProp?.let { File(it).apply { mkdirs() } }
 
-        val fakeOutlookSnap = createSyntheticOutlookSnapshot(960, 660)
+        val fakeOutlookSnap = createSyntheticOutlookSnapshot(560, 300)
         val scene = ImageComposeScene(
-            width = 1220,
-            height = 760,
+            width = 760,
+            height = 460,
             density = Density(1f),
             coroutineContext = Dispatchers.Unconfined,
         ) {
@@ -160,7 +160,7 @@ class OutlookWebViewVisualQaRenderTest {
                             Row(modifier = Modifier.fillMaxSize()) {
                                 Box(
                                     modifier = Modifier
-                                        .width(214.dp)
+                                        .width(80.dp)
                                         .fillMaxHeight()
                                         .background(Color.Black.copy(alpha = 0.22f)),
                                 )
@@ -215,9 +215,11 @@ class OutlookWebViewVisualQaRenderTest {
         }
         try {
             var t = 0L
-            repeat(5) {
+            // Bounded: Haze blur is CPU-rendered here, so keep the scene small and use only a few
+            // frames with large time steps (dialog enter animation settles after ~2 frames).
+            repeat(2) {
                 scene.render(t)
-                t += 200_000_000L
+                t += 600_000_000L
             }
             val bytes = scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes
             assertTrue(bytes.isNotEmpty())

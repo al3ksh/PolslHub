@@ -48,10 +48,14 @@ internal object WebView2Environment {
 
     fun isRuntimeAvailable(): Boolean = detectWebView2RuntimeVersion() != null
 
+    /** Test hook: when set, the WebView2 profile lives in this folder instead of `%LOCALAPPDATA%`. */
+    const val USER_DATA_DIR_PROPERTY = "polslhub.webview2.userDataDir"
+
     fun resolveUserDataDir(
         localAppDataOverride: String? = System.getenv("LOCALAPPDATA"),
         userHomeOverride: String? = System.getProperty("user.home", "."),
     ): Path {
+        System.getProperty(USER_DATA_DIR_PROPERTY)?.trim()?.takeIf { it.isNotEmpty() }?.let { return Paths.get(it) }
         val base = localAppDataOverride?.trim()?.takeIf { it.isNotEmpty() }?.let { Paths.get(it) }
             ?: Paths.get(userHomeOverride?.takeIf { it.isNotBlank() } ?: ".", "AppData", "Local")
         return base.resolve("PolslHub").resolve("webview2")
