@@ -739,6 +739,7 @@ fun GlassDialog(
         }
     }
     if (!shown) return
+    TrackActiveOverlay()
 
     val dismissSafely = {
         if (visible) {

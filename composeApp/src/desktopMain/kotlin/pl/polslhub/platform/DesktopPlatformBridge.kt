@@ -52,6 +52,19 @@ class DesktopPlatformBridge :
     override fun install(path: String) = updateInstaller.install(path)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val clearOutlookSessionHook: suspend () -> Unit = {
+        withContext(Dispatchers.IO) {
+            pl.polslhub.platform.webview2.DesktopOutlookWebViewHost.clearSessionAndReset()
+        }
+    }
+
+    init {
+        OutlookWebViewSession.onClearSession = clearOutlookSessionHook
+        if (!supportsEmbeddedOutlookWebView && OutlookWebViewSession.fallbackNotice == null) {
+            OutlookWebViewSession.fallbackNotice = desktopFallbackNoticeText()
+        }
+    }
     private var periodicSyncJob: Job? = null
     private var dailySyncJob: Job? = null
 
@@ -388,6 +401,10 @@ class DesktopPlatformBridge :
             trayIcon = null
         }
         WindowsNativeTrayMenu.dispose()
+        pl.polslhub.platform.webview2.DesktopOutlookWebViewHost.dispose()
+        if (OutlookWebViewSession.onClearSession === clearOutlookSessionHook) {
+            OutlookWebViewSession.onClearSession = null
+        }
     }
 
     private suspend fun chooseSaveFileWithDialog(defaultFilename: String): File? =

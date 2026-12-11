@@ -9,6 +9,7 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -22,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -37,6 +40,49 @@ import pl.polslhub.ui.theme.LocalPolslColors
  * only the card's own bounds are blurred, the rest of the screen stays sharp.
  */
 val LocalOverlayHazeState = compositionLocalOf<HazeState?> { null }
+
+/**
+ * Tracks active Compose overlays (dialogs, command palette, dropdown menus, context menus,
+ * bottom sheets) so heavyweight native views (such as WebView2 on Windows) can temporarily hide
+ * themselves while an overlay is visible.
+ */
+object OverlayVisibilityTracker {
+    private var activeOverlayIds by mutableStateOf(emptySet<Int>())
+
+    val hasActiveOverlay: Boolean
+        get() = activeOverlayIds.isNotEmpty()
+
+    fun setActive(id: Int, active: Boolean) {
+        activeOverlayIds = if (active) activeOverlayIds + id else activeOverlayIds - id
+    }
+
+    internal fun clearForTests() {
+        activeOverlayIds = emptySet()
+    }
+}
+
+/** Test/override CompositionLocal to force heavyweight native views hidden regardless of [OverlayVisibilityTracker]. */
+val LocalSuppressHeavyweightOverlays = compositionLocalOf { false }
+
+/** True while any Compose overlay is active or suppressed via [LocalSuppressHeavyweightOverlays]. */
+@Composable
+fun rememberShouldHideHeavyweightWebView(): Boolean =
+    LocalSuppressHeavyweightOverlays.current || OverlayVisibilityTracker.hasActiveOverlay
+
+/**
+ * Registers an active overlay for the lifetime of its composition (or while [active] is true).
+ * Used centrally by [overlayCard], [rememberOverlayFade], and [GlassDialog].
+ */
+@Composable
+fun TrackActiveOverlay(active: Boolean = true) {
+    val overlayId = remember { Any().hashCode() }
+    DisposableEffect(overlayId, active) {
+        OverlayVisibilityTracker.setActive(overlayId, active)
+        onDispose {
+            OverlayVisibilityTracker.setActive(overlayId, false)
+        }
+    }
+}
 
 /** Translucent tint alpha used over the live blur; dark themes need a bit less to keep text readable. */
 internal const val OVERLAY_BLUR_ALPHA_LIGHT = 0.72f
@@ -81,7 +127,7 @@ fun overlayContainerColor(): Color =
 fun Modifier.overlayCard(shape: Shape, alpha: () -> Float = { 1f }): Modifier {
     val hazeState = LocalOverlayHazeState.current
     val colors = LocalPolslColors.current
-    val faded = this.graphicsLayer { this.alpha = alpha() }
+    val faded = this.then(TrackActiveOverlayElement).graphicsLayer { this.alpha = alpha() }
     if (hazeState == null) {
         val opaque = overlaySurfaceColor(colors.dialogSurface, blurActive = false, isLightTheme = colors.isLight)
         return faded.clip(shape).background(opaque, shape)
@@ -119,6 +165,7 @@ fun rememberOverlayFade(expanded: Boolean, durationMillis: Int = 160): OverlayFa
             shown = false
         }
     }
+    TrackActiveOverlay(active = shown)
     return OverlayFade(expanded = shown, alpha = { anim.value })
 }
 
@@ -140,3 +187,23 @@ fun OverlaySheetBody(content: @Composable ColumnScope.() -> Unit) {
 /** Lightens the window dim of a Dialog window while the card itself is blurred. No-op on desktop. */
 @Composable
 expect fun OverlayWindowDim(amount: Float)
+
+private data object TrackActiveOverlayElement : ModifierNodeElement<TrackActiveOverlayNode>() {
+    override fun create(): TrackActiveOverlayNode = TrackActiveOverlayNode()
+    override fun update(node: TrackActiveOverlayNode) = Unit
+    override fun InspectorInfo.inspectableProperties() {
+        name = "trackActiveOverlay"
+    }
+}
+
+private class TrackActiveOverlayNode : Modifier.Node() {
+    private val overlayId = Any().hashCode()
+
+    override fun onAttach() {
+        OverlayVisibilityTracker.setActive(overlayId, true)
+    }
+
+    override fun onDetach() {
+        OverlayVisibilityTracker.setActive(overlayId, false)
+    }
+}

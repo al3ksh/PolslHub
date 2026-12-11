@@ -1,0 +1,727 @@
+package pl.polslhub.platform.webview2
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import ca.weblite.webview.EditingCommand
+import ca.weblite.webview.EmbeddedWebView
+import ca.weblite.webview.NavigationCause
+import ca.weblite.webview.PopupDisposition
+import ca.weblite.webview.WebView
+import ca.weblite.webview.WebViewAttachListener
+import ca.weblite.webview.WebViewClickCallback
+import ca.weblite.webview.WebViewNavigationCallback
+import ca.weblite.webview.WebViewPopupCallback
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.awt.AWTEvent
+import java.awt.BorderLayout
+import java.awt.Canvas
+import java.awt.Color
+import java.awt.Component
+import java.awt.KeyEventDispatcher
+import java.awt.KeyboardFocusManager
+import java.awt.Point
+import java.awt.Rectangle
+import java.awt.Toolkit
+import java.awt.Window
+import java.awt.event.AWTEventListener
+import java.awt.event.KeyEvent
+import java.awt.event.MouseEvent
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
+import java.beans.PropertyChangeListener
+import javax.swing.JLayeredPane
+import javax.swing.JPanel
+import javax.swing.MenuSelectionManager
+import javax.swing.RootPaneContainer
+import javax.swing.SwingUtilities
+import javax.swing.Timer
+
+/**
+ * Owns a single persistent WebView2 instance per desktop app process so switching away from
+ * the Mail tab, opening overlays, minimizing to tray, resizing, or switching themes never
+ * destroys or reloads the user's Outlook Web session.
+ */
+internal object DesktopOutlookWebViewHost {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private val shortcutMaskEx: Int by lazy {
+        Toolkit.getDefaultToolkit().menuShortcutKeyMaskEx
+    }
+
+    // Lifecycle-only top-frame listener: never reads DOM contents, cookies, tokens, or credentials.
+    private const val TOP_FRAME_NAV_LISTENER_JS = """
+        (function(){
+          if (window !== window.top || window.__polslhubNavHooked) return;
+          window.__polslhubNavHooked = true;
+          var notify = function() {
+            try {
+              if (typeof window.__polslhub_nav === 'function') {
+                window.__polslhub_nav(JSON.stringify({
+                  loading: false,
+                  canGoBack: !!(window.history && window.history.length > 1)
+                }));
+              }
+            } catch (e) {}
+          };
+          if (document.readyState === 'complete' || document.readyState === 'interactive') {
+            notify();
+          }
+          window.addEventListener('DOMContentLoaded', notify);
+          window.addEventListener('load', notify);
+          window.addEventListener('pageshow', notify);
+          window.addEventListener('popstate', notify);
+          window.addEventListener('hashchange', notify);
+        })();
+    """
+
+    var initFailed: Boolean by mutableStateOf(false)
+        private set
+
+    var sessionGeneration: Int by mutableIntStateOf(0)
+        private set
+
+    private var embedded: EmbeddedWebView? = null
+    private var attachAttempted: Boolean = false
+    private var loadedInitialUrl: String? = null
+    private var navDepth: Int = 0
+    private var canGoBackInternal: Boolean = false
+    private var isLoadingInternal: Boolean = true
+
+    private var hostPanel: JPanel? = null
+    private var canvas: Canvas? = null
+    private var attachedWindow: Window? = null
+    private var attachedLayeredPane: JLayeredPane? = null
+    private var activeSlot: Component? = null
+
+    private var slotActive: Boolean = false
+    private var overlayHidden: Boolean = false
+    private var backingColor: Color = Color(0x10, 0x10, 0x10)
+
+    private var onLoadingChangedCb: ((Boolean) -> Unit)? = null
+    private var onCanGoBackChangedCb: ((Boolean) -> Unit)? = null
+    private var onExternalUrlCb: ((String) -> Unit)? = null
+
+    private var loadingFallbackTimer: Timer? = null
+    private var globalMouseListener: AWTEventListener? = null
+    private var focusOwnerListener: PropertyChangeListener? = null
+    private var editingShortcutDispatcher: KeyEventDispatcher? = null
+    private var windowCloseListener: WindowAdapter? = null
+
+    @Volatile
+    private var disposedProcess: Boolean = false
+
+    fun updateCallbacks(
+        onLoadingChanged: (Boolean) -> Unit,
+        onCanGoBackChanged: (Boolean) -> Unit,
+        onExternalUrl: (String) -> Unit,
+    ) {
+        onLoadingChangedCb = onLoadingChanged
+        onCanGoBackChangedCb = onCanGoBackChanged
+        onExternalUrlCb = onExternalUrl
+        onLoadingChanged(isLoadingInternal)
+        onCanGoBackChanged(canGoBackInternal)
+    }
+
+    fun updateThemeBackground(argb: Int) {
+        val color = Color(argb, false)
+        backingColor = color
+        runOnEdt {
+            hostPanel?.background = color
+            canvas?.background = color
+        }
+    }
+
+    fun attachSlot(
+        slot: Component,
+        initialUrl: String,
+        hideForOverlay: Boolean,
+    ) {
+        runOnEdt {
+            if (disposedProcess) return@runOnEdt
+            activeSlot = slot
+            slotActive = true
+            overlayHidden = hideForOverlay
+            ensureAttachedToWindowOf(slot, initialUrl)
+            syncVisibilityAndBounds(initialUrl)
+        }
+    }
+
+    fun updateSlotVisibility(
+        slot: Component,
+        initialUrl: String,
+        hideForOverlay: Boolean,
+    ) {
+        runOnEdt {
+            if (disposedProcess || activeSlot !== slot) return@runOnEdt
+            overlayHidden = hideForOverlay
+            ensureAttachedToWindowOf(slot, initialUrl)
+            syncVisibilityAndBounds(initialUrl)
+        }
+    }
+
+    fun detachSlot(slot: Component) {
+        runOnEdt {
+            if (activeSlot !== slot) return@runOnEdt
+            activeSlot = null
+            slotActive = false
+            hideHostPanel()
+        }
+    }
+
+    fun reload() {
+        runOnEdt {
+            val e = embedded ?: return@runOnEdt
+            setLoading(true)
+            runCatching { e.eval("window.location.reload()") }
+                .onFailure { setLoading(false) }
+        }
+    }
+
+    fun goBack() {
+        runOnEdt {
+            val e = embedded ?: return@runOnEdt
+            if (navDepth > 0) navDepth--
+            updateCanGoBack(navDepth > 0)
+            runCatching { e.eval("window.history.back()") }
+        }
+    }
+
+    fun navigate(url: String) {
+        runOnEdt {
+            val e = embedded ?: return@runOnEdt
+            setLoading(true)
+            loadedInitialUrl = url
+            runCatching { e.navigate(url) }
+                .onFailure { setLoading(false) }
+        }
+    }
+
+    /**
+     * Disposes any active WebView2 instance, deletes `%LOCALAPPDATA%\PolslHub\webview2`,
+     * and bumps [sessionGeneration] so an open Mail tab starts fresh on the sign-in page.
+     */
+    fun clearSessionAndReset() {
+        runOnEdtAndWaitBestEffort {
+            disposePeerOnly()
+            navDepth = 0
+            canGoBackInternal = false
+            isLoadingInternal = true
+            initFailed = false
+            loadedInitialUrl = null
+            attachAttempted = false
+        }
+        WebView2Environment.clearUserDataDir()
+        runOnEdt {
+            sessionGeneration++
+        }
+    }
+
+    fun dispose() {
+        disposedProcess = true
+        runOnEdtAndWaitBestEffort {
+            disposePeerOnly()
+            uninstallAwtHooks()
+        }
+    }
+
+    private fun ensureAttachedToWindowOf(slot: Component, initialUrl: String) {
+        val window = SwingUtilities.getWindowAncestor(slot) ?: return
+        val rootPane = (window as? RootPaneContainer)?.rootPane ?: return
+        val layeredPane = rootPane.layeredPane ?: return
+
+        if (attachedWindow !== window || attachedLayeredPane !== layeredPane) {
+            // Re-mounting onto a new Window requires recreating the native child peer safely.
+            disposePeerOnly()
+            uninstallWindowListener()
+            attachedWindow = window
+            attachedLayeredPane = layeredPane
+            val wl = object : WindowAdapter() {
+                override fun windowClosed(e: WindowEvent?) {
+                    if (attachedWindow === window) {
+                        disposePeerOnly()
+                        uninstallAwtHooks()
+                        attachedWindow = null
+                        attachedLayeredPane = null
+                    }
+                }
+            }
+            windowCloseListener = wl
+            window.addWindowListener(wl)
+        }
+
+        val panel = hostPanel ?: JPanel(BorderLayout()).apply {
+            isOpaque = true
+            background = backingColor
+            isVisible = false
+            hostPanel = this
+        }
+        val awtCanvas = canvas ?: object : Canvas() {
+            override fun paint(g: java.awt.Graphics) {
+                super.paint(g)
+                if (!attachAttempted && isDisplayable && !initFailed && slotActive && !overlayHidden) {
+                    attachPeer(this, loadedInitialUrl ?: initialUrl)
+                }
+            }
+
+            override fun update(g: java.awt.Graphics) {
+                paint(g)
+            }
+        }.apply {
+            background = backingColor
+            canvas = this
+            panel.add(this, BorderLayout.CENTER)
+        }
+
+        if (panel.parent !== layeredPane) {
+            layeredPane.add(panel, JLayeredPane.PALETTE_LAYER)
+        }
+        installAwtHooksIfNeeded()
+        if (loadedInitialUrl == null) {
+            loadedInitialUrl = initialUrl
+        }
+        if (!attachAttempted && awtCanvas.isDisplayable && slotActive && !overlayHidden && !initFailed) {
+            attachPeer(awtCanvas, loadedInitialUrl ?: initialUrl)
+        }
+    }
+
+    private fun syncVisibilityAndBounds(initialUrl: String) {
+        val slot = activeSlot
+        val panel = hostPanel
+        val layeredPane = attachedLayeredPane
+        val awtCanvas = canvas
+
+        val shouldShow = slot != null &&
+            panel != null &&
+            layeredPane != null &&
+            slotActive &&
+            !overlayHidden &&
+            !initFailed &&
+            slot.isShowing &&
+            slot.width > 1 &&
+            slot.height > 1
+
+        if (!shouldShow) {
+            hideHostPanel()
+            return
+        }
+        val activeSlotRef = slot ?: return
+        val activePanel = panel ?: return
+        val activeLayeredPane = layeredPane ?: return
+
+        val targetBounds = SwingUtilities.convertRectangle(
+            activeSlotRef,
+            Rectangle(0, 0, activeSlotRef.width, activeSlotRef.height),
+            activeLayeredPane,
+        )
+        if (activePanel.bounds != targetBounds) {
+            activePanel.bounds = targetBounds
+            activePanel.validate()
+        }
+        if (!activePanel.isVisible) {
+            activePanel.isVisible = true
+        }
+        if (awtCanvas != null) {
+            awtCanvas.isVisible = true
+            if (!attachAttempted && awtCanvas.isDisplayable) {
+                attachPeer(awtCanvas, loadedInitialUrl ?: initialUrl)
+            }
+        }
+        embedded?.let { peer ->
+            runCatching {
+                peer.setVisible(true)
+                sizeNative(peer)
+            }
+        }
+    }
+
+    private fun hideHostPanel() {
+        embedded?.let { peer ->
+            runCatching { peer.releaseNativeFocus() }
+            runCatching { peer.setVisible(false) }
+        }
+        hostPanel?.let { panel ->
+            if (panel.isVisible) panel.isVisible = false
+            panel.setBounds(0, 0, 0, 0)
+        }
+    }
+
+    private fun attachPeer(awtCanvas: Canvas, url: String) {
+        if (attachAttempted || initFailed || disposedProcess) return
+        attachAttempted = true
+        runCatching {
+            WebView2Environment.configureUserDataFolder()
+            val peer = EmbeddedWebView.attach(awtCanvas, false, false)
+            embedded = peer
+
+            peer.addOnBeforeLoad(TOP_FRAME_NAV_LISTENER_JS)
+            peer.addJavascriptCallback(
+                "__polslhub_nav",
+                WebView.JavascriptCallback { rawArg ->
+                    SwingUtilities.invokeLater {
+                        handleNavLifecycleMessage(rawArg)
+                    }
+                },
+            )
+
+            peer.setNavigationCallback(
+                WebViewNavigationCallback { navUrl, currentUrl, causeOrdinal ->
+                    handleNavigationRequested(
+                        navUrl = navUrl.orEmpty(),
+                        currentUrl = currentUrl.orEmpty(),
+                        causeOrdinal = causeOrdinal,
+                    )
+                },
+            )
+
+            peer.setPopupCallback(
+                object : WebViewPopupCallback {
+                    override fun onPopupRequested(
+                        targetUrl: String?,
+                        targetName: String?,
+                        userGesture: Boolean,
+                        width: Int,
+                        height: Int,
+                        pageUrl: String?,
+                    ): Boolean = handlePopupRequested(targetUrl.orEmpty())
+
+                    override fun onPopupDisposition(
+                        targetUrl: String?,
+                        targetName: String?,
+                        userGesture: Boolean,
+                        width: Int,
+                        height: Int,
+                        pageUrl: String?,
+                    ): Int = PopupDisposition.BLOCK.ordinal
+
+                    override fun onPopupAdoptable(
+                        popupId: Long,
+                        targetUrl: String?,
+                        targetName: String?,
+                        userGesture: Boolean,
+                        width: Int,
+                        height: Int,
+                        pageUrl: String?,
+                    ) = Unit
+
+                    override fun onPopupOpened(
+                        popupId: Long,
+                        targetUrl: String?,
+                        targetName: String?,
+                        userGesture: Boolean,
+                        width: Int,
+                        height: Int,
+                        pageUrl: String?,
+                    ) = Unit
+
+                    override fun onPopupClosed(
+                        popupId: Long,
+                        targetUrl: String?,
+                        pageUrl: String?,
+                    ) = Unit
+                },
+            )
+
+            peer.setClickCallback(
+                WebViewClickCallback {
+                    SwingUtilities.invokeLater {
+                        MenuSelectionManager.defaultManager().clearSelectedPath()
+                    }
+                },
+            )
+
+            peer.addOnAttachComplete(
+                object : WebViewAttachListener {
+                    override fun onAttached(webView: EmbeddedWebView) {
+                        sizeNative(webView)
+                        val visibleNow = slotActive && !overlayHidden && hostPanel?.isShowing == true
+                        runCatching { webView.setVisible(visibleNow) }
+                    }
+
+                    override fun onAttachFailed(webView: EmbeddedWebView, cause: Throwable?) {
+                        initFailed = true
+                        setLoading(false)
+                        disposePeerOnly()
+                    }
+                },
+            )
+
+            setLoading(true)
+            loadedInitialUrl = url
+            peer.navigate(url)
+            sizeNative(peer)
+            peer.setVisible(slotActive && !overlayHidden && hostPanel?.isShowing == true)
+        }.onFailure {
+            initFailed = true
+            setLoading(false)
+            disposePeerOnly()
+        }
+    }
+
+    private fun sizeNative(peer: EmbeddedWebView) {
+        val awtCanvas = canvas ?: return
+        val w = awtCanvas.width
+        val h = awtCanvas.height
+        if (w <= 0 || h <= 0) return
+        val window = SwingUtilities.getWindowAncestor(awtCanvas)
+        var x = 0
+        var y = 0
+        if (window != null) {
+            val inWindow: Point = SwingUtilities.convertPoint(awtCanvas, 0, 0, window)
+            val insets = window.insets
+            x = inWindow.x - insets.left
+            y = inWindow.y - insets.top
+        }
+        runCatching { peer.setBounds(x, y, w, h) }
+    }
+
+    private fun handleNavigationRequested(
+        navUrl: String,
+        currentUrl: String,
+        causeOrdinal: Int,
+    ): Boolean {
+        return when (classifyOutlookNavigation(navUrl, isPopup = false)) {
+            OutlookNavigationAction.ALLOW_INTERNAL -> {
+                val isHttp = navUrl.startsWith("http://", ignoreCase = true) ||
+                    navUrl.startsWith("https://", ignoreCase = true)
+                if (isHttp) {
+                    val cause = NavigationCause.entries.getOrElse(causeOrdinal) { NavigationCause.OTHER }
+                    SwingUtilities.invokeLater {
+                        if (cause == NavigationCause.LINK ||
+                            cause == NavigationCause.FORM ||
+                            cause == NavigationCause.RELOAD ||
+                            (cause == NavigationCause.OTHER && navUrl != currentUrl)
+                        ) {
+                            setLoading(true)
+                        }
+                        if (cause != NavigationCause.RELOAD &&
+                            cause != NavigationCause.REDIRECT &&
+                            cause != NavigationCause.BACK_FORWARD &&
+                            currentUrl.isNotBlank() &&
+                            currentUrl != "about:blank" &&
+                            navUrl != currentUrl
+                        ) {
+                            navDepth++
+                            updateCanGoBack(true)
+                        }
+                    }
+                }
+                true
+            }
+
+            OutlookNavigationAction.BLOCK_SILENT -> false
+
+            OutlookNavigationAction.OPEN_EXTERNAL -> {
+                SwingUtilities.invokeLater {
+                    setLoading(false)
+                    onExternalUrlCb?.invoke(navUrl)
+                }
+                false
+            }
+        }
+    }
+
+    private fun handlePopupRequested(targetUrl: String): Boolean {
+        when (classifyOutlookNavigation(targetUrl, isPopup = true)) {
+            OutlookNavigationAction.ALLOW_INTERNAL -> {
+                SwingUtilities.invokeLater {
+                    val peer = embedded ?: return@invokeLater
+                    setLoading(true)
+                    navDepth++
+                    updateCanGoBack(true)
+                    runCatching { peer.navigate(targetUrl) }
+                        .onFailure { setLoading(false) }
+                }
+            }
+
+            OutlookNavigationAction.OPEN_EXTERNAL -> {
+                SwingUtilities.invokeLater {
+                    onExternalUrlCb?.invoke(targetUrl)
+                }
+            }
+
+            OutlookNavigationAction.BLOCK_SILENT -> Unit
+        }
+        return false
+    }
+
+    private fun handleNavLifecycleMessage(rawArg: String?) {
+        if (rawArg.isNullOrBlank()) return
+        runCatching {
+            val obj = json.parseToJsonElement(rawArg).jsonObject
+            val loading = obj["loading"]?.jsonPrimitive?.booleanOrNull ?: false
+            val historyCanGoBack = obj["canGoBack"]?.jsonPrimitive?.booleanOrNull ?: false
+            setLoading(loading)
+            updateCanGoBack(historyCanGoBack && navDepth > 0)
+        }
+    }
+
+    private fun setLoading(loading: Boolean) {
+        isLoadingInternal = loading
+        onLoadingChangedCb?.invoke(loading)
+        loadingFallbackTimer?.stop()
+        if (loading) {
+            val timer = Timer(5_000) {
+                if (isLoadingInternal) {
+                    isLoadingInternal = false
+                    onLoadingChangedCb?.invoke(false)
+                }
+            }.apply {
+                isRepeats = false
+                start()
+            }
+            loadingFallbackTimer = timer
+        }
+    }
+
+    private fun updateCanGoBack(canGoBack: Boolean) {
+        canGoBackInternal = canGoBack
+        onCanGoBackChangedCb?.invoke(canGoBack)
+    }
+
+    private fun installAwtHooksIfNeeded() {
+        if (globalMouseListener == null) {
+            val listener = AWTEventListener { event ->
+                if (event.id == MouseEvent.MOUSE_PRESSED && event is MouseEvent) {
+                    val peer = embedded ?: return@AWTEventListener
+                    val panel = hostPanel ?: return@AWTEventListener
+                    if (!panel.isShowing) return@AWTEventListener
+                    val src = event.source as? Component ?: return@AWTEventListener
+                    if (src === panel || SwingUtilities.isDescendingFrom(src, panel)) return@AWTEventListener
+                    val myWin = SwingUtilities.getWindowAncestor(panel)
+                    val targetWin = SwingUtilities.getWindowAncestor(src)
+                    if (myWin != null && targetWin === myWin) {
+                        runCatching { peer.releaseNativeFocus() }
+                    }
+                }
+            }
+            globalMouseListener = listener
+            runCatching {
+                Toolkit.getDefaultToolkit().addAWTEventListener(listener, AWTEvent.MOUSE_EVENT_MASK)
+            }
+        }
+
+        if (focusOwnerListener == null) {
+            val propListener = PropertyChangeListener { evt ->
+                val peer = embedded ?: return@PropertyChangeListener
+                val panel = hostPanel ?: return@PropertyChangeListener
+                if (!panel.isShowing) return@PropertyChangeListener
+                val owner = evt.newValue as? Component ?: return@PropertyChangeListener
+                if (owner === panel || SwingUtilities.isDescendingFrom(owner, panel)) return@PropertyChangeListener
+                val myWin = SwingUtilities.getWindowAncestor(panel)
+                val ownerWin = SwingUtilities.getWindowAncestor(owner)
+                if (myWin != null && ownerWin === myWin) {
+                    runCatching { peer.releaseNativeFocus() }
+                }
+            }
+            focusOwnerListener = propListener
+            runCatching {
+                KeyboardFocusManager.getCurrentKeyboardFocusManager()
+                    .addPropertyChangeListener("focusOwner", propListener)
+            }
+        }
+
+        if (editingShortcutDispatcher == null) {
+            val dispatcher = KeyEventDispatcher { e ->
+                if (e.id != KeyEvent.KEY_PRESSED) return@KeyEventDispatcher false
+                if ((e.modifiersEx and shortcutMaskEx) != shortcutMaskEx) return@KeyEventDispatcher false
+                val peer = embedded ?: return@KeyEventDispatcher false
+                val panel = hostPanel ?: return@KeyEventDispatcher false
+                if (!panel.isShowing) return@KeyEventDispatcher false
+                val win = SwingUtilities.getWindowAncestor(panel)
+                if (win == null || !win.isFocused) return@KeyEventDispatcher false
+                val focusOwner = KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner
+                val focusInWebView = focusOwner != null &&
+                    (focusOwner === panel || SwingUtilities.isDescendingFrom(focusOwner, panel))
+                if (!focusInWebView) return@KeyEventDispatcher false
+                val cmd = when (e.keyCode) {
+                    KeyEvent.VK_C -> EditingCommand.COPY
+                    KeyEvent.VK_V -> EditingCommand.PASTE
+                    KeyEvent.VK_X -> EditingCommand.CUT
+                    KeyEvent.VK_A -> EditingCommand.SELECT_ALL
+                    else -> return@KeyEventDispatcher false
+                }
+                runCatching { peer.executeEditingCommand(cmd) }
+                true
+            }
+            editingShortcutDispatcher = dispatcher
+            runCatching {
+                KeyboardFocusManager.getCurrentKeyboardFocusManager()
+                    .addKeyEventDispatcher(dispatcher)
+            }
+        }
+    }
+
+    private fun uninstallAwtHooks() {
+        globalMouseListener?.let { listener ->
+            runCatching { Toolkit.getDefaultToolkit().removeAWTEventListener(listener) }
+            globalMouseListener = null
+        }
+        focusOwnerListener?.let { listener ->
+            runCatching {
+                KeyboardFocusManager.getCurrentKeyboardFocusManager()
+                    .removePropertyChangeListener("focusOwner", listener)
+            }
+            focusOwnerListener = null
+        }
+        editingShortcutDispatcher?.let { dispatcher ->
+            runCatching {
+                KeyboardFocusManager.getCurrentKeyboardFocusManager()
+                    .removeKeyEventDispatcher(dispatcher)
+            }
+            editingShortcutDispatcher = null
+        }
+        uninstallWindowListener()
+    }
+
+    private fun uninstallWindowListener() {
+        val win = attachedWindow
+        val wl = windowCloseListener
+        if (win != null && wl != null) {
+            runCatching { win.removeWindowListener(wl) }
+        }
+        windowCloseListener = null
+    }
+
+    private fun disposePeerOnly() {
+        loadingFallbackTimer?.stop()
+        loadingFallbackTimer = null
+        embedded?.let { peer ->
+            embedded = null
+            runCatching { peer.releaseNativeFocus() }
+            runCatching { peer.dispose() }
+        }
+        hostPanel?.let { panel ->
+            panel.isVisible = false
+            panel.removeAll()
+            panel.parent?.let { parent ->
+                parent.remove(panel)
+                parent.repaint()
+            }
+        }
+        hostPanel = null
+        canvas = null
+        attachAttempted = false
+    }
+
+    private fun runOnEdt(block: () -> Unit) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            block()
+        } else {
+            SwingUtilities.invokeLater(block)
+        }
+    }
+
+    private fun runOnEdtAndWaitBestEffort(block: () -> Unit) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            block()
+        } else {
+            runCatching { SwingUtilities.invokeAndWait(block) }
+                .onFailure { SwingUtilities.invokeLater(block) }
+        }
+    }
+}
