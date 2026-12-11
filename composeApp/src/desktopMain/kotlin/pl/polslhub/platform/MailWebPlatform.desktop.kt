@@ -1,5 +1,6 @@
 package pl.polslhub.platform
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,14 +22,21 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.SwingPanel
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import pl.polslhub.platform.webview2.DesktopOutlookWebViewHost
 import pl.polslhub.platform.webview2.WebView2Environment
+import pl.polslhub.platform.webview2.WebViewCaptureAttempt
+import pl.polslhub.platform.webview2.WebViewFreezeFrameController
+import pl.polslhub.platform.webview2.WebViewFreezeState
 import pl.polslhub.platform.webview2.isAllowedOutlookAppUrl as policyIsAllowedOutlookAppUrl
 import pl.polslhub.ui.components.rememberShouldHideHeavyweightWebView
 import pl.polslhub.ui.theme.LocalPolslColors
@@ -40,6 +48,7 @@ import java.awt.event.HierarchyEvent
 import java.awt.event.HierarchyListener
 import java.io.File
 import javax.swing.JPanel
+import javax.swing.SwingUtilities
 
 actual val supportsEmbeddedOutlookWebView: Boolean by lazy {
     val available = WebView2Environment.isRuntimeAvailable()
@@ -71,7 +80,7 @@ actual fun EmbeddedOutlookWebView(
     val latestOnCanGoBackChanged by rememberUpdatedState(onCanGoBackChanged)
     val latestOnExternalUrl by rememberUpdatedState(onExternalUrl)
     val hideForOverlay = rememberShouldHideHeavyweightWebView()
-    val latestHideForOverlay by rememberUpdatedState(hideForOverlay)
+    val latestUrl by rememberUpdatedState(url)
     val sessionGeneration = DesktopOutlookWebViewHost.sessionGeneration
 
     if (DesktopOutlookWebViewHost.initFailed) {
@@ -133,6 +142,39 @@ actual fun EmbeddedOutlookWebView(
         }
     }
 
+    val slotPanelHolder = remember(sessionGeneration) { arrayOfNulls<JPanel>(1) }
+    val freezeController = remember(sessionGeneration) {
+        WebViewFreezeFrameController(
+            startCapture = { onAsyncResult ->
+                val panel = slotPanelHolder[0]
+                if (panel == null) {
+                    WebViewCaptureAttempt.Immediate(null)
+                } else {
+                    DesktopOutlookWebViewHost.captureFreezeFrame(panel, onAsyncResult)
+                }
+            },
+            onShowNativeWebView = {
+                val panel = slotPanelHolder[0] ?: return@WebViewFreezeFrameController
+                DesktopOutlookWebViewHost.updateSlotVisibility(
+                    slot = panel,
+                    initialUrl = latestUrl,
+                    hideForOverlay = false,
+                )
+            },
+            onHideNativeWebView = {
+                val panel = slotPanelHolder[0] ?: return@WebViewFreezeFrameController
+                DesktopOutlookWebViewHost.updateSlotVisibility(
+                    slot = panel,
+                    initialUrl = latestUrl,
+                    hideForOverlay = true,
+                )
+            },
+        )
+    }
+    val freezeState = freezeController.state
+    val hideNativeWebView = freezeState.hideNativeWebView
+    val latestHideNativeWebView by rememberUpdatedState(hideNativeWebView)
+
     val slotPanel = remember(sessionGeneration) {
         JPanel().apply {
             isOpaque = false
@@ -140,22 +182,22 @@ actual fun EmbeddedOutlookWebView(
             addComponentListener(
                 object : ComponentAdapter() {
                     override fun componentResized(e: ComponentEvent?) {
-                        DesktopOutlookWebViewHost.updateSlotVisibility(this@apply, url, latestHideForOverlay)
+                        DesktopOutlookWebViewHost.updateSlotVisibility(this@apply, latestUrl, latestHideNativeWebView)
                     }
 
                     override fun componentMoved(e: ComponentEvent?) {
-                        DesktopOutlookWebViewHost.updateSlotVisibility(this@apply, url, latestHideForOverlay)
+                        DesktopOutlookWebViewHost.updateSlotVisibility(this@apply, latestUrl, latestHideNativeWebView)
                     }
                 },
             )
             addHierarchyBoundsListener(
                 object : HierarchyBoundsAdapter() {
                     override fun ancestorMoved(e: HierarchyEvent?) {
-                        DesktopOutlookWebViewHost.updateSlotVisibility(this@apply, url, latestHideForOverlay)
+                        DesktopOutlookWebViewHost.updateSlotVisibility(this@apply, latestUrl, latestHideNativeWebView)
                     }
 
                     override fun ancestorResized(e: HierarchyEvent?) {
-                        DesktopOutlookWebViewHost.updateSlotVisibility(this@apply, url, latestHideForOverlay)
+                        DesktopOutlookWebViewHost.updateSlotVisibility(this@apply, latestUrl, latestHideNativeWebView)
                     }
                 },
             )
@@ -163,49 +205,101 @@ actual fun EmbeddedOutlookWebView(
                 HierarchyListener { e ->
                     if ((e.changeFlags and HierarchyEvent.SHOWING_CHANGED.toLong()) != 0L) {
                         if (isShowing) {
-                            DesktopOutlookWebViewHost.attachSlot(this@apply, url, latestHideForOverlay)
+                            DesktopOutlookWebViewHost.attachSlot(this@apply, latestUrl, latestHideNativeWebView)
                         } else {
-                            DesktopOutlookWebViewHost.updateSlotVisibility(this@apply, url, latestHideForOverlay)
+                            DesktopOutlookWebViewHost.updateSlotVisibility(this@apply, latestUrl, latestHideNativeWebView)
                         }
                     }
                 },
             )
-        }
+        }.also { slotPanelHolder[0] = it }
     }
 
     DisposableEffect(slotPanel) {
-        DesktopOutlookWebViewHost.attachSlot(slotPanel, url, latestHideForOverlay)
+        DesktopOutlookWebViewHost.attachSlot(slotPanel, latestUrl, latestHideNativeWebView)
         onDispose {
             DesktopOutlookWebViewHost.detachSlot(slotPanel)
+            freezeController.reset()
         }
     }
 
-    LaunchedEffect(slotPanel, hideForOverlay, url, sessionGeneration) {
-        DesktopOutlookWebViewHost.updateSlotVisibility(slotPanel, url, hideForOverlay)
+    LaunchedEffect(freezeController, hideForOverlay) {
+        freezeController.onOverlayVisibilityChanged(hideForOverlay)
+    }
+
+    LaunchedEffect(slotPanel, hideNativeWebView, url, sessionGeneration) {
+        DesktopOutlookWebViewHost.updateSlotVisibility(slotPanel, url, hideNativeWebView)
+    }
+
+    if (freezeState is WebViewFreezeState.Frozen && !freezeState.nativeHidden) {
+        LaunchedEffect(freezeState) {
+            withFrameNanos { }
+            freezeController.onSnapshotDrawn()
+        }
+    } else if (freezeState is WebViewFreezeState.Restoring) {
+        LaunchedEffect(freezeState) {
+            withFrameNanos { }
+            withFrameNanos { }
+            freezeController.onNativeWebViewRestored()
+        }
     }
 
     Box(modifier = modifier.background(colors.surfaceCard)) {
         SwingPanel(
             background = colors.surfaceCard,
-            modifier = if (hideForOverlay) Modifier.size(0.dp) else Modifier.fillMaxSize(),
+            modifier = if (hideNativeWebView) Modifier.size(0.dp) else Modifier.fillMaxSize(),
             factory = { slotPanel },
             update = { panel ->
-                DesktopOutlookWebViewHost.updateSlotVisibility(panel, url, latestHideForOverlay)
+                DesktopOutlookWebViewHost.updateSlotVisibility(panel, url, latestHideNativeWebView)
             },
         )
-        if (hideForOverlay) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(colors.surfaceCard)
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                OverlayHiddenPlaceholder(
-                    iconTint = colors.textTertiary,
-                    textColor = colors.textSecondary,
-                )
-            }
+        WebViewFreezeFrameSurface(
+            freezeState = freezeState,
+            cardBackground = colors.surfaceCard,
+            iconTint = colors.textTertiary,
+            textColor = colors.textSecondary,
+            onSnapshotFrameDrawn = { freezeController.onSnapshotDrawn() },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Composable
+internal fun WebViewFreezeFrameSurface(
+    freezeState: WebViewFreezeState,
+    cardBackground: Color,
+    iconTint: Color,
+    textColor: Color,
+    onSnapshotFrameDrawn: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val snapshot = freezeState.activeSnapshot
+    if (snapshot != null) {
+        val pendingDrawNotify = freezeState is WebViewFreezeState.Frozen && !freezeState.nativeHidden
+        val drawnDispatched = remember(snapshot, pendingDrawNotify) { booleanArrayOf(false) }
+        Image(
+            bitmap = snapshot,
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = modifier.drawWithContent {
+                drawContent()
+                if (pendingDrawNotify && !drawnDispatched[0]) {
+                    drawnDispatched[0] = true
+                    SwingUtilities.invokeLater { onSnapshotFrameDrawn() }
+                }
+            },
+        )
+    } else if (freezeState.showPlaceholder) {
+        Box(
+            modifier = modifier
+                .background(cardBackground)
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            OverlayHiddenPlaceholder(
+                iconTint = iconTint,
+                textColor = textColor,
+            )
         }
     }
 }

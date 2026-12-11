@@ -6,6 +6,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 
+actual val supportsMailOverlayBlur: Boolean = false
+
 @Composable
 actual fun OverlayWindowDim(amount: Float) {
     val view = LocalView.current

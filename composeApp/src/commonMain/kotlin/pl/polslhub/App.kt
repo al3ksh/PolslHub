@@ -96,6 +96,7 @@ import pl.polslhub.ui.ScheduleViewMode
 import pl.polslhub.ui.UiBannerMessage
 import pl.polslhub.ui.components.CommandPaletteDialog
 import pl.polslhub.ui.components.LocalOverlayHazeState
+import pl.polslhub.ui.components.supportsMailOverlayBlur
 import pl.polslhub.ui.components.overlaySurfaceColor
 import pl.polslhub.ui.components.swipeUpToDismiss
 import pl.polslhub.ui.components.UpdateDetailsDialog
@@ -238,9 +239,9 @@ fun App(
     }
 
     // Overlay cards (menus, sheets, dialogs, banner) blur the app content beneath their own bounds through
-    // this state. Off on API < 31 / when the setting is off / when POLSLHUB_NO_BLUR=1 / on Mail (native WebView).
+    // this state. Off on API < 31 / when the setting is off / when POLSLHUB_NO_BLUR=1 / on Android Mail.
     val overlayHaze = if (state.overlayBlurEnabled && PlatformInfo.supportsOverlayBlur &&
-        !PerfFlags.noBlur && state.currentDestination != AppDestination.MAIL
+        !PerfFlags.noBlur && (state.currentDestination != AppDestination.MAIL || supportsMailOverlayBlur)
     ) chromeHazeState else null
 
     PolslHubTheme(
@@ -486,8 +487,9 @@ fun App(
                         modifier = Modifier.swipeUpToDismiss(key = banner.id, onDismiss = viewModel::dismissBanner),
                         // Live blur only where the chrome haze source is attached (compact layout);
                         // otherwise hazeEffect has nothing to sample and renders see-through.
-                        // Mail hosts a native WebView the blur can't sample, so use the opaque surface there.
-                        hazeState = overlayHaze ?: if (!isWide && state.currentDestination != AppDestination.MAIL) chromeHazeState else null,
+                        // Banners don't trigger a WebView freeze-frame, so keep them opaque on Mail.
+                        hazeState = (if (state.currentDestination != AppDestination.MAIL) overlayHaze else null)
+                            ?: if (!isWide && state.currentDestination != AppDestination.MAIL) chromeHazeState else null,
                         onDismiss = viewModel::dismissBanner,
                         onAuthAction = {
                             viewModel.dismissBanner()

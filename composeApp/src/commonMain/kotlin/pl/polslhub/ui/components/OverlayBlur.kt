@@ -187,6 +187,9 @@ fun OverlaySheetBody(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
+/** True when overlays over the Mail destination can blur through [LocalOverlayHazeState]. */
+expect val supportsMailOverlayBlur: Boolean
+
 /** Lightens the window dim of a Dialog window while the card itself is blurred. No-op on desktop. */
 @Composable
 expect fun OverlayWindowDim(amount: Float)

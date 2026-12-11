@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 import ca.weblite.webview.EditingCommand
 import ca.weblite.webview.EmbeddedWebView
 import ca.weblite.webview.NavigationCause
@@ -155,12 +156,39 @@ internal object DesktopOutlookWebViewHost {
         slot: Component,
         initialUrl: String,
         hideForOverlay: Boolean,
+        onNativeShown: (() -> Unit)? = null,
     ) {
         runOnEdt {
             if (disposedProcess || activeSlot !== slot) return@runOnEdt
             overlayHidden = hideForOverlay
             ensureAttachedToWindowOf(slot, initialUrl)
-            syncVisibilityAndBounds(initialUrl)
+            val shown = syncVisibilityAndBounds(initialUrl)
+            if (shown) {
+                onNativeShown?.invoke()
+            }
+        }
+    }
+
+    fun captureFreezeFrame(
+        slot: Component,
+        onAsyncResult: (ImageBitmap?) -> Unit,
+    ): WebViewCaptureAttempt {
+        if (!SwingUtilities.isEventDispatchThread() || disposedProcess || activeSlot !== slot) {
+            return WebViewCaptureAttempt.Immediate(null)
+        }
+        runCatching { embedded?.releaseNativeFocus() }
+        return WebViewSnapshotCapturer.startCapture(
+            peer = embedded,
+            window = attachedWindow ?: SwingUtilities.getWindowAncestor(slot),
+            awtCanvas = canvas,
+            onAsyncResult = onAsyncResult,
+        )
+    }
+
+    fun releaseFocusForOverlay(slot: Component) {
+        runOnEdt {
+            if (disposedProcess || activeSlot !== slot) return@runOnEdt
+            runCatching { embedded?.releaseNativeFocus() }
         }
     }
 
@@ -289,7 +317,7 @@ internal object DesktopOutlookWebViewHost {
         }
     }
 
-    private fun syncVisibilityAndBounds(initialUrl: String) {
+    private fun syncVisibilityAndBounds(initialUrl: String): Boolean {
         val slot = activeSlot
         val panel = hostPanel
         val layeredPane = attachedLayeredPane
@@ -307,11 +335,11 @@ internal object DesktopOutlookWebViewHost {
 
         if (!shouldShow) {
             hideHostPanel()
-            return
+            return false
         }
-        val activeSlotRef = slot ?: return
-        val activePanel = panel ?: return
-        val activeLayeredPane = layeredPane ?: return
+        val activeSlotRef = slot ?: return false
+        val activePanel = panel ?: return false
+        val activeLayeredPane = layeredPane ?: return false
 
         val targetBounds = SwingUtilities.convertRectangle(
             activeSlotRef,
@@ -337,6 +365,7 @@ internal object DesktopOutlookWebViewHost {
                 sizeNative(peer)
             }
         }
+        return true
     }
 
     private fun hideHostPanel() {
