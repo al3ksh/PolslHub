@@ -75,6 +75,7 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
@@ -1050,55 +1051,7 @@ private fun FlatNavigationSidebar(
             }
         }
 
-        val searchInteraction = remember { MutableInteractionSource() }
-        val searchHovered by searchInteraction.collectIsHoveredAsState()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (searchHovered) colors.hoverFill else Color.Transparent)
-                .border(1.dp, colors.divider, RoundedCornerShape(10.dp))
-                .pointerHoverIcon(PointerIcon.Hand)
-                .hoverable(interactionSource = searchInteraction)
-                .clickable(
-                    interactionSource = searchInteraction,
-                    indication = null,
-                    onClick = onOpenCommandPalette,
-                )
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Search,
-                contentDescription = "Szukaj",
-                tint = if (searchHovered) colors.textSecondary else colors.textTertiary,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = "Szukaj",
-                style = MaterialTheme.typography.labelLarge.copy(
-                    color = if (searchHovered) colors.textPrimary else colors.textTertiary,
-                    fontWeight = FontWeight.Medium,
-                ),
-                modifier = Modifier.weight(1f),
-            )
-            Box(
-                modifier = Modifier
-                    .border(1.dp, colors.divider, RoundedCornerShape(5.dp))
-                    .padding(horizontal = 5.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text = "Ctrl K",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        color = colors.textTertiary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                )
-            }
-        }
+        SidebarSearchField(onOpenCommandPalette = onOpenCommandPalette)
 
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -1134,6 +1087,87 @@ private fun FlatNavigationSidebar(
                 badgeCount = 0,
                 showUpdateDot = state.update.hasPendingUpdate,
                 onClick = { onSelectDestination(AppDestination.SETTINGS) },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SidebarSearchField(
+    onOpenCommandPalette: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalPolslColors.current
+    val searchInteraction = remember { MutableInteractionSource() }
+    val searchHovered by searchInteraction.collectIsHoveredAsState()
+    val searchShape = RoundedCornerShape(10.dp)
+    val chipShape = RoundedCornerShape(5.dp)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .clip(searchShape)
+            .background(if (searchHovered) colors.hoverFill else Color.Transparent)
+            .border(1.dp, colors.divider, searchShape)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .hoverable(interactionSource = searchInteraction)
+            .clickable(
+                interactionSource = searchInteraction,
+                indication = null,
+                onClick = onOpenCommandPalette,
+            )
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Search,
+            contentDescription = "Szukaj",
+            tint = if (searchHovered) colors.textSecondary else colors.textTertiary,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = "Szukaj",
+            style = MaterialTheme.typography.labelLarge.copy(
+                color = if (searchHovered) colors.textPrimary else colors.textTertiary,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both,
+                ),
+            ),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .offset(y = (-2).dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .clip(chipShape)
+                .border(1.dp, colors.divider, chipShape)
+                .padding(horizontal = 6.dp, vertical = 3.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "Ctrl K",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = colors.textTertiary,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both,
+                    ),
+                ),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.offset(y = (-0.75).dp),
             )
         }
     }
