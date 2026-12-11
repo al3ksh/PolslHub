@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.3 — 2026-12-11
+
+- **Poczta w aplikacji (Windows):** Outlook otwiera się wewnątrz okna aplikacji (Edge WebView2). Logujesz się na stronie Microsoftu, logowanie zostaje zapamiętane, a „Wyloguj z Outlooka” je czyści. Pod paletą komend i oknami poczta pozostaje widoczna w rozmyciu. Bez WebView2 poczta otwiera się w osobnym oknie jak dotąd.
+- **Powiadomienia systemowe Windows:** gdy aplikacja jest schowana lub w tle, powiadomienia trafiają do centrum powiadomień Windows. Kliknięcie otwiera właściwą kartę. Nowe ustawienie „Styl powiadomień”: Automatycznie / Systemowe / W aplikacji.
+- **Menu zasobnika:** następne zajęcia, „Odśwież teraz”, „Przywróć pozycję okna”, „Uruchamiaj z systemem” i „Zakończ”.
+- **Plan (komputer):** jeden gest na touchpadzie przewija dokładnie o jeden tydzień, płynnie i bez przeskakiwania siatki dni.
+- **Płynniej:** pierwsze otwarcie szczegółów zajęć nie przycina.
+- **Poprawki wyglądu:** wyśrodkowane pole wyszukiwania i skrót Ctrl K w pasku bocznym.
+- **README:** nowy zrzut ekranu i opis funkcji na komputer.
+
 ## 1.5.2 — 2026-12-02
 
 - **Potwierdzenia:** wylogowanie z USOS i Outlooka, odłączenie wydziału Moodle, usunięcie planu i wyczyszczenie historii powiadomień pytają o potwierdzenie.
