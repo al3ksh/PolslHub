@@ -115,7 +115,8 @@ class PlanWideVisualQaTest {
         val monday = DateTimeFormatters.weekMonday(today)
         fun atTimeMs(date: LocalDate, hour: Int, minute: Int): Long =
             date.atTime(hour, minute, 0).toInstant(DateTimeFormatters.WARSAW_TZ).toEpochMilliseconds()
-        val fixedNowMs = atTimeMs(today, 12, 12)
+        val fixedNowMs = System.getenv("POLSLHUB_QA_NOW")?.split(":")?.let { (h, m) -> atTimeMs(today, h.toInt(), m.toInt()) }
+            ?: atTimeMs(today, 12, 12)
         DateTimeFormatters.fixedNowMsForTests = fixedNowMs
 
         try {
@@ -538,7 +539,8 @@ class PlanWideVisualQaTest {
         val mon51 = mon49.plus(14, DateTimeUnit.DAY)
         fun atTimeMs(date: LocalDate, hour: Int, minute: Int): Long =
             date.atTime(hour, minute, 0).toInstant(DateTimeFormatters.WARSAW_TZ).toEpochMilliseconds()
-        val fixedNowMs = atTimeMs(today, 12, 12)
+        val fixedNowMs = System.getenv("POLSLHUB_QA_NOW")?.split(":")?.let { (h, m) -> atTimeMs(today, h.toInt(), m.toInt()) }
+            ?: atTimeMs(today, 12, 12)
         DateTimeFormatters.fixedNowMsForTests = fixedNowMs
 
         try {

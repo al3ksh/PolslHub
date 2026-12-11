@@ -123,7 +123,10 @@ class VisualQaRenderPhonePlanTest {
             val sample = listOf(
                 Triple(monday, 8 to 30, Triple("Systemy Operacyjne", "Wykład", "102" to "Wydział AEiI")),
                 Triple(monday, 10 to 15, Triple("Bazy Danych", "Laboratorium", "412" to "Wydział AEiI")),
+                Triple(monday, 12 to 15, Triple("Podstawy Programowania", "Ćwiczenia", "210" to "Wydział AEiI")),
                 Triple(monday.plus(1, DateTimeUnit.DAY), 8 to 30, Triple("Sieci Komputerowe", "Wykład", "204" to "Wydział AEiI")),
+                Triple(monday.plus(1, DateTimeUnit.DAY), 10 to 15, Triple("Algorytmy i Struktury Danych", "Wykład", "102" to "Wydział AEiI")),
+                Triple(monday.plus(1, DateTimeUnit.DAY), 12 to 15, Triple("Bazy Danych", "Laboratorium", "412" to "Wydział AEiI")),
                 Triple(monday.plus(1, DateTimeUnit.DAY), 12 to 15, Triple("Inżynieria Oprogramowania", "Laboratorium", "318" to "Wydział AEiI")),
                 Triple(monday.plus(2, DateTimeUnit.DAY), 10 to 15, Triple("Algorytmy i Struktury Danych", "Laboratorium", "305" to "Wydział AEiI")),
                 Triple(monday.plus(2, DateTimeUnit.DAY), 14 to 0, Triple("Język Angielski B2+", "Ćwiczenia", "12" to "SJO")),
@@ -149,7 +152,8 @@ class VisualQaRenderPhonePlanTest {
                 Triple("today_2", nowMs - 30L * 60_000L, Triple("Bazy Danych", "Laboratorium", "412" to "Wydział AEiI")),
                 Triple("today_3", nowMs + 90L * 60_000L, Triple("Inżynieria Oprogramowania", "Projekt", "314" to "Wydział AEiI")),
             )
-            todayLessons.forEach { (id, startMs, meta) ->
+            // With a pinned clock (README renders) the week above already matches the wide QA data.
+            (if (System.getenv("POLSLHUB_QA_NOW") != null) emptyList() else todayLessons).forEach { (id, startMs, meta) ->
                 db.planQueries.upsertLesson(
                     id = id, plan_id = "me", course_id = "INF-$id",
                     course_name = meta.first, class_type = meta.second, group_no = 2L,
