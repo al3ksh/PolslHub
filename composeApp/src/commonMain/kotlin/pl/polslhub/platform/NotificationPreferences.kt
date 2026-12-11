@@ -1,5 +1,17 @@
 package pl.polslhub.platform
 
+enum class DesktopNotificationStyle(val id: String, val label: String) {
+    AUTO("auto", "Automatycznie"),
+    SYSTEM("system", "Systemowe"),
+    IN_APP("in_app", "W aplikacji"),
+    ;
+
+    companion object {
+        fun fromId(id: String?): DesktopNotificationStyle =
+            entries.firstOrNull { it.id == id } ?: AUTO
+    }
+}
+
 /**
  * User-configurable notification rules, stored in the settings table as a single
  * `key=value;...` string so new fields can be added without a schema migration.
@@ -17,6 +29,8 @@ data class NotificationPreferences(
     val quietHoursEnabled: Boolean = false,
     val quietHoursStart: Int = 22,
     val quietHoursEnd: Int = 7,
+    /** Windows desktop notification style (auto/system/in-app). */
+    val desktopStyle: DesktopNotificationStyle = DesktopNotificationStyle.AUTO,
 ) {
     fun isEnabled(channel: NotificationChannelKind): Boolean = when (channel) {
         NotificationChannelKind.PLAN_CHANGES -> planChangesEnabled
@@ -48,6 +62,7 @@ data class NotificationPreferences(
         "quiet" to quietHoursEnabled.toString(),
         "quietStart" to quietHoursStart.toString(),
         "quietEnd" to quietHoursEnd.toString(),
+        "style" to desktopStyle.id,
     ).joinToString(";") { (k, v) -> "$k=$v" }
 
     companion object {
@@ -76,6 +91,7 @@ data class NotificationPreferences(
                 quietHoursEnabled = bool("quiet", false),
                 quietHoursStart = int("quietStart", 22).coerceIn(0, 23),
                 quietHoursEnd = int("quietEnd", 7).coerceIn(0, 23),
+                desktopStyle = DesktopNotificationStyle.fromId(map["style"]),
             )
         }
     }

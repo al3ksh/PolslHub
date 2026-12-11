@@ -16,6 +16,7 @@ data class InAppNotification(
     val body: String,
     val channel: NotificationChannelKind,
     val timestampEpochMs: Long,
+    val targetId: String? = null,
 )
 
 /**
@@ -28,6 +29,16 @@ interface NotificationBridge {
         notificationId: Int,
         channel: NotificationChannelKind,
     )
+
+    fun showNotification(
+        title: String,
+        body: String,
+        notificationId: Int,
+        channel: NotificationChannelKind,
+        targetId: String?,
+    ) {
+        showNotification(title, body, notificationId, channel)
+    }
 }
 
 /**

@@ -13,4 +13,7 @@ expect object PlatformInfo {
 
     /** Windows desktop only: whether the autostart setting is shown. */
     val supportsAutostart: Boolean
+
+    /** Windows desktop only: whether the notification style selector is shown. */
+    val supportsNotificationStyle: Boolean
 }

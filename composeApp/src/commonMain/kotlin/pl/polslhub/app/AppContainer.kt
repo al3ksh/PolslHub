@@ -270,6 +270,7 @@ class SyncCoordinator(
                             body = body,
                             notificationId = NOTIF_ID_MAIL,
                             channel = NotificationChannelKind.MAIL,
+                            targetId = if (newUnreadMailCount == 1) newestUnread?.id else null,
                         )
                     }
                 }
@@ -396,6 +397,7 @@ class SyncCoordinator(
                 body = body,
                 notificationId = NOTIF_ID_DEADLINES,
                 channel = NotificationChannelKind.DEADLINES,
+                targetId = if (freshDue.size == 1) freshDue.first().id else null,
             )
 
             val updated = LinkedHashMap(alreadyNotified)
@@ -440,6 +442,7 @@ class SyncCoordinator(
         body: String,
         notificationId: Int,
         channel: NotificationChannelKind,
+        targetId: String? = null,
     ) {
         // History is recorded even when the OS notification is disabled or muted by quiet hours.
         runCatching {
@@ -467,6 +470,7 @@ class SyncCoordinator(
                 body = body,
                 notificationId = notificationId,
                 channel = channel,
+                targetId = targetId,
             )
         } else {
             platformBridge.showNotification(

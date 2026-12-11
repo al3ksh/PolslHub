@@ -421,6 +421,7 @@ fun SettingsScreen(
                     NotificationSettingsContent(
                         prefs = state.notificationPreferences,
                         onUpdate = onUpdateNotificationPrefs,
+                        showNotificationStyleOption = PlatformInfo.supportsNotificationStyle,
                         showTrayOption = PlatformInfo.supportsTray,
                         closeToTray = state.closeToTray,
                         onCloseToTrayChange = onSetCloseToTray,

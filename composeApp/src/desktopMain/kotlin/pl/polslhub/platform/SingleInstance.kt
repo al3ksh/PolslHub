@@ -9,12 +9,19 @@ import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import kotlin.concurrent.thread
 
+internal sealed interface SingleInstanceCommand {
+    data object Show : SingleInstanceCommand
+    data class Open(val target: ProtocolOpenTarget) : SingleInstanceCommand
+}
+
 /**
  * Keeps one running copy of the desktop app. The first instance holds a file lock and listens on a
- * loopback port; a second launch finds the lock taken, asks the first one to show its window and exits.
+ * loopback port; a second launch finds the lock taken, asks the first one to show its window (or
+ * open a validated `polslhub://` target) and exits.
  */
 internal object SingleInstance {
     private const val SHOW_COMMAND = "show"
+    private const val OPEN_PREFIX = "open "
 
     @Volatile
     private var lock: FileLock? = null
@@ -25,6 +32,10 @@ internal object SingleInstance {
     @Volatile
     var onShowRequested: (() -> Unit)? = null
 
+    /** Called (on a background thread) when another launch forwarded a valid `polslhub://` URI. */
+    @Volatile
+    var onOpenTargetRequested: ((ProtocolOpenTarget) -> Unit)? = null
+
     private fun dataDir(): File {
         val appData = System.getenv("APPDATA")
         val dir = if (!appData.isNullOrBlank()) File(appData, "PolslHub")
@@ -32,12 +43,28 @@ internal object SingleInstance {
         return dir.apply { mkdirs() }
     }
 
+    internal fun buildCommandForArgs(args: Array<String>): String {
+        val target = PolslHubProtocolUri.findInArgs(args) ?: return SHOW_COMMAND
+        return OPEN_PREFIX + PolslHubProtocolUri.buildUri(target.destination, target.itemId)
+    }
+
+    internal fun parseCommandLine(line: String?): SingleInstanceCommand? {
+        val trimmed = line?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (trimmed == SHOW_COMMAND) return SingleInstanceCommand.Show
+        if (trimmed.startsWith(OPEN_PREFIX)) {
+            val rawUri = trimmed.removePrefix(OPEN_PREFIX).trim()
+            val target = PolslHubProtocolUri.parse(rawUri) ?: return null
+            return SingleInstanceCommand.Open(target)
+        }
+        return null
+    }
+
     /**
      * Returns true when this process is the only instance (and should run the app).
      * Returns false after signalling the already running instance; the caller should exit.
      * Any unexpected error lets the app start rather than blocking the user.
      */
-    fun acquire(): Boolean {
+    fun acquire(args: Array<String> = emptyArray()): Boolean {
         return try {
             val dir = dataDir()
             val portFile = File(dir, "instance.port")
@@ -45,7 +72,7 @@ internal object SingleInstance {
             val acquired = ch.tryLock()
             if (acquired == null) {
                 ch.close()
-                signalRunningInstance(portFile)
+                signalRunningInstance(portFile, buildCommandForArgs(args))
                 return false
             }
             channel = ch
@@ -60,7 +87,18 @@ internal object SingleInstance {
                         client.use { socket ->
                             socket.soTimeout = 2_000
                             val line = socket.getInputStream().bufferedReader().readLine()
-                            if (line == SHOW_COMMAND) onShowRequested?.invoke()
+                            when (val cmd = parseCommandLine(line)) {
+                                SingleInstanceCommand.Show -> onShowRequested?.invoke()
+                                is SingleInstanceCommand.Open -> {
+                                    val openHandler = onOpenTargetRequested
+                                    if (openHandler != null) {
+                                        openHandler.invoke(cmd.target)
+                                    } else {
+                                        onShowRequested?.invoke()
+                                    }
+                                }
+                                null -> Unit
+                            }
                         }
                     }
                 }
@@ -71,13 +109,13 @@ internal object SingleInstance {
         }
     }
 
-    private fun signalRunningInstance(portFile: File) {
+    private fun signalRunningInstance(portFile: File, command: String) {
         runCatching {
             val port = portFile.readText().trim().toInt()
             Socket(InetAddress.getLoopbackAddress(), port).use { socket ->
                 socket.soTimeout = 2_000
                 socket.getOutputStream().apply {
-                    write("$SHOW_COMMAND\n".toByteArray())
+                    write("$command\n".toByteArray(Charsets.UTF_8))
                     flush()
                 }
             }

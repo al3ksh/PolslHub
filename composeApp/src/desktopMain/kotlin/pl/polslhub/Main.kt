@@ -26,9 +26,12 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import pl.polslhub.app.AppContainer
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.db.DesktopDatabaseDriverFactory
@@ -65,8 +68,9 @@ private const val DEFAULT_WINDOW_HEIGHT = 820
 
 fun main(args: Array<String>) {
     pl.polslhub.ui.theme.PerfFlags.noBlur = System.getenv("POLSLHUB_NO_BLUR") == "1"
-    // A second launch only brings the running window to the front.
-    if (!pl.polslhub.platform.SingleInstance.acquire()) return
+    // A second launch only brings the running window to the front (or forwards a polslhub:// URI).
+    if (!pl.polslhub.platform.SingleInstance.acquire(args)) return
+    pl.polslhub.platform.WindowsToastManager.setCurrentProcessAppUserModelId()
     runApp(args)
 }
 
@@ -107,7 +111,8 @@ private fun runApp(args: Array<String>) = application {
     }
 
     val startMinimized = remember { "--minimized" in args && pl.polslhub.platform.PlatformInfo.supportsTray }
-    var windowVisible by remember { mutableStateOf(!startMinimized) }
+    val initialOpenTarget = remember { pl.polslhub.platform.PolslHubProtocolUri.findInArgs(args) }
+    var windowVisible by remember { mutableStateOf(!startMinimized || initialOpenTarget != null) }
     var bringToFrontRequest by remember { mutableStateOf(0) }
     var trayHintShown by remember { mutableStateOf(false) }
     var nativeWindow by remember { mutableStateOf<java.awt.Window?>(null) }
@@ -159,11 +164,33 @@ private fun runApp(args: Array<String>) = application {
         }
         openMainWindow()
     }
-    DisposableEffect(Unit) {
+    DisposableEffect(viewModel) {
         pl.polslhub.platform.SingleInstance.onShowRequested = {
             javax.swing.SwingUtilities.invokeLater { openMainWindow() }
         }
-        onDispose { pl.polslhub.platform.SingleInstance.onShowRequested = null }
+        pl.polslhub.platform.SingleInstance.onOpenTargetRequested = { target ->
+            javax.swing.SwingUtilities.invokeLater {
+                openMainWindow()
+                viewModel.openNotificationTarget(target.destination, target.itemId)
+            }
+        }
+        onDispose {
+            pl.polslhub.platform.SingleInstance.onShowRequested = null
+            pl.polslhub.platform.SingleInstance.onOpenTargetRequested = null
+        }
+    }
+    LaunchedEffect(viewModel, initialOpenTarget) {
+        if (initialOpenTarget != null) {
+            openMainWindow()
+            viewModel.openNotificationTarget(initialOpenTarget.destination, initialOpenTarget.itemId)
+        }
+    }
+    LaunchedEffect(iconVariant) {
+        if (pl.polslhub.platform.WindowsToastManager.isPackagedApp()) {
+            withContext(Dispatchers.IO) {
+                pl.polslhub.platform.WindowsToastManager.registerIfPackaged(iconVariant)
+            }
+        }
     }
     var mainWindowFocused by remember { mutableStateOf(!startMinimized) }
     val toastQueue = remember { mutableStateListOf<InAppNotification>() }
@@ -209,26 +236,66 @@ private fun runApp(args: Array<String>) = application {
         }
     }
 
-    // OS-level toast only when the user is not looking at the app (the in-app banner covers that case).
-    // The settings "test" button always shows it, so you can see what it looks like.
+    // Windows (packaged): route via selected notification style (Auto = native when unfocused/hidden,
+    // DesktopToastHost when focused and visible). Gradle runs and non-Windows keep in-app toasts.
     // On Linux (e.g. Hyprland/Omarchy), dispatch native notify-send / D-Bus notifications instead
     // of a floating utility ComposeWindow that tiling compositors would tile.
     val useLinuxNativeNotifications = remember { pl.polslhub.platform.DesktopOs.isLinux }
-    LaunchedEffect(platformBridge, useLinuxNativeNotifications) {
+    val isWindows = remember { pl.polslhub.platform.DesktopOs.isWindows }
+    val enqueueInAppToast: (InAppNotification) -> Unit = { toast ->
+        toastQueue.removeAll { it.id == toast.id && it !== toastQueue.firstOrNull() }
+        if (toastQueue.size < 5) toastQueue.add(toast)
+    }
+    LaunchedEffect(platformBridge, useLinuxNativeNotifications, isWindows) {
         platformBridge.toasts.collect { toast ->
-            if (toast.id == TEST_NOTIFICATION_ID || !windowVisible || !mainWindowFocused) {
-                if (useLinuxNativeNotifications) {
-                    platformBridge.sendLinuxSystemNotification(toast)
-                } else {
-                    toastQueue.removeAll { it.id == toast.id && it !== toastQueue.firstOrNull() }
-                    if (toastQueue.size < 5) toastQueue.add(toast)
+            when {
+                useLinuxNativeNotifications -> {
+                    if (toast.id == TEST_NOTIFICATION_ID || !windowVisible || !mainWindowFocused) {
+                        platformBridge.sendLinuxSystemNotification(toast)
+                    }
+                }
+                isWindows -> {
+                    val style = viewModel.uiState.value.notificationPreferences.desktopStyle
+                    val delivery = pl.polslhub.platform.WindowsToastManager.selectDelivery(
+                        style = style,
+                        windowVisible = windowVisible,
+                        windowMinimized = windowState.isMinimized,
+                        windowFocused = mainWindowFocused,
+                    )
+                    if (delivery == pl.polslhub.platform.WindowsNotificationDelivery.NATIVE_WINDOWS) {
+                        launch {
+                            val sent = platformBridge.sendWindowsSystemNotification(toast)
+                            if (!sent) {
+                                enqueueInAppToast(toast)
+                            }
+                        }
+                    } else {
+                        enqueueInAppToast(toast)
+                    }
+                }
+                else -> {
+                    if (toast.id == TEST_NOTIFICATION_ID || !windowVisible || !mainWindowFocused) {
+                        enqueueInAppToast(toast)
+                    }
                 }
             }
         }
     }
 
     if (!useLinuxNativeNotifications) {
-        DesktopToastHost(queue = toastQueue, preset = themePreset, onOpen = openMainWindow)
+        DesktopToastHost(
+            queue = toastQueue,
+            preset = themePreset,
+            onOpen = { toast ->
+                openMainWindow()
+                if (toast.id != TEST_NOTIFICATION_ID &&
+                    toast.id != pl.polslhub.platform.WindowsToastXml.TRAY_HINT_NOTIFICATION_ID
+                ) {
+                    val dest = pl.polslhub.platform.PolslHubProtocolUri.destinationForChannel(toast.channel)
+                    viewModel.openNotificationTarget(dest, toast.targetId)
+                }
+            },
+        )
     }
 
     Window(
