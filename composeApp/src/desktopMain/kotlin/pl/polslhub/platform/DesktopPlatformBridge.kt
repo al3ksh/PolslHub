@@ -266,6 +266,7 @@ class DesktopPlatformBridge :
                     body = reminder.body,
                     notificationId = reminder.notificationId,
                     channel = NotificationChannelKind.LESSONS,
+                    targetId = reminder.lessonId,
                 )
             }
         }
@@ -398,12 +399,19 @@ class DesktopPlatformBridge :
         }
     }
 
+    /** Dispatches a native Windows toast notification off the UI thread. Returns false if it fails. */
+    internal suspend fun sendWindowsSystemNotification(notification: InAppNotification): Boolean =
+        withContext(Dispatchers.IO) {
+            WindowsToastManager.showNativeToast(notification)
+        }
+
     override fun showNotification(title: String, body: String, notificationId: Int) {
         showNotification(
             title = title,
             body = body,
             notificationId = notificationId,
             channel = inferChannel(title),
+            targetId = null,
         )
     }
 
@@ -413,24 +421,32 @@ class DesktopPlatformBridge :
         notificationId: Int,
         channel: NotificationChannelKind,
     ) {
-        _notifications.tryEmit(
-            InAppNotification(
-                id = notificationId,
-                title = title,
-                body = body,
-                channel = channel,
-                timestampEpochMs = System.currentTimeMillis(),
-            ),
+        showNotification(
+            title = title,
+            body = body,
+            notificationId = notificationId,
+            channel = channel,
+            targetId = null,
         )
-        _toasts.tryEmit(
-            InAppNotification(
-                id = notificationId,
-                title = title,
-                body = body,
-                channel = channel,
-                timestampEpochMs = System.currentTimeMillis(),
-            ),
+    }
+
+    override fun showNotification(
+        title: String,
+        body: String,
+        notificationId: Int,
+        channel: NotificationChannelKind,
+        targetId: String?,
+    ) {
+        val notification = InAppNotification(
+            id = notificationId,
+            title = title,
+            body = body,
+            channel = channel,
+            timestampEpochMs = System.currentTimeMillis(),
+            targetId = targetId,
         )
+        _notifications.tryEmit(notification)
+        _toasts.tryEmit(notification)
     }
 
     override fun scheduleBackgroundSync(intervalHours: Long) {

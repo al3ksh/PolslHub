@@ -725,6 +725,55 @@ class PolslHubViewModel(
         )
     }
 
+    /** Navigates to a notification's destination tab and optionally selects/inspects its item. */
+    fun openNotificationTarget(destination: AppDestination, itemId: String? = null) {
+        selectDestination(destination)
+        if (itemId.isNullOrBlank()) return
+        if (!trySelectNotificationItem(_uiState.value, destination, itemId)) {
+            scope.launch {
+                withTimeoutOrNull(2_000L) {
+                    _uiState.first { trySelectNotificationItem(it, destination, itemId) }
+                }
+            }
+        }
+    }
+
+    private fun trySelectNotificationItem(
+        state: PolslHubUiState,
+        destination: AppDestination,
+        itemId: String,
+    ): Boolean = when (destination) {
+        AppDestination.DEADLINES -> {
+            val match = state.moodleAssignments.firstOrNull { it.id == itemId }
+            if (match != null) {
+                inspectAssignment(match)
+                true
+            } else {
+                false
+            }
+        }
+        AppDestination.MAIL -> {
+            val match = state.mailMessages.firstOrNull { it.id == itemId }
+            if (match != null) {
+                selectMailMessage(match)
+                true
+            } else {
+                false
+            }
+        }
+        AppDestination.TIMETABLE -> {
+            val match = state.activePlanLessons.firstOrNull { it.id == itemId }
+            if (match != null) {
+                selectDate(DateTimeFormatters.toLocalDate(match.startEpochMs))
+                inspectLesson(match)
+                true
+            } else {
+                false
+            }
+        }
+        else -> true
+    }
+
     // -------------------------------------------------------------------------
     // Sync & Export
     // -------------------------------------------------------------------------

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.Mail
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.School
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import pl.polslhub.platform.DesktopNotificationStyle
 import pl.polslhub.platform.NotificationPreferences
 import pl.polslhub.ui.components.GlassActionButton
 import pl.polslhub.ui.components.SegmentedPillBar
@@ -45,6 +47,7 @@ private val QUIET_PRESETS: List<Pair<Int, Int>> = listOf(22 to 7, 23 to 7, 0 to 
 internal fun NotificationSettingsContent(
     prefs: NotificationPreferences,
     onUpdate: ((NotificationPreferences) -> NotificationPreferences) -> Unit,
+    showNotificationStyleOption: Boolean = false,
     showTrayOption: Boolean,
     closeToTray: Boolean,
     onCloseToTrayChange: (Boolean) -> Unit,
@@ -139,6 +142,26 @@ internal fun NotificationSettingsContent(
                 options = QUIET_PRESETS.map { it to "${hourLabel(it.first)}–${hourLabel(it.second)}" },
                 selected = QUIET_PRESETS.firstOrNull { it == current } ?: current,
                 onSelect = { (start, end) -> onUpdate { it.copy(quietHoursStart = start, quietHoursEnd = end) } },
+                compact = true,
+            )
+        }
+    }
+    if (showNotificationStyleOption) {
+        SettingsDivider()
+        SettingsRow(
+            title = "Styl powiadomień",
+            subtitle = when (prefs.desktopStyle) {
+                DesktopNotificationStyle.AUTO -> "Systemowe poza oknem, w aplikacji gdy okno jest aktywne"
+                DesktopNotificationStyle.SYSTEM -> "Zawsze powiadomienia systemowe Windows"
+                DesktopNotificationStyle.IN_APP -> "Zawsze wbudowane dymki aplikacji"
+            },
+            icon = Icons.Outlined.Notifications,
+        )
+        ChoiceRow {
+            SegmentedPillBar(
+                options = DesktopNotificationStyle.entries.map { it to it.label },
+                selected = prefs.desktopStyle,
+                onSelect = { style -> onUpdate { it.copy(desktopStyle = style) } },
                 compact = true,
             )
         }

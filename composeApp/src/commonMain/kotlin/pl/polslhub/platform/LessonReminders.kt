@@ -9,6 +9,7 @@ data class LessonReminder(
     val fireAtEpochMs: Long,
     val title: String,
     val body: String,
+    val lessonId: String? = null,
 )
 
 /**
@@ -50,6 +51,7 @@ object LessonReminderPlanner {
                         if (where.isNotEmpty()) append(" · $where")
                         lesson.classType?.takeIf { it.isNotBlank() }?.let { append(" · $it") }
                     },
+                    lessonId = lesson.id,
                 )
             }
             .toList()

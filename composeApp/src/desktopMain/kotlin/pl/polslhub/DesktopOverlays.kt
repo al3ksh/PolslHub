@@ -110,7 +110,7 @@ private fun PolslColors.overlaySurface(background: Color): Color = dialogSurface
 fun DesktopToastHost(
     queue: SnapshotStateList<InAppNotification>,
     preset: ThemePreset,
-    onOpen: () -> Unit,
+    onOpen: (InAppNotification) -> Unit,
 ) {
     var shown by remember { mutableStateOf<InAppNotification?>(null) }
     var dismissRequested by remember { mutableStateOf(false) }
@@ -158,7 +158,7 @@ fun DesktopToastHost(
                         preset = preset,
                         onHoverChange = { hovered = it },
                         onClick = {
-                            onOpen()
+                            onOpen(toast)
                             dismissRequested = true
                         },
                         onClose = { dismissRequested = true },
