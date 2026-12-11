@@ -62,45 +62,65 @@ internal object WebViewSnapshotCapturer {
 
         val capturePreviewAvailable = runCatching { Snapshots.isAvailable() }.getOrDefault(false)
         if (capturePreviewAvailable) {
-            val cancelled = AtomicBoolean(false)
-            val future = runCatching { peer.takeSnapshot() }.getOrNull()
-            if (future != null) {
-                future.whenCompleteAsync(
-                    { buffered, err ->
-                        if (cancelled.get()) return@whenCompleteAsync
-                        val bitmap = if (err == null && buffered != null && buffered.width > 0 && buffered.height > 0) {
-                            runCatching { buffered.toComposeImageBitmap() }.getOrNull()
-                        } else {
-                            null
-                        }
-                        if (cancelled.get()) return@whenCompleteAsync
-                        val deliver = Runnable {
-                            if (!cancelled.get()) {
-                                if (bitmap != null) {
-                                    onAsyncResult(bitmap)
-                                } else {
-                                    onAsyncResult(captureWithWin32(window, awtCanvas))
-                                }
-                            }
-                        }
-                        if (SwingUtilities.isEventDispatchThread()) {
-                            deliver.run()
-                        } else {
-                            SwingUtilities.invokeLater(deliver)
-                        }
-                    },
-                    decodeExecutor,
-                )
-                return WebViewCaptureAttempt.Async(
-                    onCancel = {
-                        cancelled.set(true)
-                        future.cancel(false)
-                    },
-                )
+            val cancel = capturePreviewAsync(
+                peer = peer,
+                onResult = { bitmap ->
+                    if (bitmap != null) {
+                        onAsyncResult(bitmap)
+                    } else {
+                        onAsyncResult(captureWithWin32(window, awtCanvas))
+                    }
+                },
+            )
+            if (cancel != null) {
+                return WebViewCaptureAttempt.Async(onCancel = cancel)
             }
         }
 
         return WebViewCaptureAttempt.Immediate(captureWithWin32(window, awtCanvas))
+    }
+
+    /**
+     * Asynchronously captures the WebView2 surface via `ICoreWebView2::CapturePreview` (PNG stream),
+     * decoding off the EDT and delivering the resulting [ImageBitmap] back on the EDT.
+     * Returns a cancellation callback, or `null` if CapturePreview is unavailable or could not start.
+     */
+    fun capturePreviewAsync(
+        peer: EmbeddedWebView?,
+        onResult: (ImageBitmap?) -> Unit,
+    ): (() -> Unit)? {
+        if (peer == null) return null
+        if (runCatching { peer.attachState }.getOrNull() != AttachState.ATTACHED) return null
+        if (!runCatching { Snapshots.isAvailable() }.getOrDefault(false)) return null
+
+        val cancelled = AtomicBoolean(false)
+        val future = runCatching { peer.takeSnapshot() }.getOrNull() ?: return null
+        future.whenCompleteAsync(
+            { buffered, err ->
+                if (cancelled.get()) return@whenCompleteAsync
+                val bitmap = if (err == null && buffered != null && buffered.width > 0 && buffered.height > 0) {
+                    runCatching { buffered.toComposeImageBitmap() }.getOrNull()
+                } else {
+                    null
+                }
+                if (cancelled.get()) return@whenCompleteAsync
+                val deliver = Runnable {
+                    if (!cancelled.get()) {
+                        onResult(bitmap)
+                    }
+                }
+                if (SwingUtilities.isEventDispatchThread()) {
+                    deliver.run()
+                } else {
+                    SwingUtilities.invokeLater(deliver)
+                }
+            },
+            decodeExecutor,
+        )
+        return {
+            cancelled.set(true)
+            future.cancel(false)
+        }
     }
 
     internal fun captureWithWin32(window: Window, awtCanvas: Component): ImageBitmap? {

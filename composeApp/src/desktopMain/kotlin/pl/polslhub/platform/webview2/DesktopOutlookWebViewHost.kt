@@ -31,6 +31,7 @@ import java.awt.Toolkit
 import java.awt.Window
 import java.awt.event.AWTEventListener
 import java.awt.event.KeyEvent
+import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
@@ -59,26 +60,39 @@ internal object DesktopOutlookWebViewHost {
         (function(){
           if (window !== window.top || window.__polslhubNavHooked) return;
           window.__polslhubNavHooked = true;
-          var notify = function() {
+          var notify = function(painted) {
             try {
               if (typeof window.__polslhub_nav === 'function') {
                 window.__polslhub_nav(JSON.stringify({
                   loading: false,
+                  painted: !!painted,
                   canGoBack: !!(window.history && window.history.length > 1)
                 }));
               }
             } catch (e) {}
           };
+          var notifyAfterPaint = function() {
+            if (typeof window.requestAnimationFrame === 'function') {
+              window.requestAnimationFrame(function() { notify(true); });
+            } else {
+              notify(true);
+            }
+          };
           if (document.readyState === 'complete' || document.readyState === 'interactive') {
-            notify();
+            notifyAfterPaint();
           }
-          window.addEventListener('DOMContentLoaded', notify);
-          window.addEventListener('load', notify);
-          window.addEventListener('pageshow', notify);
-          window.addEventListener('popstate', notify);
-          window.addEventListener('hashchange', notify);
+          window.addEventListener('DOMContentLoaded', notifyAfterPaint);
+          window.addEventListener('load', notifyAfterPaint);
+          window.addEventListener('pageshow', notifyAfterPaint);
+          window.addEventListener('popstate', function() { notify(true); });
+          window.addEventListener('hashchange', function() { notify(true); });
         })();
     """
+
+    private const val FIRST_PAINT_FALLBACK_MS = 2_500
+    private const val SNAPSHOT_REFRESH_INTERVAL_MS = 3_000
+    private const val SNAPSHOT_MIN_REFRESH_GAP_MS = 600L
+    private const val SNAPSHOT_INSTANT_MAX_AGE_MS = 10_000L
 
     var initFailed: Boolean by mutableStateOf(false)
         private set
@@ -101,7 +115,16 @@ internal object DesktopOutlookWebViewHost {
 
     private var slotActive: Boolean = false
     private var overlayHidden: Boolean = false
+    private var hasCompletedFirstPaint: Boolean = false
+    private var backingArgb: Int = 0xFF101010.toInt()
     private var backingColor: Color = Color(0x10, 0x10, 0x10)
+
+    private var cachedSnapshot: ImageBitmap? = null
+    private var cachedSnapshotAtMs: Long = 0L
+    private var backgroundCaptureInFlight: Boolean = false
+    private var cancelBackgroundCapture: (() -> Unit)? = null
+    private var snapshotRefreshTimer: Timer? = null
+    private var firstPaintFallbackTimer: Timer? = null
 
     private var onLoadingChangedCb: ((Boolean) -> Unit)? = null
     private var onCanGoBackChangedCb: ((Boolean) -> Unit)? = null
@@ -129,13 +152,17 @@ internal object DesktopOutlookWebViewHost {
     }
 
     fun updateThemeBackground(argb: Int) {
+        backingArgb = argb
         val color = Color(argb, false)
         backingColor = color
+        WebView2Environment.configureDefaultBackgroundColor(argb)
         runOnEdt {
             hostPanel?.background = color
             canvas?.background = color
         }
     }
+
+    fun getCachedSnapshot(): ImageBitmap? = cachedSnapshot
 
     fun attachSlot(
         slot: Component,
@@ -174,14 +201,27 @@ internal object DesktopOutlookWebViewHost {
         onAsyncResult: (ImageBitmap?) -> Unit,
     ): WebViewCaptureAttempt {
         if (!SwingUtilities.isEventDispatchThread() || disposedProcess || activeSlot !== slot) {
-            return WebViewCaptureAttempt.Immediate(null)
+            return WebViewCaptureAttempt.Immediate(cachedSnapshot)
         }
         runCatching { embedded?.releaseNativeFocus() }
+
+        val existing = cachedSnapshot
+        val ageMs = System.currentTimeMillis() - cachedSnapshotAtMs
+        if (existing != null && existing.width > 0 && existing.height > 0 && ageMs <= SNAPSHOT_INSTANT_MAX_AGE_MS) {
+            return WebViewCaptureAttempt.Immediate(existing)
+        }
+
         return WebViewSnapshotCapturer.startCapture(
             peer = embedded,
             window = attachedWindow ?: SwingUtilities.getWindowAncestor(slot),
             awtCanvas = canvas,
-            onAsyncResult = onAsyncResult,
+            onAsyncResult = { bitmap ->
+                if (bitmap != null && bitmap.width > 0 && bitmap.height > 0) {
+                    cachedSnapshot = bitmap
+                    cachedSnapshotAtMs = System.currentTimeMillis()
+                }
+                onAsyncResult(bitmap)
+            },
         )
     }
 
@@ -301,6 +341,13 @@ internal object DesktopOutlookWebViewHost {
             }
         }.apply {
             background = backingColor
+            addMouseListener(
+                object : MouseAdapter() {
+                    override fun mouseExited(e: MouseEvent?) {
+                        scheduleBackgroundSnapshotRefresh(force = false)
+                    }
+                },
+            )
             canvas = this
             panel.add(this, BorderLayout.CENTER)
         }
@@ -311,9 +358,6 @@ internal object DesktopOutlookWebViewHost {
         installAwtHooksIfNeeded()
         if (loadedInitialUrl == null) {
             loadedInitialUrl = initialUrl
-        }
-        if (!attachAttempted && awtCanvas.isDisplayable && slotActive && !overlayHidden && !initFailed) {
-            attachPeer(awtCanvas, loadedInitialUrl ?: initialUrl)
         }
     }
 
@@ -350,32 +394,47 @@ internal object DesktopOutlookWebViewHost {
             activePanel.bounds = targetBounds
             activePanel.validate()
         }
+        if (awtCanvas != null && !attachAttempted && awtCanvas.isDisplayable) {
+            attachPeer(awtCanvas, loadedInitialUrl ?: initialUrl)
+        }
+        if (!hasCompletedFirstPaint) {
+            // Keep the native HWND and backing panel hidden until first navigation/paint completes
+            // so WebView2 never flashes white on initial load.
+            if (activePanel.isVisible) {
+                activePanel.isVisible = false
+            }
+            embedded?.let { peer ->
+                runCatching {
+                    sizeNative(peer)
+                    peer.setVisible(false)
+                }
+            }
+            return false
+        }
         if (!activePanel.isVisible) {
             activePanel.isVisible = true
         }
-        if (awtCanvas != null) {
+        if (awtCanvas != null && !awtCanvas.isVisible) {
             awtCanvas.isVisible = true
-            if (!attachAttempted && awtCanvas.isDisplayable) {
-                attachPeer(awtCanvas, loadedInitialUrl ?: initialUrl)
-            }
         }
         embedded?.let { peer ->
             runCatching {
-                peer.setVisible(true)
                 sizeNative(peer)
+                peer.setVisible(true)
             }
         }
+        ensureSnapshotRefreshTimerRunning()
         return true
     }
 
     private fun hideHostPanel() {
+        stopSnapshotRefreshTimer()
         embedded?.let { peer ->
             runCatching { peer.releaseNativeFocus() }
             runCatching { peer.setVisible(false) }
         }
         hostPanel?.let { panel ->
             if (panel.isVisible) panel.isVisible = false
-            panel.setBounds(0, 0, 0, 0)
         }
     }
 
@@ -384,6 +443,7 @@ internal object DesktopOutlookWebViewHost {
         attachAttempted = true
         runCatching {
             WebView2Environment.configureUserDataFolder()
+            WebView2Environment.configureDefaultBackgroundColor(backingArgb)
             val peer = EmbeddedWebView.attach(awtCanvas, false, false)
             embedded = peer
 
@@ -467,7 +527,10 @@ internal object DesktopOutlookWebViewHost {
                 object : WebViewAttachListener {
                     override fun onAttached(webView: EmbeddedWebView) {
                         sizeNative(webView)
-                        val visibleNow = slotActive && !overlayHidden && hostPanel?.isShowing == true
+                        val visibleNow = hasCompletedFirstPaint &&
+                            slotActive &&
+                            !overlayHidden &&
+                            hostPanel?.isShowing == true
                         runCatching { webView.setVisible(visibleNow) }
                     }
 
@@ -481,9 +544,10 @@ internal object DesktopOutlookWebViewHost {
 
             setLoading(true)
             loadedInitialUrl = url
-            peer.navigate(url)
+            startFirstPaintFallbackTimer()
+            peer.setVisible(false)
             sizeNative(peer)
-            peer.setVisible(slotActive && !overlayHidden && hostPanel?.isShowing == true)
+            peer.navigate(url)
         }.onFailure {
             initFailed = true
             setLoading(false)
@@ -583,9 +647,87 @@ internal object DesktopOutlookWebViewHost {
         runCatching {
             val obj = json.parseToJsonElement(rawArg).jsonObject
             val loading = obj["loading"]?.jsonPrimitive?.booleanOrNull ?: false
+            val painted = obj["painted"]?.jsonPrimitive?.booleanOrNull ?: !loading
             val historyCanGoBack = obj["canGoBack"]?.jsonPrimitive?.booleanOrNull ?: false
             setLoading(loading)
             updateCanGoBack(historyCanGoBack && navDepth > 0)
+            if (painted || !loading) {
+                markFirstPaintReady()
+                scheduleBackgroundSnapshotRefresh(force = true)
+            }
+        }
+    }
+
+    private fun startFirstPaintFallbackTimer() {
+        firstPaintFallbackTimer?.stop()
+        firstPaintFallbackTimer = Timer(FIRST_PAINT_FALLBACK_MS) {
+            markFirstPaintReady()
+        }.apply {
+            isRepeats = false
+            start()
+        }
+    }
+
+    private fun markFirstPaintReady() {
+        firstPaintFallbackTimer?.stop()
+        firstPaintFallbackTimer = null
+        if (hasCompletedFirstPaint) return
+        hasCompletedFirstPaint = true
+        val url = loadedInitialUrl.orEmpty()
+        if (url.isNotEmpty()) {
+            syncVisibilityAndBounds(url)
+        }
+        Timer(150) {
+            scheduleBackgroundSnapshotRefresh(force = true)
+        }.apply {
+            isRepeats = false
+            start()
+        }
+    }
+
+    private fun ensureSnapshotRefreshTimerRunning() {
+        if (snapshotRefreshTimer != null) return
+        snapshotRefreshTimer = Timer(SNAPSHOT_REFRESH_INTERVAL_MS) {
+            scheduleBackgroundSnapshotRefresh(force = false)
+        }.apply {
+            isRepeats = true
+            start()
+        }
+    }
+
+    private fun stopSnapshotRefreshTimer() {
+        snapshotRefreshTimer?.stop()
+        snapshotRefreshTimer = null
+    }
+
+    private fun scheduleBackgroundSnapshotRefresh(force: Boolean) {
+        runOnEdt {
+            if (disposedProcess || !slotActive || overlayHidden || !hasCompletedFirstPaint) return@runOnEdt
+            if (backgroundCaptureInFlight) return@runOnEdt
+            val peer = embedded ?: return@runOnEdt
+            val panel = hostPanel ?: return@runOnEdt
+            val awtCanvas = canvas ?: return@runOnEdt
+            if (!panel.isShowing || !awtCanvas.isShowing || awtCanvas.width <= 1 || awtCanvas.height <= 1) {
+                return@runOnEdt
+            }
+            val now = System.currentTimeMillis()
+            if (!force && now - cachedSnapshotAtMs < SNAPSHOT_MIN_REFRESH_GAP_MS) {
+                return@runOnEdt
+            }
+            backgroundCaptureInFlight = true
+            val cancel = WebViewSnapshotCapturer.capturePreviewAsync(peer) { bitmap ->
+                backgroundCaptureInFlight = false
+                cancelBackgroundCapture = null
+                if (bitmap != null && bitmap.width > 0 && bitmap.height > 0 && !disposedProcess) {
+                    cachedSnapshot = bitmap
+                    cachedSnapshotAtMs = System.currentTimeMillis()
+                }
+            }
+            if (cancel != null) {
+                cancelBackgroundCapture = cancel
+            } else {
+                backgroundCaptureInFlight = false
+            }
         }
     }
 
@@ -625,6 +767,7 @@ internal object DesktopOutlookWebViewHost {
                     val targetWin = SwingUtilities.getWindowAncestor(src)
                     if (myWin != null && targetWin === myWin) {
                         runCatching { peer.releaseNativeFocus() }
+                        scheduleBackgroundSnapshotRefresh(force = false)
                     }
                 }
             }
@@ -719,6 +862,15 @@ internal object DesktopOutlookWebViewHost {
     private fun disposePeerOnly() {
         loadingFallbackTimer?.stop()
         loadingFallbackTimer = null
+        firstPaintFallbackTimer?.stop()
+        firstPaintFallbackTimer = null
+        stopSnapshotRefreshTimer()
+        cancelBackgroundCapture?.invoke()
+        cancelBackgroundCapture = null
+        backgroundCaptureInFlight = false
+        cachedSnapshot = null
+        cachedSnapshotAtMs = 0L
+        hasCompletedFirstPaint = false
         embedded?.let { peer ->
             embedded = null
             runCatching { peer.releaseNativeFocus() }

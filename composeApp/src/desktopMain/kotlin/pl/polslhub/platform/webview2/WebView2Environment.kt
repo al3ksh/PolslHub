@@ -10,6 +10,7 @@ import java.nio.file.Paths
 internal object WebView2Environment {
     private const val EDGE_UPDATE_CLIENT_GUID = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
     private const val WEBVIEW2_ENV_USER_DATA_FOLDER = "WEBVIEW2_USER_DATA_FOLDER"
+    private const val WEBVIEW2_ENV_DEFAULT_BG_COLOR = "WEBVIEW2_DEFAULT_BACKGROUND_COLOR"
     const val DISABLE_PROPERTY = "polslhub.webview2.disabled"
 
     private val REGISTRY_LOCATIONS: List<Pair<WinReg.HKEY, String>> = listOf(
@@ -71,6 +72,33 @@ internal object WebView2Environment {
             }
         }
         return dir
+    }
+
+    /**
+     * Formats an ARGB integer as an 8-digit opaque `AARRGGBB` hex string for WebView2's
+     * `WEBVIEW2_DEFAULT_BACKGROUND_COLOR` environment variable. WebView2 only accepts fully opaque
+     * (`FF`) or fully transparent (`00`) alpha; forcing `FF` prevents white flashes before first paint.
+     */
+    fun formatDefaultBackgroundColorHex(argb: Int): String {
+        val opaque = argb or (0xFF shl 24)
+        return String.format("%08X", opaque)
+    }
+
+    /**
+     * Sets `WEBVIEW2_DEFAULT_BACKGROUND_COLOR` in the Win32 process environment before WebView2
+     * creates its controller so initial and transitioning frames match the app surface color.
+     */
+    fun configureDefaultBackgroundColor(argb: Int): String {
+        val hex = formatDefaultBackgroundColorHex(argb)
+        if (isWindowsOs()) {
+            runCatching {
+                Kernel32.INSTANCE.SetEnvironmentVariable(
+                    WEBVIEW2_ENV_DEFAULT_BG_COLOR,
+                    hex,
+                )
+            }
+        }
+        return hex
     }
 
     fun hasPersistedSession(dir: Path = resolveUserDataDir()): Boolean =

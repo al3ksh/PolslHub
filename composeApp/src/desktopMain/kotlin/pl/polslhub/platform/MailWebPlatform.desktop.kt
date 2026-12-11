@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.currentComposer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -30,6 +31,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import pl.polslhub.platform.webview2.DesktopOutlookWebViewHost
@@ -121,6 +123,13 @@ actual fun EmbeddedOutlookWebView(
         onDispose { }
     }
 
+    // Apply theme surface color synchronously before attachSlot/attachPeer so
+    // WEBVIEW2_DEFAULT_BACKGROUND_COLOR is already configured before WebView2 initializes.
+    remember(colors.surfaceCard) {
+        DesktopOutlookWebViewHost.updateThemeBackground(colors.surfaceCard.toArgb())
+        colors.surfaceCard
+    }
+
     LaunchedEffect(colors.surfaceCard) {
         DesktopOutlookWebViewHost.updateThemeBackground(colors.surfaceCard.toArgb())
     }
@@ -143,6 +152,8 @@ actual fun EmbeddedOutlookWebView(
     }
 
     val slotPanelHolder = remember(sessionGeneration) { arrayOfNulls<JPanel>(1) }
+    var slotLaidOut by remember(sessionGeneration) { mutableStateOf(false) }
+    val latestSlotLaidOut by rememberUpdatedState(slotLaidOut)
     val freezeController = remember(sessionGeneration) {
         WebViewFreezeFrameController(
             startCapture = { onAsyncResult ->
@@ -153,12 +164,13 @@ actual fun EmbeddedOutlookWebView(
                     DesktopOutlookWebViewHost.captureFreezeFrame(panel, onAsyncResult)
                 }
             },
+            fallbackCachedSnapshot = { DesktopOutlookWebViewHost.getCachedSnapshot() },
             onShowNativeWebView = {
                 val panel = slotPanelHolder[0] ?: return@WebViewFreezeFrameController
                 DesktopOutlookWebViewHost.updateSlotVisibility(
                     slot = panel,
                     initialUrl = latestUrl,
-                    hideForOverlay = false,
+                    hideForOverlay = !latestSlotLaidOut,
                 )
             },
             onHideNativeWebView = {
@@ -173,7 +185,8 @@ actual fun EmbeddedOutlookWebView(
     }
     val freezeState = freezeController.state
     val hideNativeWebView = freezeState.hideNativeWebView
-    val latestHideNativeWebView by rememberUpdatedState(hideNativeWebView)
+    val effectiveHideNative = hideNativeWebView || !slotLaidOut
+    val latestHideNativeWebView by rememberUpdatedState(effectiveHideNative)
 
     val slotPanel = remember(sessionGeneration) {
         JPanel().apply {
@@ -227,8 +240,8 @@ actual fun EmbeddedOutlookWebView(
         freezeController.onOverlayVisibilityChanged(hideForOverlay)
     }
 
-    LaunchedEffect(slotPanel, hideNativeWebView, url, sessionGeneration) {
-        DesktopOutlookWebViewHost.updateSlotVisibility(slotPanel, url, hideNativeWebView)
+    LaunchedEffect(slotPanel, effectiveHideNative, url, sessionGeneration) {
+        DesktopOutlookWebViewHost.updateSlotVisibility(slotPanel, url, effectiveHideNative)
     }
 
     if (freezeState is WebViewFreezeState.Frozen && !freezeState.nativeHidden) {
@@ -244,12 +257,24 @@ actual fun EmbeddedOutlookWebView(
         }
     }
 
-    Box(modifier = modifier.background(colors.surfaceCard)) {
+    Box(
+        modifier = modifier
+            .background(colors.surfaceCard)
+            .onGloballyPositioned { coords ->
+                if (!slotLaidOut && coords.size.width > 1 && coords.size.height > 1) {
+                    slotLaidOut = true
+                }
+            },
+    ) {
         SwingPanel(
             background = colors.surfaceCard,
-            modifier = if (hideNativeWebView) Modifier.size(0.dp) else Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize(),
             factory = { slotPanel },
             update = { panel ->
+                val shouldBeVisible = !latestHideNativeWebView
+                if (panel.isVisible != shouldBeVisible) {
+                    panel.isVisible = shouldBeVisible
+                }
                 DesktopOutlookWebViewHost.updateSlotVisibility(panel, url, latestHideNativeWebView)
             },
         )

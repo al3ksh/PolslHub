@@ -116,6 +116,14 @@ class OutlookWebView2Test {
     }
 
     @Test
+    fun defaultBackgroundColorHexForcesOpaqueAlpha() {
+        assertEquals("FF141820", WebView2Environment.formatDefaultBackgroundColorHex(0xFF141820.toInt()))
+        assertEquals("FF141820", WebView2Environment.formatDefaultBackgroundColorHex(0x00141820))
+        assertEquals("FF141820", WebView2Environment.formatDefaultBackgroundColorHex(0x80141820.toInt()))
+        assertEquals("FFFFFFFF", WebView2Environment.formatDefaultBackgroundColorHex(0xFFFFFFFF.toInt()))
+    }
+
+    @Test
     fun webView2UserDataDirResolvesUnderLocalAppDataAndClearsCleanly() {
         val tempRoot = Files.createTempDirectory("polslhub-wv2-test")
         try {

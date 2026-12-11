@@ -399,5 +399,54 @@ class WebViewFreezeFrameTest {
                 .fetchSemanticsNodes().size,
             "Placeholder text must not show when a freeze-frame snapshot is active",
         )
+        val expectedOutlookSubtitle = if (supportsEmbeddedOutlookWebView) {
+            "Poczta studencka @student.polsl.pl"
+        } else {
+            "Poczta studencka @student.polsl.pl w przeglądarce"
+        }
+        assertEquals(
+            1,
+            onAllNodesWithText(expectedOutlookSubtitle).fetchSemanticsNodes().size,
+            "CommandPalette Outlook subtitle should match embedded WebView2 capability",
+        )
+    }
+
+    @Test
+    fun timeoutAndFailureUseCachedFallbackSnapshotInsteadOfPlaceholder() {
+        val scheduler = FakeScheduler()
+        val cached = testBitmap(120, 90)
+        var hideCalls = 0
+
+        val timeoutController = WebViewFreezeFrameController(
+            captureTimeoutMs = 250L,
+            scheduler = scheduler,
+            startCapture = { WebViewCaptureAttempt.Async() },
+            fallbackCachedSnapshot = { cached },
+            onHideNativeWebView = { hideCalls++ },
+        )
+
+        timeoutController.onOverlayVisibilityChanged(true)
+        assertTrue(timeoutController.state is WebViewFreezeState.Capturing)
+
+        scheduler.advanceBy(250L)
+        val frozenFromTimeout = timeoutController.state as? WebViewFreezeState.Frozen
+        assertNotNull(frozenFromTimeout, "Timeout should fall back to cached snapshot when available")
+        assertSame(cached, frozenFromTimeout.snapshot)
+        assertFalse(timeoutController.state.showPlaceholder)
+        assertEquals(0, hideCalls)
+        timeoutController.onSnapshotDrawn()
+        assertEquals(1, hideCalls)
+
+        val failureController = WebViewFreezeFrameController(
+            scheduler = scheduler,
+            startCapture = { WebViewCaptureAttempt.Immediate(null) },
+            fallbackCachedSnapshot = { cached },
+            onHideNativeWebView = { hideCalls++ },
+        )
+        failureController.onOverlayVisibilityChanged(true)
+        val frozenFromFailure = failureController.state as? WebViewFreezeState.Frozen
+        assertNotNull(frozenFromFailure, "Capture failure should fall back to cached snapshot when available")
+        assertSame(cached, frozenFromFailure.snapshot)
+        assertFalse(failureController.state.showPlaceholder)
     }
 }

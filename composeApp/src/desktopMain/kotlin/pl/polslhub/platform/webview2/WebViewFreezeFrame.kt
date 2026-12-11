@@ -91,11 +91,12 @@ internal class WebViewFreezeFrameController(
     private val restoreGraceMs: Long = DEFAULT_RESTORE_GRACE_MS,
     private val scheduler: WebViewSnapshotScheduler = SwingSnapshotScheduler,
     private val startCapture: (onAsyncResult: (ImageBitmap?) -> Unit) -> WebViewCaptureAttempt,
+    private val fallbackCachedSnapshot: () -> ImageBitmap? = { null },
     private val onShowNativeWebView: () -> Unit = {},
     private val onHideNativeWebView: () -> Unit = {},
 ) {
     companion object {
-        const val DEFAULT_CAPTURE_TIMEOUT_MS: Long = 50L
+        const val DEFAULT_CAPTURE_TIMEOUT_MS: Long = 250L
         const val DEFAULT_RESTORE_GRACE_MS: Long = 32L
     }
 
@@ -226,17 +227,26 @@ internal class WebViewFreezeFrameController(
         cancelAsyncCapture?.invoke()
         cancelAsyncCapture = null
         nextRequestId++
-        state = WebViewFreezeState.Placeholder
-        onHideNativeWebView()
-    }
-
-    private fun finishCapture(reqId: Long, bitmap: ImageBitmap?) {
-        if (state != WebViewFreezeState.Capturing(reqId)) return
-        if (bitmap != null && bitmap.width > 0 && bitmap.height > 0) {
-            state = WebViewFreezeState.Frozen(snapshot = bitmap, nativeHidden = false)
+        val fallback = validFallbackSnapshot()
+        if (fallback != null) {
+            state = WebViewFreezeState.Frozen(snapshot = fallback, nativeHidden = false)
         } else {
             state = WebViewFreezeState.Placeholder
             onHideNativeWebView()
         }
     }
+
+    private fun finishCapture(reqId: Long, bitmap: ImageBitmap?) {
+        if (state != WebViewFreezeState.Capturing(reqId)) return
+        val resolved = bitmap?.takeIf { it.width > 0 && it.height > 0 } ?: validFallbackSnapshot()
+        if (resolved != null) {
+            state = WebViewFreezeState.Frozen(snapshot = resolved, nativeHidden = false)
+        } else {
+            state = WebViewFreezeState.Placeholder
+            onHideNativeWebView()
+        }
+    }
+
+    private fun validFallbackSnapshot(): ImageBitmap? =
+        runCatching { fallbackCachedSnapshot() }.getOrNull()?.takeIf { it.width > 0 && it.height > 0 }
 }

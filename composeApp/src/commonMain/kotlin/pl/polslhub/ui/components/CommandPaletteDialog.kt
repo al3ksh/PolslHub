@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.sp
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.model.Lesson
 import pl.polslhub.model.MoodleCourse
+import pl.polslhub.platform.supportsEmbeddedOutlookWebView
 import pl.polslhub.ui.GradesTab
 import pl.polslhub.ui.PolslHubUiState
 import pl.polslhub.ui.ScheduleViewMode
@@ -629,7 +630,11 @@ private fun buildPaletteItems(
             id = "action_outlook",
             category = "Szybkie akcje",
             title = "Otwórz Outlook",
-            subtitle = "Poczta studencka @student.polsl.pl w przeglądarce",
+            subtitle = if (supportsEmbeddedOutlookWebView) {
+                "Poczta studencka @student.polsl.pl"
+            } else {
+                "Poczta studencka @student.polsl.pl w przeglądarce"
+            },
             icon = Icons.AutoMirrored.Outlined.OpenInNew,
             onExecute = onOpenOutlookWeb,
         ),
