@@ -884,7 +884,7 @@ class UsosRepositoryTest {
     @Test
     fun lightCheckRunsAtHourlySlotsWithQuietNight() {
         fun at(iso: String) = LocalDateTime.parse(iso).toInstant(tz).toEpochMilliseconds()
-        fun next(iso: String) = pl.polslhub.platform.BackgroundSyncRegistry.millisUntilNextLightCheck(at(iso))
+        fun next(iso: String) = pl.polslhub.platform.BackgroundSyncRegistry.millisUntilNextLightCheck(at(iso), jitterMs = 0L, backoffUntilMs = 0L)
         assertEquals(60L * 60_000L, next("2026-12-01T19:00:00"))
         assertEquals(30L * 60_000L, next("2026-12-01T19:30:00"))
         assertEquals(6L * 3_600_000L, next("2026-12-02T00:00:00"))

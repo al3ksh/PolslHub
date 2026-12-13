@@ -1,6 +1,6 @@
 # Changelog
 
-## Nieopublikowane
+## 1.6.0 — 2026-12-13
 
 - **Wolny dzień:** zamiast suchego „Brak zajęć” losowa ilustracja studencka z podpisem (skrzynka, klub, kanapa, łóżko, kawa, hamak, konsola, komputer); na telefonie nad napisem „Wolne”, na komputerze po lewej stronie karty.
 - **Sprawdzanie w tle co godzinę** (6:00–24:00, z losowym przesunięciem na urządzeniu; w nocy bez zapytań): plan, oceny, Moodle, poczta i sprawdziany. Cały semestr nadal pobierany rzadko lub ręcznie.
@@ -8,6 +8,8 @@
 - **Oszczędne zapytania do USOS:** godzinne sprawdzanie pobiera tylko punkty i oceny zapisanych sprawdzianów; pełne dane pobierane są tylko dla zmienionych kursów.
 - **Ograniczenie przez USOS:** po odpowiedzi 429/503 aplikacja sprawdza co 6 godzin przez następną dobę.
 - **Komputer:** „Styl powiadomień” domyślnie „Systemowe”; wcześniejsze „Automatycznie” działa jak „Systemowe”. Dymek w aplikacji pozostaje zapasowym.
+- **Plan (komputer):** kilka gestów touchpadem pod rząd przewija kolejne tygodnie — bez blokowania i bez potrzeby ruszania kursorem.
+- **Pliki z Moodle:** przycisk pobierania zapisuje plik w folderze Pobrane (z „Pokaż w folderze” i „Otwórz”), osobny przycisk „Otwórz plik” otwiera go od razu.
 
 ## 1.5.3 — 2026-12-11
 
