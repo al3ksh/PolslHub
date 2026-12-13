@@ -72,6 +72,7 @@ fun main(args: Array<String>) {
     System.setProperty("sun.awt.noerasebackground", "true")
     System.setProperty("sun.awt.erasebackgroundonresize", "false")
     pl.polslhub.ui.theme.PerfFlags.noBlur = System.getenv("POLSLHUB_NO_BLUR") == "1"
+    installTouchpadDiagnostics()
     // A second launch only brings the running window to the front (or forwards a polslhub:// URI).
     if (!pl.polslhub.platform.SingleInstance.acquire(args)) return
     pl.polslhub.platform.WindowsToastManager.setCurrentProcessAppUserModelId()
@@ -649,4 +650,41 @@ internal fun renderPolslHubIconImage(
         g.dispose()
     }
     return image
+}
+
+/**
+ * Opt-in touchpad diagnostics: `POLSLHUB_TOUCHPAD_LOG=1` (env var or -D system property) appends to
+ * `%TEMP%/polslhub-touchpad.log` what AWT delivers (wheel/motion) and what the Compose pager sees.
+ */
+private fun installTouchpadDiagnostics() {
+    val on = System.getenv("POLSLHUB_TOUCHPAD_LOG") == "1" || System.getProperty("POLSLHUB_TOUCHPAD_LOG") == "1"
+    if (!on) return
+    val file = java.io.File(System.getProperty("java.io.tmpdir"), "polslhub-touchpad.log")
+    val fmt = java.text.SimpleDateFormat("HH:mm:ss.SSS")
+    val lock = Any()
+    pl.polslhub.ui.screens.TouchpadLog.sink = { line ->
+        synchronized(lock) {
+            runCatching {
+                file.appendText("${fmt.format(java.util.Date())} [${Thread.currentThread().name}] $line\n")
+            }
+        }
+    }
+    pl.polslhub.ui.screens.TouchpadLog.log { "=== touchpad log started ===" }
+    var lastMotion = 0L
+    java.awt.Toolkit.getDefaultToolkit().addAWTEventListener({ event ->
+        when (event) {
+            is java.awt.event.MouseWheelEvent -> pl.polslhub.ui.screens.TouchpadLog.log {
+                "[awt] wheel rot=${event.wheelRotation} precise=${event.preciseWheelRotation} " +
+                    "shift=${event.isShiftDown} scrollType=${event.scrollType} amount=${event.scrollAmount} " +
+                    "pos=${event.x},${event.y} src=${event.source?.javaClass?.simpleName}"
+            }
+            is java.awt.event.MouseEvent -> if (event.id == java.awt.event.MouseEvent.MOUSE_MOVED) {
+                val now = System.currentTimeMillis()
+                if (now - lastMotion > 250) {
+                    lastMotion = now
+                    pl.polslhub.ui.screens.TouchpadLog.log { "[awt] mouse moved pos=${event.x},${event.y}" }
+                }
+            }
+        }
+    }, java.awt.AWTEvent.MOUSE_WHEEL_EVENT_MASK or java.awt.AWTEvent.MOUSE_MOTION_EVENT_MASK)
 }

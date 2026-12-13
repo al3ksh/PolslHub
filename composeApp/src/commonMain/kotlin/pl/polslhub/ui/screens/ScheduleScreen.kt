@@ -659,6 +659,8 @@ fun ScheduleScreen(
                                 state = modePagerState,
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .touchpadDiagPointerLog("pager-outer", PointerEventPass.Initial)
+                                    .touchpadDiagPointerLog("pager-outer", PointerEventPass.Final)
                                     .pagerTouchpadScroll(
                                         pagerState = modePagerState,
                                         onTouchpadActiveChange = { touchpadGestureActive = it },
@@ -980,7 +982,15 @@ private fun Modifier.pagerTouchpadScroll(
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 if (event.type != PointerEventType.Scroll) continue
                 val change = event.changes.firstOrNull() ?: continue
-                if (change.isConsumed) continue
+                TouchpadLog.log {
+                    "[tp] scroll ${TouchpadLog.describe(event)} phase=${stateMachine.phase} " +
+                        "page=${latestPager.currentPage}/${latestPager.targetPage}/${latestPager.settledPage} " +
+                        "inProgress=${latestPager.isScrollInProgress} anim=${animJob?.isActive} quiet=${quietJob?.isActive}"
+                }
+                if (change.isConsumed) {
+                    TouchpadLog.log { "[tp] skipped: already consumed by an ancestor" }
+                    continue
+                }
 
                 val d = change.scrollDelta
                 val wasIdle = stateMachine.phase == TouchpadSwipePhase.Idle
@@ -1004,6 +1014,10 @@ private fun Modifier.pagerTouchpadScroll(
                     uptimeMillis = now,
                     pageWidthPx = pageWidth,
                 )
+                TouchpadLog.log {
+                    "[tp] effect=$effect phase=${stateMachine.phase} accum=${stateMachine.accumulatedPx} " +
+                        "wasIdle=$wasIdle timedOutFromPrev=$timedOutFromPrev now=$now"
+                }
                 if (effect == TouchpadSwipeEffect.Ignore) continue
 
                 change.consume()
@@ -1015,6 +1029,7 @@ private fun Modifier.pagerTouchpadScroll(
                 }
 
                 quietJob?.cancel()
+                TouchpadLog.log { "[tp] quiet timer start at=$now (+${TOUCHPAD_GESTURE_DEBOUNCE_MS}ms)" }
                 quietJob = scope.launch {
                     // delay() is timer-driven; withFrameNanos would stall while the window is idle
                     // (stationary cursor, no animation), leaving the gesture locked.
@@ -1024,6 +1039,10 @@ private fun Modifier.pagerTouchpadScroll(
                         delay(remaining)
                     }
                     val timeoutEffect = stateMachine.onQuietTimeout(touchpadWallClockMs())
+                    TouchpadLog.log {
+                        "[tp] quiet timer fired clock=${touchpadWallClockMs()} -> $timeoutEffect phase=${stateMachine.phase} " +
+                            "animActive=${animJob?.isActive}"
+                    }
                     if (timeoutEffect == TouchpadSwipeEffect.SpringBack) {
                         scrollJob?.cancel()
                         animJob?.cancel()
@@ -1066,6 +1085,7 @@ private fun Modifier.pagerTouchpadScroll(
                         }
                     }
                     is TouchpadSwipeEffect.Commit -> {
+                        TouchpadLog.log { "[tp] page commit dir=${effect.direction} anchor=$anchorPage" }
                         latestActiveChange(true)
                         scrollJob?.cancel()
                         animJob?.cancel()

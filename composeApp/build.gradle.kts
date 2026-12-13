@@ -258,6 +258,10 @@ compose.desktop {
         // and keep GC pauses well under a 60 Hz frame. Skiko render API is NOT forced (default Direct3D on Windows);
         // override at runtime with -Dskiko.renderApi=OPENGL|SOFTWARE_FAST if a driver misbehaves.
         jvmArgs += listOf("-Dsun.awt.noerasebackground=true", "-Dsun.awt.erasebackgroundonresize=false", "-Xms256m", "-XX:+UseG1GC", "-XX:MaxGCPauseMillis=15", "-XX:-UsePerfData")
+        // Touchpad pager diagnostics: env POLSLHUB_TOUCHPAD_LOG=1 (inherited by the forked JVM) or -Ppolslhub.touchpadLog=1.
+        if (providers.gradleProperty("polslhub.touchpadLog").orNull == "1") {
+            jvmArgs += "-DPOLSLHUB_TOUCHPAD_LOG=1"
+        }
         val jpackageJavaHome = providers.gradleProperty("polslhub.jpackage.javaHome")
             .orElse(providers.environmentVariable("JPACKAGE_JAVA_HOME"))
             .orNull
