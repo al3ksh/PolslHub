@@ -1,10 +1,11 @@
 # Changelog
 
-## Nieopublikowane
+## 1.6.1 — 2026-12-13
 
 - **Przycisk aktualizacji:** „Pobierz”/„Zainstaluj” był nieczytelny w motywie Grafit (jasnoszara wypełniona akcja z białym tekstem). Kolor tekstu na przyciskach akcentu dobierany jest teraz według kontrastu (co najmniej 4,5:1) we wszystkich motywach.
 - **Aktualizacja w Ustawieniach:** dostępna wersja nie wstawia już sekcji na samą górę. Wiersz aktualizacji jest w sekcji „Zaawansowane”, a w nagłówku pojawia się mała plakietka z kropką (np. „Aktualizacja 1.6.0”), która otwiera szczegóły; postęp pobierania i „Zainstaluj” są dostępne z plakietki i z wiersza.
 - **Opis zmian w oknie aktualizacji:** formatowanie Markdown (punktory z wcięciem, pogrubienia, kod, nagłówki) zamiast surowych znaków `**` i `-`.
+- **Okna dolne (Zmień kurs, Przypisz przedmiot, Wygląd):** tło okna sięga teraz do samego dołu ekranu, także za paskiem nawigacji (wcześniej na telefonie z nawigacją gestami pod ostatnim wierszem prześwitywała zawartość ekranu); zawartość pozostaje nad paskiem gestów.
 
 ## 1.6.0 — 2026-12-13
 

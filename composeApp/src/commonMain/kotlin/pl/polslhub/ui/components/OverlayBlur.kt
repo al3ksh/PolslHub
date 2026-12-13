@@ -4,6 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -173,17 +178,41 @@ fun rememberOverlayFade(expanded: Boolean, durationMillis: Int = 160): OverlayFa
 }
 
 /**
- * Body of a ModalBottomSheet (pass `containerColor = overlayContainerColor()` and `dragHandle = null`):
+ * Body of a ModalBottomSheet (pass `containerColor = overlayContainerColor()`, `dragHandle = null` and
+ * `windowInsets = overlaySheetWindowInsets()`; or just use [OverlayModalBottomSheet]):
  * the frosted card is painted here, inside the sheet, so it follows the sheet's drag/offset animation.
+ * The card background extends to the physical bottom edge (behind the navigation bar); only the content
+ * is padded by the navigation bar inset.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OverlaySheetBody(content: @Composable ColumnScope.() -> Unit) {
+fun OverlaySheetBody(
+    bottomInsets: WindowInsets = WindowInsets.navigationBars,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(modifier = Modifier.fillMaxWidth().overlayCard(BottomSheetDefaults.ExpandedShape)) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             BottomSheetDefaults.DragHandle()
         }
-        content()
+        Column(modifier = Modifier.fillMaxWidth().windowInsetsPadding(bottomInsets), content = content)
+    }
+}
+
+/** Window insets for sheets: only the status bar (keeps the top clear); the bottom inset is applied by [OverlaySheetBody]. */
+@Composable
+fun overlaySheetWindowInsets(): WindowInsets = WindowInsets.statusBars
+
+/** Shared bottom sheet: frosted/opaque card reaching the screen bottom, content above the navigation bar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OverlayModalBottomSheet(onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        containerColor = overlayContainerColor(),
+        dragHandle = null,
+        contentWindowInsets = { overlaySheetWindowInsets() },
+    ) {
+        OverlaySheetBody(content = content)
     }
 }
 
