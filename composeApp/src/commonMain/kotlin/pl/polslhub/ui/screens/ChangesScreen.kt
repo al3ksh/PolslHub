@@ -74,7 +74,7 @@ private enum class NotificationFilter(val label: String) {
 
 private fun AppNotification.filterBucket(): NotificationFilter = when (channelKind) {
     NotificationChannelKind.PLAN_CHANGES, NotificationChannelKind.LESSONS -> NotificationFilter.PLAN
-    NotificationChannelKind.GRADES -> NotificationFilter.GRADES
+    NotificationChannelKind.GRADES, NotificationChannelKind.TESTS -> NotificationFilter.GRADES
     NotificationChannelKind.DEADLINES -> NotificationFilter.DEADLINES
     NotificationChannelKind.MAIL -> NotificationFilter.MAIL
     null -> NotificationFilter.ALL

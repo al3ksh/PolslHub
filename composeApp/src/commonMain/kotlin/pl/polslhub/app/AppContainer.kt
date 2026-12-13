@@ -39,6 +39,8 @@ import pl.polslhub.platform.createPolslHttpClient
 import pl.polslhub.ui.PolslHubViewModel
 import pl.polslhub.update.UpdateInstaller
 import pl.polslhub.update.UpdateSettingsStore
+import pl.polslhub.platform.LightCheckSchedule
+import pl.polslhub.usos.CrstestsChangeDetector
 import pl.polslhub.usos.UsosApiClient
 import pl.polslhub.usos.UsosGradesSyncResult
 import pl.polslhub.usos.UsosOAuthClient
@@ -223,14 +225,7 @@ class SyncCoordinator(
                 usosLoggedIn &&
                 (trigger == SyncTrigger.MANUAL || trigger == SyncTrigger.PERIODIC_DAILY)
             ) {
-                val result = usosRepository.syncCrstests()
-                runCatching {
-                    database.settingQueries.upsertSetting(
-                        AppContainer.KEY_CRSTESTS_SCOPE_MISSING,
-                        result.missingScope.toString(),
-                    )
-                }
-                result
+                syncCrstestsAndNotify(trigger)
             } else {
                 null
             }
@@ -336,6 +331,56 @@ class SyncCoordinator(
             }
             throw e
         }
+    }
+
+    private fun readSetting(key: String): String? =
+        runCatching { database.settingQueries.selectSetting(key).executeAsOneOrNull() }.getOrNull()
+
+    private fun writeSetting(key: String, value: String) {
+        runCatching { database.settingQueries.upsertSetting(key, value) }
+    }
+
+    /**
+     * MANUAL and the very first run (baseline) do the full crstests sync; the hourly light check only
+     * compares cheap `user_points` / `user_grades` answers and refreshes changed trees.
+     * The baseline run never notifies, later runs notify about new or changed entries.
+     */
+    private suspend fun syncCrstestsAndNotify(trigger: SyncTrigger): UsosTestsSyncResult? {
+        val scopeMissing = readSetting(AppContainer.KEY_CRSTESTS_SCOPE_MISSING)?.toBooleanStrictOrNull() ?: false
+        // Without the scope every call fails; only a manual sync (e.g. after re-login) tries again.
+        if (scopeMissing && trigger != SyncTrigger.MANUAL) return null
+
+        val nowMs = clockMillis()
+        val baselineDone = readSetting(AppContainer.KEY_CRSTESTS_BASELINE_DONE) == "true"
+        val before = usosRepository.getAllTestNodes()
+        val lastDiscovery = readSetting(AppContainer.KEY_CRSTESTS_LAST_DISCOVERY_AT)?.toLongOrNull()
+        val discover = lastDiscovery == null || nowMs - lastDiscovery >= CRSTESTS_DISCOVERY_INTERVAL_MS
+
+        val full = trigger == SyncTrigger.MANUAL || !baselineDone
+        val result = if (full) {
+            usosRepository.syncCrstests()
+        } else {
+            usosRepository.lightCheckCrstests(discoverNewRoots = discover)
+        }
+        writeSetting(AppContainer.KEY_CRSTESTS_SCOPE_MISSING, result.missingScope.toString())
+        if (result.syncResult is SyncResult.Success) {
+            if (full || discover) writeSetting(AppContainer.KEY_CRSTESTS_LAST_DISCOVERY_AT, nowMs.toString())
+            if (!baselineDone) {
+                writeSetting(AppContainer.KEY_CRSTESTS_BASELINE_DONE, "true")
+            } else {
+                val changes = CrstestsChangeDetector.diff(before, usosRepository.getAllTestNodes())
+                CrstestsChangeDetector.buildNotification(changes)?.let { text ->
+                    sendNotification(
+                        title = text.title,
+                        body = text.body,
+                        notificationId = NOTIF_ID_TESTS,
+                        channel = NotificationChannelKind.TESTS,
+                        targetId = "grades",
+                    )
+                }
+            }
+        }
+        return result
     }
 
     private fun recordSyncSuccess(trigger: SyncTrigger, completedAtMs: Long) {
@@ -453,7 +498,7 @@ class SyncCoordinator(
                 timestampMs = clockMillis(),
                 target = when (channel) {
                     NotificationChannelKind.PLAN_CHANGES, NotificationChannelKind.LESSONS -> "timetable"
-                    NotificationChannelKind.GRADES -> "grades"
+                    NotificationChannelKind.GRADES, NotificationChannelKind.TESTS -> "grades"
                     NotificationChannelKind.DEADLINES -> "deadlines"
                     NotificationChannelKind.MAIL -> "mail"
                 },
@@ -487,6 +532,9 @@ class SyncCoordinator(
         const val NOTIF_ID_PLAN_CHANGES = 1001
         const val DAILY_PLAN_WINDOW_DAYS = 21
         const val NOTIF_ID_GRADES = 1002
+        const val NOTIF_ID_TESTS = 1005
+        /** `participant` discovery of brand-new tests runs at most this often. */
+        const val CRSTESTS_DISCOVERY_INTERVAL_MS = 3L * 3_600_000L
         const val NOTIF_ID_DEADLINES = 1003
         const val NOTIF_ID_MAIL = 1004
     }
@@ -578,12 +626,60 @@ class AppContainer(
         onStatusUpdated = { _syncStatus.value = it },
     )
 
-    private val backgroundSyncHandler: suspend (SyncTrigger) -> Unit = { trigger ->
+    private val backgroundSyncHandler: suspend (SyncTrigger) -> Unit = handler@{ trigger ->
+        if (trigger == SyncTrigger.PERIODIC_DAILY) {
+            val nowMs = Clock.System.now().toEpochMilliseconds()
+            val lastAttempt = runCatching {
+                database.settingQueries.selectSetting(KEY_LAST_LIGHT_ATTEMPT_AT).executeAsOneOrNull()
+            }.getOrNull()?.toLongOrNull()
+            // Quiet hours (00:00-06:00) and a recent attempt (also the 6 h backoff) make no network calls.
+            if (!LightCheckSchedule.shouldRunNow(nowMs, lastAttempt, BackgroundSyncRegistry.throttleBackoffUntilMs)) {
+                return@handler
+            }
+            runCatching { database.settingQueries.upsertSetting(KEY_LAST_LIGHT_ATTEMPT_AT, nowMs.toString()) }
+        }
         syncCoordinator.syncAll(trigger)
+    }
+
+    private fun loadOrCreateDeviceJitterMs(): Long {
+        val stored = runCatching {
+            database.settingQueries.selectSetting(KEY_DEVICE_JITTER_MS).executeAsOneOrNull()
+        }.getOrNull()?.toLongOrNull()
+        if (stored != null && stored in 0 until LightCheckSchedule.MAX_JITTER_MINUTES * 60_000L) return stored
+        val created = LightCheckSchedule.jitterFromRandom(kotlin.random.Random.nextLong(0, Long.MAX_VALUE))
+        runCatching { database.settingQueries.upsertSetting(KEY_DEVICE_JITTER_MS, created.toString()) }
+        return created
+    }
+
+    /** Called when USOS throttles us: light checks fall back to 6 h for the next 24 h. */
+    private fun enterThrottleBackoff(statusCode: Int, detail: String?) {
+        val nowMs = Clock.System.now().toEpochMilliseconds()
+        if (LightCheckSchedule.isBackoffActive(nowMs, BackgroundSyncRegistry.throttleBackoffUntilMs)) return
+        val until = LightCheckSchedule.backoffUntil(nowMs)
+        BackgroundSyncRegistry.throttleBackoffUntilMs = until
+        runCatching { database.settingQueries.upsertSetting(KEY_BACKOFF_UNTIL_MS, until.toString()) }
+        println(
+            "PolslHub: USOS throttling (HTTP $statusCode${detail?.let { ", $it" }.orEmpty()}), " +
+                "light check every ${LightCheckSchedule.BACKOFF_INTERVAL_HOURS} h until $until",
+        )
+    }
+
+    fun getThrottleBackoffUntilMs(): Long = BackgroundSyncRegistry.throttleBackoffUntilMs
+
+    fun resetCrstestsBaseline() {
+        runCatching {
+            database.settingQueries.deleteSetting(KEY_CRSTESTS_BASELINE_DONE)
+            database.settingQueries.deleteSetting(KEY_CRSTESTS_LAST_DISCOVERY_AT)
+        }
     }
 
     init {
         usosRepository.ensureDefaultPlan()
+        BackgroundSyncRegistry.deviceJitterMs = loadOrCreateDeviceJitterMs()
+        BackgroundSyncRegistry.throttleBackoffUntilMs = runCatching {
+            database.settingQueries.selectSetting(KEY_BACKOFF_UNTIL_MS).executeAsOneOrNull()
+        }.getOrNull()?.toLongOrNull() ?: 0L
+        usosApiClient.onThrottled = { status, detail -> enterThrottleBackoff(status, detail) }
         BackgroundSyncRegistry.onBackgroundSync = backgroundSyncHandler
     }
 
@@ -738,6 +834,11 @@ class AppContainer(
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         const val KEY_CRSTESTS_SCOPE_MISSING = "crstests_scope_missing"
         const val KEY_LAST_LIGHT_SYNC_AT = "last_light_sync_at"
+        const val KEY_LAST_LIGHT_ATTEMPT_AT = "last_light_attempt_at"
+        const val KEY_DEVICE_JITTER_MS = "light_check_jitter_ms"
+        const val KEY_BACKOFF_UNTIL_MS = "usos_backoff_until_ms"
+        const val KEY_CRSTESTS_BASELINE_DONE = "crstests_baseline_done"
+        const val KEY_CRSTESTS_LAST_DISCOVERY_AT = "crstests_last_discovery_at"
         const val KEY_LAST_FULL_SYNC_AT = "last_full_sync_at"
         const val KEY_LAST_BG_SYNC_FAILED = "last_bg_sync_failed"
         const val DEFAULT_SYNC_INTERVAL_DAYS = 7

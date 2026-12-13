@@ -8,6 +8,7 @@ enum class NotificationChannelKind(val channelId: String) {
     DEADLINES("deadlines"),
     MAIL("mail"),
     LESSONS("lessons"),
+    TESTS("tests"),
 }
 
 data class InAppNotification(

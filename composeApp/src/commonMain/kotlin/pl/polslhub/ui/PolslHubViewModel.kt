@@ -1059,6 +1059,7 @@ class PolslHubViewModel(
             container.oauthClient.logout(revokeOnServer = false)
             runCatching { container.database.settingQueries.deleteSetting(KEY_USOS_USER_NAME) }
             container.setCrstestsScopeMissing(false)
+            container.resetCrstestsBaseline()
             _uiState.update {
                 it.copy(
                     isUsosLoggedIn = false,

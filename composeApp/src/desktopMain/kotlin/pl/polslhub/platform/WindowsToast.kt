@@ -66,7 +66,7 @@ internal object PolslHubProtocolUri {
 
     fun destinationForChannel(channel: NotificationChannelKind): AppDestination = when (channel) {
         NotificationChannelKind.PLAN_CHANGES, NotificationChannelKind.LESSONS -> AppDestination.TIMETABLE
-        NotificationChannelKind.GRADES -> AppDestination.GRADES
+        NotificationChannelKind.GRADES, NotificationChannelKind.TESTS -> AppDestination.GRADES
         NotificationChannelKind.DEADLINES -> AppDestination.DEADLINES
         NotificationChannelKind.MAIL -> AppDestination.MAIL
     }
@@ -158,6 +158,7 @@ internal object WindowsToastXml {
         return when (notification.channel) {
             NotificationChannelKind.PLAN_CHANGES, NotificationChannelKind.LESSONS -> "Otwórz plan"
             NotificationChannelKind.GRADES -> "Pokaż oceny"
+            NotificationChannelKind.TESTS -> "Pokaż sprawdziany"
             NotificationChannelKind.DEADLINES -> "Pokaż termin"
             NotificationChannelKind.MAIL -> "Otwórz pocztę"
         }
@@ -244,14 +245,6 @@ internal object WindowsToastManager {
         return when (style) {
             DesktopNotificationStyle.IN_APP -> WindowsNotificationDelivery.IN_APP_TOAST
             DesktopNotificationStyle.SYSTEM -> WindowsNotificationDelivery.NATIVE_WINDOWS
-            DesktopNotificationStyle.AUTO -> {
-                val lookingAtApp = windowVisible && !windowMinimized && windowFocused
-                if (lookingAtApp) {
-                    WindowsNotificationDelivery.IN_APP_TOAST
-                } else {
-                    WindowsNotificationDelivery.NATIVE_WINDOWS
-                }
-            }
         }
     }
 

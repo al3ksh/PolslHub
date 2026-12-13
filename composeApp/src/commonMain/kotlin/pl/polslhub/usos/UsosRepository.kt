@@ -832,7 +832,15 @@ class UsosRepository(
     // Sprawdziany (crstests) sync
     // ---------------------------------------------------------------------
 
-    suspend fun syncCrstests(): UsosTestsSyncResult {
+    /**
+     * Full crstests refresh. With [onlyRootIds] only those test trees are re-fetched and replaced
+     * (the rest of the stored nodes stays untouched); [participantOverride] reuses an already
+     * downloaded `participant` answer.
+     */
+    suspend fun syncCrstests(
+        onlyRootIds: Set<String>? = null,
+        participantOverride: UsosCrstestsParticipantResponseDto? = null,
+    ): UsosTestsSyncResult {
         if (!oauthClient.isLoggedIn()) {
             return UsosTestsSyncResult(
                 syncResult = SyncResult.AuthRequired("usos", "Zaloguj się do USOS, aby pobrać sprawdziany."),
@@ -844,7 +852,7 @@ class UsosRepository(
         return try {
             val nowMs = clockMillis()
             val today = Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(timeZone).date
-            val participant = apiClient.getCrstestsParticipant()
+            val participant = participantOverride ?: apiClient.getCrstestsParticipant()
             val selectedTermIds = selectTermIdsForCrstests(participant, today)
 
             data class PendingNode(
@@ -863,6 +871,7 @@ class UsosRepository(
                 val termName = participant.terms[termId]?.name?.localized() ?: termId
                 for (root in roots) {
                     val rootId = root.resolvedRootId() ?: continue
+                    if (onlyRootIds != null && rootId !in onlyRootIds) continue
                     val courseId = root.courseEdition?.courseId ?: root.courseId
                     val courseName = root.courseEdition?.courseName?.localized()
                         ?: root.courseName?.localized()
@@ -1022,7 +1031,13 @@ class UsosRepository(
             }
 
             database.transaction {
-                testQueries.deleteAllTestNodes()
+                if (onlyRootIds == null) {
+                    testQueries.deleteAllTestNodes()
+                } else {
+                    for (rootId in pendingNodes.map { it.rootId }.distinct()) {
+                        testQueries.deleteTestNodesByRoot(rootId)
+                    }
+                }
                 for (node in domainNodes) {
                     testQueries.upsertTestNode(
                         id = node.id,
@@ -1077,6 +1092,102 @@ class UsosRepository(
             UsosTestsSyncResult(
                 syncResult = SyncResult.Error(
                     message = e.message ?: "Błąd synchronizacji sprawdzianów USOS.",
+                    isNetworkOrServerError = e is UsosNetworkException || (e.statusCode != null && e.statusCode >= 500),
+                ),
+                totalNodesCount = 0,
+                missingScope = false,
+            )
+        }
+    }
+
+    /**
+     * Cheap crstests change detection for the hourly light check.
+     *
+     * USOS has no call returning all points and grades without `node_ids` (and every `node_ids` list must
+     * belong to one test tree), so per stored root of the two newest terms this makes 1 `user_points`
+     * call plus 1 `user_grades` call (only when the root has grade nodes). Only roots whose values
+     * differ from the database are re-fetched in full. With [discoverNewRoots] one extra
+     * `participant` call finds tests that appeared since the last full sync (done at most every 3 h).
+     */
+    suspend fun lightCheckCrstests(discoverNewRoots: Boolean): UsosTestsSyncResult {
+        if (!oauthClient.isLoggedIn()) {
+            return UsosTestsSyncResult(
+                syncResult = SyncResult.AuthRequired("usos", "Zaloguj się do USOS, aby pobrać sprawdziany."),
+                totalNodesCount = 0,
+                missingScope = false,
+            )
+        }
+        return try {
+            val nowMs = clockMillis()
+            if (discoverNewRoots) {
+                val participant = apiClient.getCrstestsParticipant()
+                val today = Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(timeZone).date
+                val remoteRoots = selectTermIdsForCrstests(participant, today)
+                    .flatMap { termId -> participant.tests[termId].orEmpty() }
+                    .mapNotNull { it.resolvedRootId() }
+                    .toSet()
+                val newRoots = remoteRoots - getAllTestNodes().map { it.rootId }.toSet()
+                if (newRoots.isNotEmpty()) {
+                    syncCrstests(onlyRootIds = newRoots, participantOverride = participant)
+                }
+            }
+
+            val stored = getAllTestNodes()
+            val recentTerms = stored.map { it.termId }.distinct().sortedDescending().take(LIGHT_CHECK_CRSTESTS_TERMS)
+            val byRoot = stored.filter { it.termId in recentTerms }.groupBy { it.rootId }
+            val points = linkedMapOf<String, UsosTestPointDto>()
+            val grades = linkedMapOf<String, UsosTestPointDto>()
+            val queried = linkedSetOf<String>()
+            for ((rootId, items) in byRoot) {
+                val ids = items.map { it.id }.distinct()
+                try {
+                    for (p in apiClient.getCrstestsUserPoints(ids)) p.resolvedNodeId()?.let { points[it] = p }
+                    if (items.any { it.nodeType.trim().equals("grade", ignoreCase = true) }) {
+                        val gradeIds = items.filter { it.nodeType.trim().equals("grade", ignoreCase = true) }.map { it.id }
+                        for (g in apiClient.getCrstestsUserGrades(gradeIds)) g.resolvedNodeId()?.let { grades[it] = g }
+                    }
+                    queried += rootId
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: UsosAuthExpiredException) {
+                    throw e
+                } catch (e: UsosScopeMissingException) {
+                    throw e
+                } catch (e: UsosNetworkException) {
+                    throw e
+                } catch (_: UsosApiException) {
+                    // Skip this root; the next light check or a full sync will retry.
+                }
+            }
+            val changed = CrstestsChangeDetector.changedRootIds(stored, points, grades, queried)
+            if (changed.isNotEmpty()) {
+                val refreshed = syncCrstests(onlyRootIds = changed)
+                if (refreshed.syncResult !is SyncResult.Success) return refreshed
+            }
+            val total = getAllTestNodes().size
+            UsosTestsSyncResult(
+                syncResult = SyncResult.Success(syncedAtEpochMs = nowMs, itemsUpdated = changed.size),
+                totalNodesCount = total,
+                missingScope = false,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: UsosScopeMissingException) {
+            UsosTestsSyncResult(
+                syncResult = SyncResult.AuthRequired("usos_crstests", "Wymagane uprawnienie Sprawdziany USOS"),
+                totalNodesCount = 0,
+                missingScope = true,
+            )
+        } catch (e: UsosAuthExpiredException) {
+            UsosTestsSyncResult(
+                syncResult = SyncResult.AuthRequired("usos", e.message ?: "Sesja USOS wygasła."),
+                totalNodesCount = 0,
+                missingScope = false,
+            )
+        } catch (e: UsosApiException) {
+            UsosTestsSyncResult(
+                syncResult = SyncResult.Error(
+                    message = e.message ?: "Błąd sprawdzania sprawdzianów USOS.",
                     isNetworkOrServerError = e is UsosNetworkException || (e.statusCode != null && e.statusCode >= 500),
                 ),
                 totalNodesCount = 0,
@@ -1324,6 +1435,7 @@ class UsosRepository(
         private const val MAX_SEMESTER_DAYS = 240
         internal const val MAX_GRADE_TERMS = 12
         internal const val MAX_CRSTESTS_TERMS = 6
+        internal const val LIGHT_CHECK_CRSTESTS_TERMS = 2
         internal const val MAX_CRSTESTS_DETAIL_FETCHES = 40
     }
 }

@@ -264,6 +264,7 @@ private fun channelIcon(channel: NotificationChannelKind): ImageVector = when (c
     NotificationChannelKind.DEADLINES -> Icons.Outlined.NotificationsActive
     NotificationChannelKind.MAIL -> Icons.Outlined.Mail
     NotificationChannelKind.LESSONS -> Icons.Outlined.Schedule
+    NotificationChannelKind.TESTS -> Icons.Outlined.School
 }
 
 private fun channelLabel(channel: NotificationChannelKind): String = when (channel) {
@@ -272,4 +273,5 @@ private fun channelLabel(channel: NotificationChannelKind): String = when (chann
     NotificationChannelKind.DEADLINES -> "Terminy"
     NotificationChannelKind.MAIL -> "Poczta"
     NotificationChannelKind.LESSONS -> "Zajęcia"
+    NotificationChannelKind.TESTS -> "Sprawdziany"
 }

@@ -74,6 +74,14 @@ internal fun NotificationSettingsContent(
     )
     SettingsDivider()
     SwitchRow(
+        title = "Sprawdziany",
+        subtitle = "Punkty, plusy i oceny cząstkowe z USOS",
+        icon = Icons.Outlined.School,
+        checked = prefs.testsEnabled,
+        onCheckedChange = { v -> onUpdate { it.copy(testsEnabled = v) } },
+    )
+    SettingsDivider()
+    SwitchRow(
         title = "Terminy zadań",
         subtitle = "Moodle, ${prefs.deadlineLeadHours} h przed terminem",
         icon = Icons.Outlined.NotificationsActive,
@@ -151,8 +159,7 @@ internal fun NotificationSettingsContent(
         SettingsRow(
             title = "Styl powiadomień",
             subtitle = when (prefs.desktopStyle) {
-                DesktopNotificationStyle.AUTO -> "Systemowe poza oknem, w aplikacji gdy okno jest aktywne"
-                DesktopNotificationStyle.SYSTEM -> "Zawsze powiadomienia systemowe Windows"
+                DesktopNotificationStyle.SYSTEM -> "Powiadomienia systemowe Windows (domyślnie), dymek w aplikacji gdy się nie uda"
                 DesktopNotificationStyle.IN_APP -> "Zawsze wbudowane dymki aplikacji"
             },
             icon = Icons.Outlined.Notifications,

@@ -187,7 +187,8 @@ class AndroidPlatformBridge(
             periodicSyncRequest,
         )
 
-        // Light check every 6 h (~2:00, 8:00, 14:00, 20:00): plan for the coming weeks, grades, Moodle, mail.
+        // Light check every hour 06:00-24:00 (Polish time) plus a per-device jitter; quiet hours and backoff are
+        // applied again in SyncCoordinator when the job fires.
         val dailyRequest = PeriodicWorkRequestBuilder<DailyGradesAndDeadlinesWorker>(
             BackgroundSyncRegistry.LIGHT_CHECK_INTERVAL_HOURS.toLong(),
             TimeUnit.HOURS,
@@ -201,9 +202,10 @@ class AndroidPlatformBridge(
 
         // Older versions ran this job once a day at a random hour under a different name.
         workManager.cancelUniqueWork(WORK_DAILY_SYNC_LEGACY)
+        workManager.cancelUniqueWork(WORK_LIGHT_CHECK_6H)
         workManager.enqueueUniquePeriodicWork(
             WORK_DAILY_SYNC,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             dailyRequest,
         )
 
@@ -246,7 +248,8 @@ class AndroidPlatformBridge(
     companion object {
         private const val EXPORTS_DIR_NAME = "exports"
         const val WORK_PERIODIC_SYNC = "polslhub_periodic_sync"
-        const val WORK_DAILY_SYNC = "polslhub_light_check_6h"
+        const val WORK_DAILY_SYNC = "polslhub_light_check_1h"
+        private const val WORK_LIGHT_CHECK_6H = "polslhub_light_check_6h"
         private const val WORK_DAILY_SYNC_LEGACY = "polslhub_daily_sync"
         const val WORK_WIDGET_REFRESH = "polslhub_widget_refresh"
 
@@ -267,6 +270,13 @@ class AndroidPlatformBridge(
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
                     description = "Powiadomienia o nowych ocenach z USOS i Moodle."
+                },
+                NotificationChannel(
+                    NotificationChannelKind.TESTS.channelId,
+                    "Sprawdziany",
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    description = "Nowe punkty, plusy, minusy i oceny cząstkowe ze sprawdzianów w USOS."
                 },
                 NotificationChannel(
                     NotificationChannelKind.DEADLINES.channelId,
