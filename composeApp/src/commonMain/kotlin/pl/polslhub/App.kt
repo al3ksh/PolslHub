@@ -94,6 +94,7 @@ import pl.polslhub.ui.PolslHubViewModel
 import pl.polslhub.ui.SettingsScrollTarget
 import pl.polslhub.ui.ScheduleViewMode
 import pl.polslhub.ui.UiBannerMessage
+import pl.polslhub.ui.screens.LocalModuleFileSave
 import pl.polslhub.ui.components.CommandPaletteDialog
 import pl.polslhub.ui.components.LocalOverlayHazeState
 import pl.polslhub.ui.components.supportsMailOverlayBlur
@@ -232,7 +233,7 @@ fun App(
 
     LaunchedEffect(state.banner?.id) {
         val banner = state.banner ?: return@LaunchedEffect
-        delay(5_500L)
+        delay(if (banner.actions.isEmpty()) 5_500L else 9_000L)
         if (state.banner?.id == banner.id) {
             viewModel.dismissBanner()
         }
@@ -793,7 +794,9 @@ private fun ScreenContent(
                     onOpenMoodleLogin = { viewModel.openMoodleLoginDialog() },
                 )
 
-                AppDestination.COURSES -> CoursesScreen(
+                AppDestination.COURSES -> androidx.compose.runtime.CompositionLocalProvider(
+                    LocalModuleFileSave provides viewModel::saveModuleFileToDownloads,
+                ) { CoursesScreen(
                     state = state,
                     isWide = isWide,
                     contentBottomPadding = contentBottomPadding,
@@ -805,7 +808,7 @@ private fun ScreenContent(
                     onOpenMoodleLogin = { viewModel.openMoodleLoginDialog() },
                     onRefreshAll = viewModel::syncAllNow,
                     onOpenDeadlines = { viewModel.selectDestination(AppDestination.DEADLINES) },
-                )
+                ) }
 
                 AppDestination.NOTES -> NotesScreen(
                     state = state,
@@ -1306,6 +1309,23 @@ private fun FloatingStatusBanner(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
+        banner.actions.forEach { action ->
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(colors.accent)
+                    .interactiveClick(onClick = action.onClick)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Text(
+                    text = action.label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        color = colors.onAccent,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+            }
+        }
         if (banner.authRequiredProvider != null) {
             Box(
                 modifier = Modifier

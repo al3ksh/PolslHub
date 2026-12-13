@@ -111,7 +111,11 @@ data class UiBannerMessage(
     val text: String,
     val isError: Boolean = false,
     val authRequiredProvider: String? = null,
+    val actions: List<BannerAction> = emptyList(),
 )
+
+/** A tappable action chip shown inside a banner (e.g. "Pokaż w folderze"). */
+class BannerAction(val label: String, val onClick: () -> Unit)
 
 /** A downloaded file shown in the in-app PDF viewer. Identity equality on purpose (holds raw bytes). */
 class PdfViewerFile(
@@ -1725,13 +1729,70 @@ class PolslHubViewModel(
         }
     }
 
+    /** Small in-memory cache of recently fetched module files so Save after Open (or vice versa) needs no second download. */
+    private val recentModuleFiles = LinkedHashMap<String, ByteArray>()
+
+    private suspend fun fetchModuleBytes(module: MoodleModule, fileUrl: String): Result<ByteArray> {
+        val key = "${module.instanceId}|${module.id}|$fileUrl"
+        synchronized(recentModuleFiles) { recentModuleFiles[key] }?.let { return Result.success(it) }
+        return container.moodleRepository.downloadCourseFile(module.instanceId, fileUrl).onSuccess { bytes ->
+            if (bytes.size <= 25 * 1024 * 1024) {
+                synchronized(recentModuleFiles) {
+                    recentModuleFiles[key] = bytes
+                    while (recentModuleFiles.size > 3) recentModuleFiles.remove(recentModuleFiles.keys.first())
+                }
+            }
+        }
+    }
+
+    /** Download button: really saves the file into Downloads and offers "Pokaż w folderze" / "Otwórz". */
+    fun saveModuleFileToDownloads(module: MoodleModule) {
+        val fileUrl = module.fileUrl ?: return
+        if (module.id in _uiState.value.downloadingModuleIds) return
+        scope.launch {
+            _uiState.update { it.copy(downloadingModuleIds = it.downloadingModuleIds + module.id) }
+            try {
+                fetchModuleBytes(module, fileUrl)
+                    .onSuccess { bytes ->
+                        val filename = module.fileName?.takeIf { it.isNotBlank() } ?: "${module.moduleName}.bin"
+                        val saver = container.fileSaver
+                        val saved = saver.saveToDownloads(filename, bytes, module.mimeType)
+                        if (saved != null) {
+                            showBanner(
+                                "Zapisano w Pobranych: ${saved.displayName}",
+                                actions = listOf(
+                                    BannerAction("Pokaż w folderze") {
+                                        dismissBanner()
+                                        saver.revealDownload(saved)
+                                    },
+                                    BannerAction("Otwórz") {
+                                        dismissBanner()
+                                        saver.openDownload(saved)
+                                    },
+                                ),
+                            )
+                        } else if (saver.saveAndOpenFile(filename, bytes, module.mimeType)) {
+                            showBanner("Zapisano plik: $filename")
+                        } else {
+                            showBanner("Nie udało się zapisać pliku $filename.", isError = true)
+                        }
+                    }
+                    .onFailure { err ->
+                        showBanner(err.message ?: "Nie udało się pobrać pliku.", isError = true)
+                    }
+            } finally {
+                _uiState.update { it.copy(downloadingModuleIds = it.downloadingModuleIds - module.id) }
+            }
+        }
+    }
+
     fun downloadAndOpenModuleFile(module: MoodleModule) {
         val fileUrl = module.fileUrl ?: return
         if (module.id in _uiState.value.downloadingModuleIds) return
         scope.launch {
             _uiState.update { it.copy(downloadingModuleIds = it.downloadingModuleIds + module.id) }
             try {
-                val downloadResult = container.moodleRepository.downloadCourseFile(module.instanceId, fileUrl)
+                val downloadResult = fetchModuleBytes(module, fileUrl)
                 downloadResult.onSuccess { bytes ->
                     val filename = module.fileName ?: "${module.moduleName}.bin"
                     if (looksLikePdf(filename, module.mimeType, bytes)) {
@@ -2097,6 +2158,7 @@ class PolslHubViewModel(
         text: String,
         isError: Boolean = false,
         authRequiredProvider: String? = null,
+        actions: List<BannerAction> = emptyList(),
     ) {
         _uiState.update {
             it.copy(
@@ -2105,6 +2167,7 @@ class PolslHubViewModel(
                     text = text,
                     isError = isError,
                     authRequiredProvider = authRequiredProvider,
+                    actions = actions,
                 ),
             )
         }
