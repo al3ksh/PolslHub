@@ -1,5 +1,9 @@
 # Changelog
 
+## Nieopublikowane
+
+- **Okna dolne (Zmień kurs, Przypisz przedmiot, Wygląd):** tło okna sięga teraz do samego dołu ekranu, także za paskiem nawigacji (wcześniej na telefonie z nawigacją gestami pod ostatnim wierszem prześwitywała zawartość ekranu); zawartość pozostaje nad paskiem gestów.
+
 ## 1.6.0 — 2026-12-13
 
 - **Wolny dzień:** zamiast suchego „Brak zajęć” losowa ilustracja studencka z podpisem (skrzynka, klub, kanapa, łóżko, kawa, hamak, konsola, komputer); na telefonie nad napisem „Wolne”, na komputerze po lewej stronie karty.

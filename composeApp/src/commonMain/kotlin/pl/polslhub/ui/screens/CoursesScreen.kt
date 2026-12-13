@@ -126,7 +126,7 @@ import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.theme.PolslColors
 import pl.polslhub.ui.util.DateTimeFormatters
-import pl.polslhub.ui.components.OverlaySheetBody
+import pl.polslhub.ui.components.OverlayModalBottomSheet
 import pl.polslhub.ui.components.overlayCard
 import pl.polslhub.ui.components.overlayContainerColor
 
@@ -1048,12 +1048,7 @@ private fun CourseSwitcherSheet(
 ) {
     val colors = LocalPolslColors.current
     val currentKey = PolslHubViewModel.courseKey(currentCourse.instanceId, currentCourse.courseId)
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = overlayContainerColor(),
-        dragHandle = null,
-    ) {
-        OverlaySheetBody {
+    OverlayModalBottomSheet(onDismissRequest = onDismiss) {
         Text(
             text = "Zmień kurs",
             style = MaterialTheme.typography.titleMedium.copy(color = colors.textPrimary, fontWeight = FontWeight.Bold),
@@ -1070,7 +1065,6 @@ private fun CourseSwitcherSheet(
                     if (!selected) onSelectCourse(c)
                 }
             }
-        }
         }
     }
 }

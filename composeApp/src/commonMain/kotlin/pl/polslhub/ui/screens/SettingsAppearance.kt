@@ -42,7 +42,7 @@ import pl.polslhub.platform.AppIconPlatform
 import pl.polslhub.ui.components.GlassDialog
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.theme.LocalPolslColors
-import pl.polslhub.ui.components.OverlaySheetBody
+import pl.polslhub.ui.components.OverlayModalBottomSheet
 import pl.polslhub.ui.components.overlayContainerColor
 
 /**
@@ -86,17 +86,15 @@ internal fun AppearanceRow(
         }
     } else if (open) {
         @OptIn(ExperimentalMaterial3Api::class)
-        ModalBottomSheet(onDismissRequest = dismiss, containerColor = overlayContainerColor(), dragHandle = null) {
-          OverlaySheetBody {
+        OverlayModalBottomSheet(onDismissRequest = dismiss) {
             Text(
                 text = "Wygląd",
                 style = MaterialTheme.typography.titleMedium.copy(color = colors.textPrimary, fontWeight = FontWeight.Bold),
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
             )
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                 AppearanceContent(selectedPreset, onSelectTheme, onIconChanged = { iconRevision += 1 })
             }
-          }
         }
     }
 }
