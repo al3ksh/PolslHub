@@ -92,7 +92,7 @@ class ShellRedesignUiTest {
     }
 
     @Test
-    fun settingsScrollsToTopWhenUpdateCardAppears() = runComposeUiTest {
+    fun settingsStaysInPlaceWhenUpdateAppears() = runComposeUiTest {
         var state by mutableStateOf(
             PolslHubUiState(
                 themePreset = ThemePreset.OBSIDIAN,
@@ -153,7 +153,8 @@ class ShellRedesignUiTest {
         mainClock.advanceTimeBy(3000)
         waitForIdle()
 
-        onNodeWithText("Ustawienia").assertIsDisplayed()
+        // No jump to the top: the update row appears in place next to "Sprawdź aktualizacje".
+        onNodeWithText("Sprawdź aktualizacje").assertIsDisplayed()
         onNodeWithText("Dostępna wersja 9.9.9").assertIsDisplayed()
     }
 
