@@ -135,39 +135,10 @@ fun SettingsScreen(
 
     val listState = rememberLazyListState()
     val showUpdateCard = state.update.showsUpdateCard()
-    val sectionKeys = remember(showUpdateCard) {
-        buildList {
-            add("header")
-            add("profile")
-            if (showUpdateCard) add("update")
-            add("moodle")
-            add("mail")
-            add("plans")
-            add("appearance")
-            add("notifications")
-            add("sync")
-            add("advanced")
-        }
+    val sectionKeys = remember {
+        listOf("header", "profile", "moodle", "mail", "plans", "appearance", "notifications", "sync", "advanced")
     }
     val plansIndex = sectionKeys.indexOf("plans")
-    var wasShowingUpdate by remember { mutableStateOf(showUpdateCard) }
-    LaunchedEffect(showUpdateCard) {
-        val appeared = showUpdateCard && !wasShowingUpdate
-        wasShowingUpdate = showUpdateCard
-        if (appeared && scrollTarget != SettingsScrollTarget.PLANS) {
-            snapshotFlow {
-                listState.layoutInfo.visibleItemsInfo.isNotEmpty() &&
-                    listState.layoutInfo.totalItemsCount >= sectionKeys.size
-            }.first { it }
-            repeat(3) {
-                if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) return@repeat
-                listState.animateScrollToItem(0)
-            }
-            if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
-                listState.scrollToItem(0)
-            }
-        }
-    }
     LaunchedEffect(scrollTarget, plansIndex) {
         if (scrollTarget == SettingsScrollTarget.PLANS && plansIndex >= 0) {
             snapshotFlow { listState.layoutInfo.totalItemsCount }
@@ -208,6 +179,10 @@ fun SettingsScreen(
                     title = "Ustawienia",
                     modifier = Modifier.padding(horizontal = 4.dp),
                     trailing = {
+                        if (showUpdateCard) {
+                            UpdateHeaderPill(update = state.update, compact = !isWide, onClick = onShowUpdateDetails)
+                            if (!isWide && onBack != null) Spacer(modifier = Modifier.width(8.dp))
+                        }
                         // Phone: back sits on the title row (right), like the actions on other screens.
                         if (!isWide && onBack != null) {
                             GlassPill(
@@ -240,20 +215,6 @@ fun SettingsScreen(
                     onLogin = onStartUsosLogin,
                     onLogout = { pendingLogout = PendingLogout.Usos },
                 )
-            }
-
-            // Update (only when an update is available / in progress)
-            if (showUpdateCard) {
-                item(key = "update") {
-                    SettingsSection(title = "Aktualizacja") {
-                        UpdateStatusCard(
-                            update = state.update,
-                            onDownload = onDownloadUpdate,
-                            onInstall = onInstallUpdate,
-                            onShowDetails = onShowUpdateDetails,
-                        )
-                    }
-                }
             }
 
             // Moodle
@@ -667,6 +628,15 @@ fun SettingsScreen(
                         onClick = onReopenOnboarding,
                     )
                     if (state.update.supported) {
+                        if (showUpdateCard) {
+                            SettingsDivider()
+                            UpdateStatusCard(
+                                update = state.update,
+                                onDownload = onDownloadUpdate,
+                                onInstall = onInstallUpdate,
+                                onShowDetails = onShowUpdateDetails,
+                            )
+                        }
                         SettingsDivider()
                         UpdateSettingsRows(
                             update = state.update,

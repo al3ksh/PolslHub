@@ -1,5 +1,15 @@
 package pl.polslhub.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import pl.polslhub.ui.components.GlassPill
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -111,6 +121,39 @@ fun UpdateStatusCard(
                 )
             }
         }
+    }
+}
+
+/**
+ * Small pill for the Settings header: "Aktualizacja 1.6.0" with a dot (or progress / ready / error state).
+ * Opens the update details dialog, where download / install are reachable.
+ */
+@Composable
+fun UpdateHeaderPill(update: UpdateUiState, compact: Boolean, onClick: () -> Unit) {
+    val colors = LocalPolslColors.current
+    val version = update.available?.version.orEmpty()
+    val phase = update.phase
+    val label = when (phase) {
+        is UpdatePhase.Idle -> if (compact) version else "Aktualizacja $version"
+        is UpdatePhase.Downloading -> if (compact) (phase.progress?.let { "${(it * 100).toInt()}%" } ?: "…") else "Pobieranie" + (phase.progress?.let { " ${(it * 100).toInt()}%" } ?: "…")
+        is UpdatePhase.Downloaded -> if (compact) "Gotowe" else "Gotowe do instalacji"
+        is UpdatePhase.Installing -> "Instalacja…"
+        is UpdatePhase.Error -> if (compact) "Błąd" else "Błąd aktualizacji"
+    }
+    val dot = if (phase is UpdatePhase.Error) colors.accentRose else colors.accent
+    GlassPill(
+        onClick = onClick,
+        tint = colors.surfaceElevated,
+        strongBorder = true,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+    ) {
+        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dot))
+        Spacer(modifier = Modifier.width(7.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(color = colors.textPrimary, fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+        )
     }
 }
 

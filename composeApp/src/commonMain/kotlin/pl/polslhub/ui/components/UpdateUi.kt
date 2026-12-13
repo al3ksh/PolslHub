@@ -27,6 +27,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.util.NotesBlock
+import pl.polslhub.ui.util.ReleaseNotesMarkdown
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.sp
 import pl.polslhub.update.UpdatePhase
 import pl.polslhub.update.UpdateUiState
 
@@ -61,10 +65,7 @@ fun UpdateDetailsDialog(
                 .verticalScroll(rememberScrollState())
                 .padding(12.dp),
         ) {
-            Text(
-                text = release.notes.ifBlank { "Brak opisu zmian." },
-                style = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
-            )
+            ReleaseNotesText(notes = release.notes)
         }
         Spacer(modifier = Modifier.size(14.dp))
         val phase = state.phase
@@ -136,6 +137,50 @@ fun UpdateDetailsDialog(
                             },
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Release notes rendered from a small Markdown subset (bullets with hanging indent, bold, code, headings). */
+@Composable
+fun ReleaseNotesText(notes: String, modifier: Modifier = Modifier) {
+    val colors = LocalPolslColors.current
+    val blocks = remember(notes, colors.glassSubtleTint) {
+        ReleaseNotesMarkdown.parse(notes, codeBackground = colors.glassSubtleTint)
+    }
+    if (blocks.isEmpty()) {
+        Text(
+            text = "Brak opisu zmian.",
+            style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+            modifier = modifier,
+        )
+        return
+    }
+    val body = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary, lineHeight = 20.sp)
+    Column(modifier = modifier.fillMaxWidth()) {
+        blocks.forEachIndexed { index, block ->
+            when (block) {
+                is NotesBlock.Gap -> Spacer(modifier = Modifier.size(8.dp))
+                is NotesBlock.Heading -> Text(
+                    text = block.text,
+                    style = (if (block.level <= 1) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall)
+                        .copy(color = colors.textPrimary, fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(top = if (index == 0) 0.dp else 4.dp, bottom = 4.dp),
+                )
+                is NotesBlock.Paragraph -> Text(text = block.text, style = body)
+                is NotesBlock.Bullet -> Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = (block.level * 16).dp, top = if (index == 0) 0.dp else 3.dp),
+                ) {
+                    Text(
+                        text = block.marker,
+                        style = body.copy(color = colors.textSecondary),
+                        modifier = Modifier.width(if (block.marker == "•") 16.dp else 24.dp),
+                    )
+                    Text(text = block.text, style = body, modifier = Modifier.weight(1f))
                 }
             }
         }

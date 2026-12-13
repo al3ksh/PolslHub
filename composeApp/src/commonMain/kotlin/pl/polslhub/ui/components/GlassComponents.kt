@@ -90,6 +90,7 @@ import dev.chrisbanes.haze.HazeState
 import pl.polslhub.ui.theme.LocalBackdropHazeState
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.readableOn
 import pl.polslhub.ui.theme.PolslShapes
 import pl.polslhub.ui.theme.frostedGlass
 
@@ -838,7 +839,8 @@ fun GlassActionButton(
     }
     val fg = when {
         !enabled -> colors.textTertiary
-        isPrimary && colors.isLight -> Color.White
+        // Solid accent fill: pick white/near-black by contrast (graphite's light-grey accent made white text unreadable).
+        accent != null -> readableOn(accent)
         else -> colors.textPrimary
     }
     Row(
