@@ -474,7 +474,7 @@ class DesktopPlatformBridge :
             }
         }
 
-        // Light check every 6 h (2:00, 8:00, 14:00, 20:00) while the app (or its tray icon) is running.
+        // Light check hourly 06:00-24:00 (jittered, backoff-aware) while the app (or its tray icon) is running.
         dailySyncJob = scope.launch {
             while (isActive) {
                 delay(BackgroundSyncRegistry.millisUntilNextLightCheck(System.currentTimeMillis()))

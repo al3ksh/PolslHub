@@ -39,3 +39,6 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 deleteAllTestNodes:
 DELETE FROM usos_test_node;
+
+deleteTestNodesByRoot:
+DELETE FROM usos_test_node WHERE root_id = ?;

@@ -61,7 +61,7 @@ Przy pierwszym uruchomieniu logujesz się do USOS-a przez stronę uczelni (OAuth
 - Desktop: paleta poleceń, skróty klawiaturowe (`←` `→` `T` `D` `W`, `Alt+←`), przewijanie tygodni gestem na touchpadzie (jedna strona na gest)
 - Windows: menu zasobnika (następne zajęcia, odśwież teraz, przywróć pozycję okna, uruchamianie z systemem, zakończ); opcja **„Uruchamiaj z systemem”** startuje aplikację schowaną w zasobniku, więc powiadomienia działają w tle
 - Powiadomienia na komputerze: natywne powiadomienia Windows lub w aplikacji; ustawienie **„Styl powiadomień”** (Automatycznie / Systemowe / W aplikacji)
-- Synchronizacja: lekkie sprawdzanie w tle co 6 godzin, a **status synchronizacji** w Ustawieniach pokazuje ostatnie i następne sprawdzenie oraz ostatnią pełną synchronizację semestru
+- Synchronizacja: lekkie sprawdzanie w tle co godzinę (6:00–24:00, nocą bez zapytań; po ograniczeniu przez USOS co 6 godzin przez dobę), a **status synchronizacji** w Ustawieniach pokazuje ostatnie i następne sprawdzenie oraz ostatnią pełną synchronizację semestru
 - notatki z opcjonalną synchronizacją (REST lub WebDAV)
 - 10 motywów z matowym szkłem, jasne i ciemne
 

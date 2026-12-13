@@ -26,7 +26,7 @@ class PolslSyncWorker(
 }
 
 /**
- * Light WorkManager job (every 6 h): plan changes in the coming weeks, new USOS/Moodle grades,
+ * Light WorkManager job (hourly 06:00-24:00 Polish time, plus jitter): plan changes in the coming weeks, new USOS/Moodle grades,
  * mail and upcoming 24h assignment deadlines.
  */
 class DailyGradesAndDeadlinesWorker(

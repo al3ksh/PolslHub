@@ -1,14 +1,14 @@
 package pl.polslhub.platform
 
 enum class DesktopNotificationStyle(val id: String, val label: String) {
-    AUTO("auto", "Automatycznie"),
     SYSTEM("system", "Systemowe"),
     IN_APP("in_app", "W aplikacji"),
     ;
 
     companion object {
         fun fromId(id: String?): DesktopNotificationStyle =
-            entries.firstOrNull { it.id == id } ?: AUTO
+            // Legacy "auto" (and anything unknown) now means the system toast.
+            entries.firstOrNull { it.id == id } ?: SYSTEM
     }
 }
 
@@ -21,6 +21,7 @@ data class NotificationPreferences(
     val gradesEnabled: Boolean = true,
     val deadlinesEnabled: Boolean = true,
     val mailEnabled: Boolean = true,
+    val testsEnabled: Boolean = true,
     /** How far ahead of a deadline the reminder fires. */
     val deadlineLeadHours: Int = DEFAULT_DEADLINE_LEAD_HOURS,
     /** Reminder before a lesson starts; 0 disables it. */
@@ -29,14 +30,15 @@ data class NotificationPreferences(
     val quietHoursEnabled: Boolean = false,
     val quietHoursStart: Int = 22,
     val quietHoursEnd: Int = 7,
-    /** Windows desktop notification style (auto/system/in-app). */
-    val desktopStyle: DesktopNotificationStyle = DesktopNotificationStyle.AUTO,
+    /** Windows desktop notification style (system/in-app). */
+    val desktopStyle: DesktopNotificationStyle = DesktopNotificationStyle.SYSTEM,
 ) {
     fun isEnabled(channel: NotificationChannelKind): Boolean = when (channel) {
         NotificationChannelKind.PLAN_CHANGES -> planChangesEnabled
         NotificationChannelKind.GRADES -> gradesEnabled
         NotificationChannelKind.DEADLINES -> deadlinesEnabled
         NotificationChannelKind.MAIL -> mailEnabled
+        NotificationChannelKind.TESTS -> testsEnabled
         NotificationChannelKind.LESSONS -> lessonReminderMinutes > 0
     }
 
@@ -57,6 +59,7 @@ data class NotificationPreferences(
         "grades" to gradesEnabled.toString(),
         "deadlines" to deadlinesEnabled.toString(),
         "mail" to mailEnabled.toString(),
+        "tests" to testsEnabled.toString(),
         "deadlineLead" to deadlineLeadHours.toString(),
         "lessonMin" to lessonReminderMinutes.toString(),
         "quiet" to quietHoursEnabled.toString(),
@@ -86,6 +89,7 @@ data class NotificationPreferences(
                 gradesEnabled = bool("grades", true),
                 deadlinesEnabled = bool("deadlines", true),
                 mailEnabled = bool("mail", true),
+                testsEnabled = bool("tests", true),
                 deadlineLeadHours = int("deadlineLead", DEFAULT_DEADLINE_LEAD_HOURS, ALLOWED_DEADLINE_LEAD_HOURS),
                 lessonReminderMinutes = int("lessonMin", 0, ALLOWED_LESSON_REMINDER_MINUTES),
                 quietHoursEnabled = bool("quiet", false),

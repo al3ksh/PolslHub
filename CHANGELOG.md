@@ -1,5 +1,13 @@
 # Changelog
 
+## Nieopublikowane
+
+- **Sprawdzanie w tle co godzinę** (6:00–24:00, z losowym przesunięciem na urządzeniu; w nocy bez zapytań): plan, oceny, Moodle, poczta i sprawdziany. Cały semestr nadal pobierany rzadko lub ręcznie.
+- **Sprawdziany:** nowy kanał powiadomień „Sprawdziany” (domyślnie włączony) — nowe punkty, plusy, minusy i oceny cząstkowe, np. „Bazy Danych — Kolokwium 1: 18/20 pkt”. Wiele zmian trafia do jednego powiadomienia, a kliknięcie na komputerze otwiera kartę Oceny. Pierwsze sprawdzenie po instalacji lub zalogowaniu nie powiadamia.
+- **Oszczędne zapytania do USOS:** godzinne sprawdzanie pobiera tylko punkty i oceny zapisanych sprawdzianów; pełne dane pobierane są tylko dla zmienionych kursów.
+- **Ograniczenie przez USOS:** po odpowiedzi 429/503 aplikacja sprawdza co 6 godzin przez następną dobę.
+- **Komputer:** „Styl powiadomień” domyślnie „Systemowe”; wcześniejsze „Automatycznie” działa jak „Systemowe”. Dymek w aplikacji pozostaje zapasowym.
+
 ## 1.5.3 — 2026-12-11
 
 - **Poczta w aplikacji (Windows):** Outlook otwiera się wewnątrz okna aplikacji (Edge WebView2). Logujesz się na stronie Microsoftu, logowanie zostaje zapamiętane, a „Wyloguj z Outlooka” je czyści. Pod paletą komend i oknami poczta pozostaje widoczna w rozmyciu. Bez WebView2 poczta otwiera się w osobnym oknie jak dotąd.

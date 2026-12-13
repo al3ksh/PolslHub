@@ -16,6 +16,7 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import pl.polslhub.platform.BackgroundSyncRegistry
+import pl.polslhub.platform.LightCheckSchedule
 
 object DateTimeFormatters {
 
@@ -117,9 +118,12 @@ object DateTimeFormatters {
         lastFullSyncAtEpochMs: Long?,
         lastBackgroundSyncFailed: Boolean,
         nowEpochMs: Long = nowMs(),
+        jitterMs: Long = BackgroundSyncRegistry.deviceJitterMs,
+        backoffUntilMs: Long = BackgroundSyncRegistry.throttleBackoffUntilMs,
     ): SyncStatusLines {
         val todayDate = today(nowEpochMs)
-        val nextLightMs = nowEpochMs + BackgroundSyncRegistry.millisUntilNextLightCheck(nowEpochMs)
+        val nextLightMs = nowEpochMs +
+            BackgroundSyncRegistry.millisUntilNextLightCheck(nowEpochMs, jitterMs, backoffUntilMs)
         val nextLabel = formatNextSyncSlot(nextLightMs, todayDate)
         val lastLabel = if (lastLightSyncAtEpochMs != null) {
             "Ostatnio sprawdzono: ${formatSyncMoment(lastLightSyncAtEpochMs, todayDate)}"
@@ -132,6 +136,9 @@ object DateTimeFormatters {
             append(nextLabel)
             if (lastBackgroundSyncFailed) {
                 append(" · ostatnia próba nieudana")
+            }
+            if (LightCheckSchedule.isBackoffActive(nowEpochMs, backoffUntilMs)) {
+                append(" · USOS ograniczył zapytania, sprawdzam co ${LightCheckSchedule.BACKOFF_INTERVAL_HOURS} godz.")
             }
         }
         val fullSyncLine = if (lastFullSyncAtEpochMs != null) {

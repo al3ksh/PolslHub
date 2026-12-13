@@ -882,12 +882,12 @@ class UsosRepositoryTest {
     }
 
     @Test
-    fun lightCheckRunsAtFixedSixHourSlots() {
+    fun lightCheckRunsAtHourlySlotsWithQuietNight() {
         fun at(iso: String) = LocalDateTime.parse(iso).toInstant(tz).toEpochMilliseconds()
         fun next(iso: String) = pl.polslhub.platform.BackgroundSyncRegistry.millisUntilNextLightCheck(at(iso))
         assertEquals(60L * 60_000L, next("2026-12-01T19:00:00"))
-        assertEquals(6L * 3_600_000L, next("2026-12-01T20:00:00"))
-        assertEquals(5L * 3_600_000L, next("2026-12-01T21:00:00"))
+        assertEquals(30L * 60_000L, next("2026-12-01T19:30:00"))
+        assertEquals(6L * 3_600_000L, next("2026-12-02T00:00:00"))
         assertEquals(30L * 60_000L, next("2026-12-01T07:30:00"))
     }
 }

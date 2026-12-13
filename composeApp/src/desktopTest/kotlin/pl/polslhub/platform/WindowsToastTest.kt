@@ -148,52 +148,6 @@ class WindowsToastTest {
             )
         }
 
-        // AUTO when packaged on Windows:
-        assertEquals(
-            WindowsNotificationDelivery.IN_APP_TOAST,
-            WindowsToastManager.selectDelivery(
-                style = DesktopNotificationStyle.AUTO,
-                windowVisible = true,
-                windowMinimized = false,
-                windowFocused = true,
-                isWindows = true,
-                isPackaged = true,
-            ),
-        )
-        assertEquals(
-            WindowsNotificationDelivery.NATIVE_WINDOWS,
-            WindowsToastManager.selectDelivery(
-                style = DesktopNotificationStyle.AUTO,
-                windowVisible = true,
-                windowMinimized = false,
-                windowFocused = false,
-                isWindows = true,
-                isPackaged = true,
-            ),
-        )
-        assertEquals(
-            WindowsNotificationDelivery.NATIVE_WINDOWS,
-            WindowsToastManager.selectDelivery(
-                style = DesktopNotificationStyle.AUTO,
-                windowVisible = true,
-                windowMinimized = true,
-                windowFocused = true,
-                isWindows = true,
-                isPackaged = true,
-            ),
-        )
-        assertEquals(
-            WindowsNotificationDelivery.NATIVE_WINDOWS,
-            WindowsToastManager.selectDelivery(
-                style = DesktopNotificationStyle.AUTO,
-                windowVisible = false,
-                windowMinimized = false,
-                windowFocused = false,
-                isWindows = true,
-                isPackaged = true,
-            ),
-        )
-
         // SYSTEM when packaged on Windows -> always native even when focused & visible.
         assertEquals(
             WindowsNotificationDelivery.NATIVE_WINDOWS,
@@ -316,9 +270,14 @@ class WindowsToastTest {
         val inAppPrefs = NotificationPreferences(desktopStyle = DesktopNotificationStyle.IN_APP)
         assertEquals(inAppPrefs, NotificationPreferences.parse(inAppPrefs.serialize()))
         assertEquals(
-            DesktopNotificationStyle.AUTO,
+            DesktopNotificationStyle.SYSTEM,
             NotificationPreferences.parse("style=bogus").desktopStyle,
         )
-        assertNotNull(DesktopNotificationStyle.entries.find { it.label == "Automatycznie" })
+        // Existing "Automatycznie" users now behave as Systemowe, new installs default to Systemowe.
+        assertEquals(DesktopNotificationStyle.SYSTEM, NotificationPreferences.parse("style=auto").desktopStyle)
+        assertEquals(DesktopNotificationStyle.SYSTEM, NotificationPreferences.parse(null).desktopStyle)
+        assertEquals(DesktopNotificationStyle.SYSTEM, NotificationPreferences().desktopStyle)
+        assertEquals(DesktopNotificationStyle.SYSTEM, DesktopNotificationStyle.entries.first())
+        assertNull(DesktopNotificationStyle.entries.find { it.label == "Automatycznie" })
     }
 }

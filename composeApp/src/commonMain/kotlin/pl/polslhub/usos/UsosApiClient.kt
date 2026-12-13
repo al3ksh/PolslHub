@@ -32,6 +32,13 @@ class UsosApiClient(
     private val retryDelaysMs: List<Long> = DEFAULT_RETRY_DELAYS_MS,
     internal val json: Json = defaultJson,
 ) {
+    /**
+     * Invoked when USOS answers with rate limiting (HTTP 429, a final HTTP 503 after retries, or an
+     * error body that mentions throttling). The app layer uses it to back off to a slower schedule.
+     */
+    @kotlin.concurrent.Volatile
+    var onThrottled: ((statusCode: Int, detail: String?) -> Unit)? = null
+
     init {
         UsosOAuthClient.validateUsosBaseUrl(baseUrl)
     }
@@ -429,12 +436,14 @@ class UsosApiClient(
                         attempt++
                         continue
                     }
+                    if (status == 503) notifyThrottled(status, null)
                     throw UsosNetworkException(
                         message = "Serwer USOS jest tymczasowo niedostępny (HTTP $status).",
                         statusCode = status,
                     )
                 }
 
+                if (isThrottlingResponse(status, bodyText)) notifyThrottled(status, bodyText.take(200))
                 throw mapClientError(status, bodyText)
             } catch (e: CancellationException) {
                 throw e
@@ -452,6 +461,10 @@ class UsosApiClient(
                 )
             }
         }
+    }
+
+    private fun notifyThrottled(status: Int, detail: String?) {
+        runCatching { onThrottled?.invoke(status, detail) }
     }
 
     private fun mapClientError(statusCode: Int, bodyText: String): UsosApiException {
@@ -582,4 +595,12 @@ class UsosApiClient(
 
         private val HTML_TAG_REGEX = Regex("<[^>]*>")
     }
+}
+
+/** True for HTTP 429 or an error body that mentions USOS throttling / rate limiting. */
+internal fun isThrottlingResponse(statusCode: Int, bodyText: String): Boolean {
+    if (statusCode == 429) return true
+    val lower = bodyText.take(500).lowercase()
+    return lower.contains("throttl") || lower.contains("rate_limit") ||
+        lower.contains("rate limit") || lower.contains("too_many") || lower.contains("too many requests")
 }
