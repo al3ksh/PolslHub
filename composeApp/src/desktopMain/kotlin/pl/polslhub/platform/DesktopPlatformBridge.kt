@@ -387,6 +387,57 @@ class DesktopPlatformBridge :
         return true
     }
 
+    override suspend fun saveToDownloads(
+        filename: String,
+        bytes: ByteArray,
+        mimeType: String?,
+    ): SavedDownload? = withContext(Dispatchers.IO) {
+        runCatching {
+            val dir = File(resolveDownloadsDir()).apply { mkdirs() }
+            val name = uniqueFileName(DownloadsFolder.safeFileName(filename)) { File(dir, it).exists() }
+            val target = File(dir, name)
+            target.writeBytes(bytes)
+            SavedDownload(displayName = name, location = target.absolutePath, mimeType = mimeType)
+        }.getOrNull()
+    }
+
+    override fun revealDownload(saved: SavedDownload): Boolean = runCatching {
+        val file = File(saved.location)
+        when {
+            DesktopOs.isWindows -> ProcessBuilder("explorer.exe", "/select,${file.absolutePath}").start()
+            DesktopOs.isMac -> ProcessBuilder("open", "-R", file.absolutePath).start()
+            else -> ProcessBuilder("xdg-open", file.parentFile?.absolutePath ?: ".").start()
+        }
+        true
+    }.getOrDefault(false)
+
+    override fun openDownload(saved: SavedDownload): Boolean = runCatching {
+        val file = File(saved.location)
+        if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+            Desktop.getDesktop().open(file)
+            true
+        } else if (DesktopOs.isLinux) {
+            ProcessBuilder("xdg-open", file.absolutePath).start(); true
+        } else false
+    }.getOrDefault(false)
+
+    /** Windows: the real (possibly redirected) Downloads Known Folder via the registry, else USERPROFILE\Downloads. */
+    private fun resolveDownloadsDir(): String {
+        val registryValue = if (DesktopOs.isWindows) {
+            runCatching {
+                val proc = ProcessBuilder(
+                    "reg", "query",
+                    "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders",
+                    "/v", DownloadsFolder.WINDOWS_KNOWN_FOLDER_ID,
+                ).redirectErrorStream(true).start()
+                val out = proc.inputStream.bufferedReader().readText()
+                proc.waitFor()
+                DownloadsFolder.parseRegQueryValue(out)
+            }.getOrNull()
+        } else null
+        return DownloadsFolder.resolve(registryValue, System.getenv(), System.getProperty("user.home", "."))
+    }
+
     /**
      * Dispatches a native freedesktop desktop notification on Linux (`notify-send` with a
      * `gdbus` org.freedesktop.Notifications fallback) so tiling Wayland compositors like

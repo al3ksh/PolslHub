@@ -9,7 +9,12 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.app.DownloadManager
+import android.content.ContentValues
+import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -106,6 +111,59 @@ class AndroidPlatformBridge(
             }
         }.getOrDefault(false)
     }
+
+    /** API 29+: inserts into MediaStore.Downloads (the system renames duplicates to "name (1).ext"). Older: unsupported (null). */
+    override suspend fun saveToDownloads(
+        filename: String,
+        bytes: ByteArray,
+        mimeType: String?,
+    ): SavedDownload? = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@withContext null
+        val safeName = filename.substringAfterLast('/').substringAfterLast('\\')
+            .replace(Regex("[<>:\"|?*\\u0000-\\u001F]"), "_").trim().ifEmpty { "plik" }
+        val resolvedMime = mimeType?.takeIf { it.isNotBlank() } ?: guessMimeType(safeName)
+        val resolver = appContext.contentResolver
+        var uri: Uri? = null
+        runCatching {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                put(MediaStore.Downloads.MIME_TYPE, resolvedMime)
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val created = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: error("MediaStore insert failed")
+            uri = created
+            resolver.openOutputStream(created)?.use { it.write(bytes) } ?: error("No output stream")
+            resolver.update(created, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            val finalName = resolver.query(created, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: safeName
+            SavedDownload(finalName, created.toString(), resolvedMime)
+        }.getOrElse {
+            uri?.let { u -> runCatching { resolver.delete(u, null, null) } }
+            null
+        }
+    }
+
+    override fun revealDownload(saved: SavedDownload): Boolean = runCatching {
+        context.startActivity(
+            Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+        )
+        true
+    }.getOrDefault(false)
+
+    override fun openDownload(saved: SavedDownload): Boolean = runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(Uri.parse(saved.location), saved.mimeType ?: guessMimeType(saved.displayName))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+        )
+        true
+    }.getOrDefault(false)
 
     override fun showNotification(title: String, body: String, notificationId: Int) {
         showNotification(

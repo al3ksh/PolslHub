@@ -63,6 +63,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Forum
@@ -1345,6 +1346,9 @@ private fun moodleModuleVisual(
     }
 }
 
+/** "Pobierz" action for a Moodle file (saves to Downloads); [ModuleFlatRow]'s `onDownload` is the "Otwórz plik" action. */
+val LocalModuleFileSave = androidx.compose.runtime.staticCompositionLocalOf<(MoodleModule) -> Unit> { {} }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ModuleFlatRow(
@@ -1358,6 +1362,7 @@ internal fun ModuleFlatRow(
 ) {
     val colors = LocalPolslColors.current
     val clipboard = LocalClipboardManager.current
+    val saveFile = LocalModuleFileSave.current
     val hasFile = !module.fileUrl.isNullOrBlank()
     val sizeLabel = DateTimeFormatters.formatFileSize(module.fileSize)
     val safeUrl = module.url?.takeIf { it.startsWith("https://platforma.polsl.pl/") }
@@ -1435,27 +1440,43 @@ internal fun ModuleFlatRow(
 
         if (phone && hasFile) {
             Spacer(modifier = Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(colors.accent.copy(alpha = if (colors.isLight) 0.10f else 0.18f))
-                    .interactiveClick(enabled = !isDownloading, onClick = onDownload),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (isDownloading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        color = colors.accent,
-                        strokeWidth = 2.dp,
-                    )
-                } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .interactiveClick(enabled = !isDownloading, onClick = onDownload),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
-                        imageVector = Icons.Outlined.Download,
-                        contentDescription = "Pobierz plik",
-                        tint = colors.accent,
-                        modifier = Modifier.size(18.dp),
+                        imageVector = Icons.Outlined.FileOpen,
+                        contentDescription = "Otwórz plik",
+                        tint = colors.textSecondary.copy(alpha = if (isDownloading) 0.4f else 1f),
+                        modifier = Modifier.size(20.dp),
                     )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(colors.accent.copy(alpha = if (colors.isLight) 0.10f else 0.18f))
+                        .interactiveClick(enabled = !isDownloading, onClick = { saveFile(module) }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isDownloading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = colors.accent,
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.Download,
+                            contentDescription = "Pobierz do folderu Pobrane",
+                            tint = colors.accent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         } else if (!phone && (hasFile || safeUrl != null)) {
@@ -1469,6 +1490,20 @@ internal fun ModuleFlatRow(
                             .interactiveClick(enabled = !isDownloading, onClick = onDownload),
                         contentAlignment = Alignment.Center,
                     ) {
+                        Icon(
+                            imageVector = Icons.Outlined.FileOpen,
+                            contentDescription = "Otwórz plik",
+                            tint = colors.textSecondary.copy(alpha = if (isDownloading) 0.4f else 1f),
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .interactiveClick(enabled = !isDownloading, onClick = { saveFile(module) }),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         if (isDownloading) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
@@ -1478,7 +1513,7 @@ internal fun ModuleFlatRow(
                         } else {
                             Icon(
                                 imageVector = Icons.Outlined.Download,
-                                contentDescription = "Pobierz plik",
+                                contentDescription = "Pobierz do folderu Pobrane",
                                 tint = colors.accent,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -1495,7 +1530,7 @@ internal fun ModuleFlatRow(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                            contentDescription = "Otwórz w Moodle",
+                            contentDescription = "Otwórz stronę w Moodle",
                             tint = colors.textSecondary,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1507,13 +1542,16 @@ internal fun ModuleFlatRow(
     }
 
     if (phone || wideHover) {
-        val actions = remember(safeUrl, hasFile, module.id) {
+        val actions = remember(safeUrl, hasFile, module.id, saveFile) {
             buildList {
                 if (safeUrl != null) {
                     add(LongPressAction("Otwórz w przeglądarce", Icons.AutoMirrored.Outlined.OpenInNew, onClick = { onOpenUrl(safeUrl) }))
                     add(LongPressAction("Kopiuj link", Icons.Outlined.ContentCopy, onClick = { clipboard.setText(AnnotatedString(safeUrl)) }))
                 }
-                if (hasFile) add(LongPressAction("Pobierz plik", Icons.Outlined.Download, onClick = onDownload))
+                if (hasFile) {
+                    add(LongPressAction("Otwórz plik", Icons.Outlined.FileOpen, onClick = onDownload))
+                    add(LongPressAction("Pobierz do folderu Pobrane", Icons.Outlined.Download, onClick = { saveFile(module) }))
+                }
             }
         }
         LongPressMenuBox(
