@@ -22,6 +22,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.DateTimeUnit
@@ -231,6 +232,7 @@ class PlanWideVisualQaTest {
                     content = { App(container = container, viewModelOverride = vm) },
                 )
                 var nanoTime = 0L
+                pl.polslhub.ui.screens.touchpadClockMsSource = { nanoTime / 1_000_000L + 1_000L }
 
                 fun capture(fileName: String, frames: Int = 3, afterPrepare: () -> Unit = {}) {
                     repeat(frames) {
@@ -376,6 +378,8 @@ class PlanWideVisualQaTest {
                         scene.render(nanoTime)
                         nanoTime += 16_000_000L
                     }
+                    repeat(16) { scene.render(nanoTime); nanoTime += 16_000_000L } // let the page turn finish
+                    delay(300) // the quiet timer is wall-clock based
                     repeat(25) {
                         scene.render(nanoTime)
                         nanoTime += 25_000_000L
@@ -393,6 +397,8 @@ class PlanWideVisualQaTest {
                         scene.render(nanoTime)
                         nanoTime += 16_000_000L
                     }
+                    repeat(16) { scene.render(nanoTime); nanoTime += 16_000_000L } // let the page turn finish
+                    delay(300) // the quiet timer is wall-clock based
                     repeat(25) {
                         scene.render(nanoTime)
                         nanoTime += 25_000_000L
@@ -504,6 +510,7 @@ class PlanWideVisualQaTest {
             }
         } finally {
             DateTimeFormatters.fixedNowMsForTests = null
+            pl.polslhub.ui.screens.touchpadClockMsSource = { System.nanoTime() / 1_000_000L }
             container.close()
         }
     }
@@ -604,6 +611,7 @@ class PlanWideVisualQaTest {
                     content = { App(container = container, viewModelOverride = vm) },
                 )
                 var nanoTime = 0L
+                pl.polslhub.ui.screens.touchpadClockMsSource = { nanoTime / 1_000_000L + 1_000L }
 
                 fun allSemantics(): List<SemanticsNode> {
                     val composeScene = ImageComposeScene::class.java.getDeclaredField("scene")
@@ -705,6 +713,8 @@ class PlanWideVisualQaTest {
                         }
                     }
 
+                    repeat(16) { scene.render(nanoTime); nanoTime += 16_000_000L } // let the page turn finish
+                    delay(300) // the quiet timer is wall-clock based
                     repeat(45) {
                         val img = scene.render(nanoTime)
                         nanoTime += 16_000_000L
@@ -773,6 +783,8 @@ class PlanWideVisualQaTest {
                     }
                     assertTrue(rbW50X.last() < settledW50.first - 2f, "Expected rubber-band displacement left")
 
+                    repeat(16) { scene.render(nanoTime); nanoTime += 16_000_000L } // let the page turn finish
+                    delay(300) // the quiet timer is wall-clock based
                     repeat(40) {
                         scene.render(nanoTime)
                         nanoTime += 16_000_000L
@@ -832,6 +844,8 @@ class PlanWideVisualQaTest {
                         nanoTime += 16_000_000L
                         recordSatFrame()
                     }
+                    repeat(16) { scene.render(nanoTime); nanoTime += 16_000_000L } // let the page turn finish
+                    delay(300) // the quiet timer is wall-clock based
                     repeat(45) {
                         scene.render(nanoTime)
                         nanoTime += 16_000_000L
@@ -877,6 +891,40 @@ class PlanWideVisualQaTest {
                             "Arrow shift reversed at frame $i: ${arrowW49X[i - 1]} -> ${arrowW49X[i]}",
                         )
                     }
+                    // 5) Stationary cursor: one Move to place the pointer, then ONLY Scroll events at the same
+                    // position. Each swipe (separated by a quiet gap) must move exactly one week.
+                    scene.sendPointerEvent(
+                        eventType = PointerEventType.Move,
+                        position = scrollCenter,
+                        timeMillis = nanoTime / 1_000_000L,
+                    )
+                    repeat(10) { scene.render(nanoTime); nanoTime += 16_000_000L }
+                    val stationaryStart = vm.uiState.value.selectedDate
+                    for (swipe in 1..3) {
+                        // Strong flick followed by a long momentum tail of tiny deltas (~700 ms).
+                        val tail = listOf(0.55f, 0.85f, 1.3f, 1.1f, 0.9f) + List(40) { 0.04f }
+                        for (dx in tail) {
+                            scene.sendPointerEvent(
+                                eventType = PointerEventType.Scroll,
+                                position = scrollCenter,
+                                scrollDelta = Offset(dx, 0f),
+                                timeMillis = nanoTime / 1_000_000L,
+                            )
+                            scene.render(nanoTime)
+                            nanoTime += 16_000_000L
+                        }
+                        // Quiet gap with no pointer events at all. An idle window produces no frames:
+                        // render only the page-turn animation (about 220 ms), then let wall-clock time pass.
+                        repeat(14) { scene.render(nanoTime); nanoTime += 16_000_000L }
+                        // Real time passes (the quiet timer is wall-clock based), still no pointer events.
+                        delay(450)
+                        repeat(4) { scene.render(nanoTime); nanoTime += 16_000_000L }
+                        assertEquals(
+                            stationaryStart.plus(7 * swipe, DateTimeUnit.DAY),
+                            vm.uiState.value.selectedDate,
+                            "Stationary-cursor swipe #$swipe must move exactly one week",
+                        )
+                    }
                 } finally {
                     scene.close()
                 }
@@ -886,6 +934,7 @@ class PlanWideVisualQaTest {
             }
         } finally {
             DateTimeFormatters.fixedNowMsForTests = null
+            pl.polslhub.ui.screens.touchpadClockMsSource = { System.nanoTime() / 1_000_000L }
             container.close()
         }
     }

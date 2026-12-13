@@ -37,6 +37,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -990,7 +991,9 @@ private fun Modifier.pagerTouchpadScroll(
                     .takeIf { it > 0 }
                     ?.toFloat()
                     ?: pageWidth
-                val now = change.uptimeMillis
+                // Wall-clock time, not the event timestamp: it must keep running (and be comparable with
+                // the quiet timer) while the cursor is still and no frames are produced.
+                val now = touchpadWallClockMs()
                 val timedOutFromPrev = !wasIdle &&
                     stateMachine.lastEventMs != Long.MIN_VALUE &&
                     now - stateMachine.lastEventMs > TOUCHPAD_GESTURE_DEBOUNCE_MS
@@ -1013,13 +1016,14 @@ private fun Modifier.pagerTouchpadScroll(
 
                 quietJob?.cancel()
                 quietJob = scope.launch {
-                    var startFrameMs = Long.MIN_VALUE
+                    // delay() is timer-driven; withFrameNanos would stall while the window is idle
+                    // (stationary cursor, no animation), leaving the gesture locked.
                     while (true) {
-                        val frameMs = withFrameNanos { it / 1_000_000L }
-                        if (startFrameMs == Long.MIN_VALUE) startFrameMs = frameMs
-                        if (frameMs - startFrameMs >= TOUCHPAD_GESTURE_DEBOUNCE_MS) break
+                        val remaining = now + TOUCHPAD_GESTURE_DEBOUNCE_MS - touchpadWallClockMs()
+                        if (remaining <= 0L) break
+                        delay(remaining)
                     }
-                    val timeoutEffect = stateMachine.onQuietTimeout(now + TOUCHPAD_GESTURE_DEBOUNCE_MS)
+                    val timeoutEffect = stateMachine.onQuietTimeout(touchpadWallClockMs())
                     if (timeoutEffect == TouchpadSwipeEffect.SpringBack) {
                         scrollJob?.cancel()
                         animJob?.cancel()
@@ -1088,6 +1092,16 @@ private fun Modifier.pagerTouchpadScroll(
 }
 
 private const val TOUCHPAD_GESTURE_DEBOUNCE_MS = 230L
+
+private val touchpadClockOrigin = kotlin.time.TimeSource.Monotonic.markNow()
+
+/**
+ * Monotonic wall-clock milliseconds used to time touchpad gestures (independent of frames, pointer
+ * events and event timestamps). Replaceable so scene tests with a virtual frame clock stay deterministic.
+ */
+internal var touchpadClockMsSource: () -> Long = { touchpadClockOrigin.elapsedNow().inWholeMilliseconds + 1_000L }
+
+private fun touchpadWallClockMs(): Long = touchpadClockMsSource()
 private const val PAGER_ANIMATION_MS = 220
 
 /** Keeps a pager and the selected date in sync in both directions. */

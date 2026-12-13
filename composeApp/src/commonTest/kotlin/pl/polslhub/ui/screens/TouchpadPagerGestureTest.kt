@@ -165,4 +165,23 @@ class TouchpadPagerGestureTest {
         val rb = assertIs<TouchpadSwipeEffect.RubberBand>(effect)
         assertTrue(abs(rb.offsetPx) <= narrowWidth * 0.15f + 1e-3f)
     }
+
+    @Test
+    fun twoSwipesWithQuietGapAndNoPointerMoveBothCommit() {
+        // Stationary cursor: the machine only ever sees Scroll events (no Move, no timer tick).
+        val sm = DiscreteTouchpadPagerStateMachine(debounceMs = 230L)
+        var committed = 0
+        var t = 10_000L
+        repeat(2) {
+            repeat(12) { i ->
+                val e = sm.onScrollEvent(dx = (1.0f - i * 0.07f).coerceAtLeast(0.03f), dy = 0f, uptimeMillis = t, pageWidthPx = pageWidth)
+                if (e is TouchpadSwipeEffect.Commit) committed += e.direction
+                t += 16L
+            }
+            assertEquals(TouchpadSwipePhase.Committed, sm.phase)
+            // Quiet gap longer than the debounce, and nobody calls onQuietTimeout.
+            t += 400L
+        }
+        assertEquals(2, committed)
+    }
 }
