@@ -892,6 +892,76 @@ internal class DiscreteTouchpadPagerStateMachine(
     var lastEventMs: Long = Long.MIN_VALUE
         private set
 
+    /** True when the last [onScrollEvent] re-armed the machine from inside a momentum stream. */
+    var rearmed: Boolean = false
+        private set
+
+    // Momentum-stream analysis (Committed phase only): Windows precision touchpads deliver back-to-back
+    // swipes as ONE continuous event stream (previous tail decays straight into the next swipe), so a quiet
+    // gap never occurs. We detect the start of a fresh finger gesture from the signal shape instead.
+    private var commitMs: Long = Long.MIN_VALUE
+    private var momentumSign: Int = 0
+    private val recentDx = FloatArray(3)
+    private var recentCount = 0
+    private var peakLevel: Float = 0f
+    private var valleyLevel: Float = Float.MAX_VALUE
+    private var risingStreak: Int = 0
+    private var newGesturePending: Boolean = false
+    private var reversalStreak: Int = 0
+
+    private fun pushRecent(dx: Float) {
+        recentDx[0] = recentDx[1]
+        recentDx[1] = recentDx[2]
+        recentDx[2] = dx
+        if (recentCount < 3) recentCount++
+    }
+
+    private fun medianMag3(): Float {
+        val a = abs(recentDx[0])
+        val b = abs(recentDx[1])
+        val c = abs(recentDx[2])
+        return maxOf(minOf(a, b), minOf(maxOf(a, b), c))
+    }
+
+    private fun resetMomentumTracking(dx: Float, uptimeMillis: Long) {
+        commitMs = uptimeMillis
+        momentumSign = if (dx > 0f) 1 else -1
+        recentCount = 0
+        peakLevel = 0f
+        valleyLevel = Float.MAX_VALUE
+        risingStreak = 0
+        reversalStreak = 0
+        newGesturePending = false
+    }
+
+    /** Feeds one Committed-phase event; true when it marks the start of a new finger gesture. */
+    private fun detectNewGesture(dx: Float, uptimeMillis: Long): Boolean {
+        pushRecent(dx)
+        val old = uptimeMillis - commitMs >= NEW_GESTURE_MIN_SINCE_COMMIT_MS
+        // 1) Direction reversal that is growing: the finger started a swipe the other way.
+        val opposite = (dx > 0f && momentumSign < 0) || (dx < 0f && momentumSign > 0)
+        reversalStreak = if (opposite && abs(dx) >= REVERSAL_MIN_MAG) reversalStreak + 1 else 0
+        if (old && reversalStreak >= 2) return true
+        // 2) Same direction: median-of-3 magnitude (immune to single-event dips/spikes) rises clearly out
+        // of the momentum valley after having decayed.
+        if (recentCount < 3) return false
+        val level = medianMag3()
+        val decayed = valleyLevel != Float.MAX_VALUE && valleyLevel <= peakLevel * NEW_GESTURE_VALLEY_RATIO
+        val rose = decayed && level >= maxOf(valleyLevel * NEW_GESTURE_RISE_FACTOR, valleyLevel + NEW_GESTURE_RISE_MARGIN)
+        risingStreak = if (rose) risingStreak + 1 else 0
+        if (risingStreak >= 2) newGesturePending = true
+        if (!rose) {
+            if (level >= peakLevel) {
+                peakLevel = level
+                valleyLevel = Float.MAX_VALUE
+            } else if (level < valleyLevel) {
+                valleyLevel = level
+            }
+        }
+        // A proven rise that arrives before the minimum spacing fires as soon as the spacing has elapsed.
+        return old && newGesturePending
+    }
+
     fun onScrollEvent(
         dx: Float,
         dy: Float,
@@ -915,6 +985,17 @@ internal class DiscreteTouchpadPagerStateMachine(
         val maxRubberBandPx = width * 0.15f
         val deltaPx = dx * stepPx
 
+        rearmed = false
+        if (phase == TouchpadSwipePhase.Committed && lastEventMs != Long.MIN_VALUE &&
+            commitMs != Long.MIN_VALUE && detectNewGesture(dx, uptimeMillis)
+        ) {
+            // Seed with the events that proved the new gesture so the usual commit threshold applies.
+            val seed = if (recentDx[1] * dx > 0f) recentDx[1] else 0f
+            resetToIdle()
+            rearmed = true
+            accumulatedPx = seed * stepPx
+        }
+
         lastEventMs = uptimeMillis
 
         return when (phase) {
@@ -925,6 +1006,7 @@ internal class DiscreteTouchpadPagerStateMachine(
                     phase = TouchpadSwipePhase.Committed
                     committedDirection = dir
                     accumulatedPx = nextAccum
+                    resetMomentumTracking(dx, uptimeMillis)
                     TouchpadSwipeEffect.Commit(dir)
                 } else {
                     phase = TouchpadSwipePhase.Tracking
@@ -934,6 +1016,14 @@ internal class DiscreteTouchpadPagerStateMachine(
             }
             TouchpadSwipePhase.Committed -> TouchpadSwipeEffect.Swallow
         }
+    }
+
+    internal companion object {
+        const val NEW_GESTURE_MIN_SINCE_COMMIT_MS = 200L
+        const val NEW_GESTURE_VALLEY_RATIO = 0.5f
+        const val NEW_GESTURE_RISE_FACTOR = 2.2f
+        const val NEW_GESTURE_RISE_MARGIN = 0.8f
+        const val REVERSAL_MIN_MAG = 0.2f
     }
 
     fun onQuietTimeout(uptimeMillis: Long): TouchpadSwipeEffect {
@@ -951,6 +1041,8 @@ internal class DiscreteTouchpadPagerStateMachine(
         accumulatedPx = 0f
         committedDirection = 0
         lastEventMs = Long.MIN_VALUE
+        commitMs = Long.MIN_VALUE
+        recentCount = 0
     }
 }
 
@@ -1022,7 +1114,7 @@ private fun Modifier.pagerTouchpadScroll(
 
                 change.consume()
 
-                if (wasIdle || timedOutFromPrev) {
+                if (wasIdle || timedOutFromPrev || stateMachine.rearmed) {
                     val maxPage = (pager.pageCount - 1).coerceAtLeast(0)
                     anchorPage = pager.targetPage.coerceIn(0, maxPage)
                     gestureBaseOffsetPx = ((pager.currentPage - anchorPage) + pager.currentPageOffsetFraction) * pageStepPx
