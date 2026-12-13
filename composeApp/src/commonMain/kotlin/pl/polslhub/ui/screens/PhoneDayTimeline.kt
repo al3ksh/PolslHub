@@ -1,5 +1,6 @@
 package pl.polslhub.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -60,6 +62,7 @@ import pl.polslhub.ui.components.LessonTypeTag
 import pl.polslhub.ui.components.LongPressAction
 import pl.polslhub.ui.components.LongPressMenuBox
 import pl.polslhub.ui.components.ProminentCard
+import pl.polslhub.ui.components.rememberEmptyDayArt
 import pl.polslhub.ui.components.roomForClipboard
 import pl.polslhub.ui.components.shortLocation
 import pl.polslhub.ui.components.shortTeachers
@@ -144,7 +147,7 @@ internal fun PhoneDayTimeline(
     if (dayLessons.isEmpty() && dayAssignments.isEmpty()) {
         val latestEmpty by rememberUpdatedState(onCollapse)
         LaunchedEffect(active) { if (active) latestEmpty?.invoke(0f) }
-        FreeDayState(hint = nextLessonHint)
+        FreeDayState(hint = nextLessonHint, selectedDate = selectedDate)
         return
     }
     val isToday = selectedDate == todayDate
@@ -243,24 +246,21 @@ internal fun lessonLongPressActions(
     }
 }
 
-/** Calm empty day: no card, just "Wolne" and a hint about the next lesson day. */
+/** Calm empty day: no card, a random student illustration, "Wolne", its caption and a hint about the next lesson day. */
 @Composable
-private fun FreeDayState(hint: String?) {
+private fun FreeDayState(hint: String?, selectedDate: LocalDate) {
     val colors = LocalPolslColors.current
+    val art = rememberEmptyDayArt(selectedDate)
     Column(
         modifier = Modifier.fillMaxSize().padding(bottom = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(colors.accent.copy(alpha = if (colors.isLight) 0.10f else 0.16f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Outlined.CalendarMonth, null, tint = colors.accent, modifier = Modifier.size(26.dp))
-        }
+        Image(
+            imageVector = art.image,
+            contentDescription = null,
+            modifier = Modifier.width(220.dp).aspectRatio(1.6f),
+        )
         Text(
             text = "Wolne",
             style = MaterialTheme.typography.headlineSmall.copy(
@@ -268,14 +268,20 @@ private fun FreeDayState(hint: String?) {
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.4).sp,
             ),
-            modifier = Modifier.padding(top = 14.dp),
+            modifier = Modifier.padding(top = 10.dp),
+        )
+        Text(
+            text = art.caption,
+            style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 4.dp, start = 24.dp, end = 24.dp),
         )
         if (hint != null) {
             Text(
                 text = hint,
-                style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+                style = MaterialTheme.typography.bodySmall.copy(color = colors.textTertiary),
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 4.dp, start = 24.dp, end = 24.dp),
+                modifier = Modifier.padding(top = 8.dp, start = 24.dp, end = 24.dp),
             )
         }
     }

@@ -106,6 +106,7 @@ import pl.polslhub.model.MoodleAssignment
 import pl.polslhub.model.Plan
 import pl.polslhub.model.PlanKind
 import pl.polslhub.ui.ScheduleViewMode
+import pl.polslhub.ui.components.EmptyDayWideCard
 import pl.polslhub.ui.components.GlassEmptyState
 import pl.polslhub.ui.components.HairlineDivider
 import pl.polslhub.ui.components.LessonTypeTag
@@ -116,6 +117,7 @@ import pl.polslhub.ui.components.WeekPickerPopup
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.components.lessonStyleFor
 import pl.polslhub.ui.components.overlayCard
+import pl.polslhub.ui.components.rememberEmptyDayArt
 import pl.polslhub.ui.components.rememberOverlayBlur
 import pl.polslhub.ui.components.shortLocation
 import pl.polslhub.ui.components.shortTeachers
@@ -1440,10 +1442,10 @@ internal fun WideDayDiaryView(
     onOpenCourse: ((Lesson) -> Unit)? = null,
 ) {
     if (dayLessons.isEmpty() && dayAssignments.isEmpty()) {
-        GlassEmptyState(
-            icon = Icons.Outlined.CalendarMonth,
+        EmptyDayWideCard(
+            art = rememberEmptyDayArt(selectedDate),
             title = "Brak zajęć (${DateTimeFormatters.formatRelativeDayLabel(selectedDate, todayDate)})",
-            message = DateTimeFormatters.formatFullDate(selectedDate),
+            dateLine = DateTimeFormatters.formatFullDate(selectedDate),
         )
         return
     }

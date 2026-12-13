@@ -2,6 +2,7 @@
 
 ## Nieopublikowane
 
+- **Wolny dzień:** zamiast suchego „Brak zajęć” losowa ilustracja studencka z podpisem (skrzynka, klub, kanapa, łóżko, kawa, hamak, konsola, komputer); na telefonie nad napisem „Wolne”, na komputerze po lewej stronie karty.
 - **Sprawdzanie w tle co godzinę** (6:00–24:00, z losowym przesunięciem na urządzeniu; w nocy bez zapytań): plan, oceny, Moodle, poczta i sprawdziany. Cały semestr nadal pobierany rzadko lub ręcznie.
 - **Sprawdziany:** nowy kanał powiadomień „Sprawdziany” (domyślnie włączony) — nowe punkty, plusy, minusy i oceny cząstkowe, np. „Bazy Danych — Kolokwium 1: 18/20 pkt”. Wiele zmian trafia do jednego powiadomienia, a kliknięcie na komputerze otwiera kartę Oceny. Pierwsze sprawdzenie po instalacji lub zalogowaniu nie powiadamia.
 - **Oszczędne zapytania do USOS:** godzinne sprawdzanie pobiera tylko punkty i oceny zapisanych sprawdzianów; pełne dane pobierane są tylko dla zmienionych kursów.
