@@ -156,7 +156,10 @@ internal fun GradesPhoneContent(
                     options = GradesTab.entries.map { it to it.label },
                     selected = state.gradesTab,
                     onSelect = onSelectTab,
+                    modifier = Modifier.weight(1f, fill = false),
+                    itemHorizontalPadding = 10.dp,
                 )
+                Spacer(Modifier.width(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (state.gradesTab == GradesTab.USOS && state.newUsosGradesCount > 0) {
                         Row(
@@ -572,14 +575,20 @@ private fun UsosGradeRow(grade: UsosGrade, hairline: Boolean) {
     LongPressMenuBox(
         actions = actions,
         onClick = {},
-        modifier = Modifier.fillMaxWidth().padding(start = 26.dp).lightRow(hairline),
+        modifier = Modifier.fillMaxWidth().padding(start = 18.dp).lightRow(hairline),
         shape = RectangleShape,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (grade.isNew) Modifier.background(colors.accent.copy(alpha = 0.06f)) else Modifier)
-                .padding(horizontal = 2.dp, vertical = 11.dp),
+                .then(
+                    if (grade.isNew) {
+                        Modifier.clip(RoundedCornerShape(10.dp)).background(colors.accent.copy(alpha = 0.06f))
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(horizontal = 8.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
