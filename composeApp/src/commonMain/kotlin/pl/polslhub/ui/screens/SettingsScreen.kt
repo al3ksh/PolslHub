@@ -137,6 +137,7 @@ fun SettingsScreen(
     onEnterDemoMode: (() -> Unit)? = null,
     onExitDemoMode: (() -> Unit)? = null,
     onSimulateDemoNotification: (() -> Unit)? = null,
+    onLockDevOptions: (() -> Unit)? = null,
     onUnlockDevOptions: () -> Unit = {},
 ) {
     val colors = LocalPolslColors.current
@@ -639,44 +640,6 @@ fun SettingsScreen(
                         iconTint = colors.textSecondary,
                         onClick = onReopenOnboarding,
                     )
-                    if (DemoModeSupport.isAvailable && (state.isDemoMode || (state.devOptionsUnlocked && onEnterDemoMode != null))) {
-                        SettingsDivider()
-                        if (state.isDemoMode) {
-                            SettingsRow(
-                                title = "Tryb demo (dev)",
-                                subtitle = "Aktywny · fikcyjne dane lokalne (brak sieci)",
-                                icon = Icons.Outlined.Science,
-                                iconTint = colors.accentAmber,
-                                trailing = onExitDemoMode?.let { exit ->
-                                    {
-                                        GlassActionButton(
-                                            text = "Wyjdź z trybu demo",
-                                            onClick = exit,
-                                            compact = true,
-                                        )
-                                    }
-                                },
-                            )
-                            if (onSimulateDemoNotification != null) {
-                                SettingsDivider()
-                                SettingsRow(
-                                    title = "Symuluj powiadomienie",
-                                    subtitle = "Wysyła prawdziwe powiadomienie z fikcyjnych danych",
-                                    icon = Icons.Outlined.NotificationsActive,
-                                    iconTint = colors.accent,
-                                    onClick = onSimulateDemoNotification,
-                                )
-                            }
-                        } else if (onEnterDemoMode != null) {
-                            SettingsRow(
-                                title = "Tryb demo (dev)",
-                                subtitle = "Przeglądaj aplikację na fikcyjnych danych bez logowania",
-                                icon = Icons.Outlined.Science,
-                                iconTint = colors.accentAmber,
-                                onClick = onEnterDemoMode,
-                            )
-                        }
-                    }
                     if (state.update.supported) {
                         if (showUpdateCard) {
                             SettingsDivider()
@@ -702,6 +665,62 @@ fun SettingsScreen(
                         iconTint = colors.textSecondary,
                         onClick = { showAboutDialog = true },
                     )
+                }
+            }
+
+            // Developer options: one standalone section, only after the 7-tap unlock (or while demo is active).
+            if (DemoModeSupport.isAvailable && (state.devOptionsUnlocked || state.isDemoMode)) {
+                item(key = "dev_options") {
+                    SettingsSection(title = "Opcje deweloperskie") {
+                        if (state.isDemoMode) {
+                            SettingsRow(
+                                title = "Tryb demo",
+                                subtitle = "Aktywny · fikcyjne dane lokalne (brak sieci)",
+                                icon = Icons.Outlined.Science,
+                                iconTint = colors.accentAmber,
+                                trailing = onExitDemoMode?.let { exit ->
+                                    {
+                                        GlassActionButton(
+                                            text = "Wyjdź z trybu demo",
+                                            onClick = exit,
+                                            compact = true,
+                                        )
+                                    }
+                                },
+                            )
+                        } else if (onEnterDemoMode != null) {
+                            SettingsRow(
+                                title = "Tryb demo",
+                                subtitle = "Przeglądaj aplikację na fikcyjnych danych bez logowania",
+                                icon = Icons.Outlined.Science,
+                                iconTint = colors.accentAmber,
+                                onClick = onEnterDemoMode,
+                            )
+                        }
+                        if (onSimulateDemoNotification != null) {
+                            SettingsDivider()
+                            SettingsRow(
+                                title = "Symuluj powiadomienie",
+                                subtitle = if (state.isDemoMode) {
+                                    "Wysyła prawdziwe powiadomienie z fikcyjnych danych"
+                                } else {
+                                    "Wysyła przykładowe powiadomienie systemowe (bez zapisu w historii)"
+                                },
+                                icon = Icons.Outlined.NotificationsActive,
+                                iconTint = colors.accent,
+                                onClick = onSimulateDemoNotification,
+                            )
+                        }
+                        if (!state.isDemoMode && onLockDevOptions != null) {
+                            SettingsDivider()
+                            SettingsRow(
+                                title = "Ukryj opcje deweloperskie",
+                                icon = Icons.Outlined.Info,
+                                iconTint = colors.textSecondary,
+                                onClick = onLockDevOptions,
+                            )
+                        }
+                    }
                 }
             }
         }

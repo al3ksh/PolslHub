@@ -931,6 +931,7 @@ private fun ScreenContent(
                     scrollTarget = state.settingsScrollTarget,
                     onScrollTargetConsumed = viewModel::consumeSettingsScrollTarget,
                     onUnlockDevOptions = viewModel::unlockDevOptions,
+                    onLockDevOptions = viewModel::lockDevOptions,
                     onCheckUpdates = viewModel::checkForUpdatesNow,
                     onShowUpdateDetails = { viewModel.showUpdateDetails(true) },
                     onDownloadUpdate = viewModel::startUpdateDownload,
@@ -964,7 +965,7 @@ private fun ScreenContent(
                     onOpenUrl = container.platformBridge::openBrowser,
                     onEnterDemoMode = if (DemoModeSupport.isAvailable && !state.isDemoMode) onEnterDemoMode else null,
                     onExitDemoMode = if (DemoModeSupport.isAvailable && state.isDemoMode) onExitDemoMode else null,
-                    onSimulateDemoNotification = if (DemoModeSupport.isAvailable && state.isDemoMode) {
+                    onSimulateDemoNotification = if (DemoModeSupport.isAvailable && (state.isDemoMode || state.devOptionsUnlocked)) {
                         viewModel::simulateDemoNotification
                     } else {
                         null

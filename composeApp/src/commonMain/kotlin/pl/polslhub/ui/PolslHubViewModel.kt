@@ -695,6 +695,11 @@ class PolslHubViewModel(
         showBanner("Opcje deweloperskie włączone")
     }
 
+    fun lockDevOptions() {
+        container.setDevOptionsUnlocked(false)
+        _uiState.update { it.copy(devOptionsUnlocked = false) }
+    }
+
     fun setOverlayBlurEnabled(enabled: Boolean) {
         container.setOverlayBlurEnabled(enabled)
         _uiState.update { it.copy(overlayBlurEnabled = enabled) }
@@ -765,7 +770,8 @@ class PolslHubViewModel(
      * platform notification so tapping behavior and appearance can be tested offline.
      */
     fun simulateDemoNotification() {
-        if (!DemoModeSupport.isAvailable || !container.isDemoMode) return
+        val inDemo = container.isDemoMode
+        if (!DemoModeSupport.isAvailable || !(inDemo || _uiState.value.devOptionsUnlocked)) return
         val samples = DemoDataSeeder.simulatedNotifications
         val sample = samples[demoNotificationIndex % samples.size]
         val notificationId = DemoDataSeeder.SIMULATED_NOTIFICATION_ID_BASE + (demoNotificationIndex % samples.size)
@@ -777,13 +783,16 @@ class PolslHubViewModel(
             NotificationChannelKind.DEADLINES -> "deadlines"
             NotificationChannelKind.MAIL -> "mail"
         }
-        container.notificationHistory.record(
-            channel = sample.channel,
-            title = sample.title,
-            body = sample.body,
-            timestampMs = nowMs,
-            target = historyTarget,
-        )
+        // Outside demo mode only the platform notification is fired; never write fake rows into real history.
+        if (inDemo) {
+            container.notificationHistory.record(
+                channel = sample.channel,
+                title = sample.title,
+                body = sample.body,
+                timestampMs = nowMs,
+                target = historyTarget,
+            )
+        }
         val nb = container.platformBridge as? NotificationBridge
         if (nb != null) {
             nb.showNotification(
