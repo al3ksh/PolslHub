@@ -1,8 +1,23 @@
 package pl.polslhub.ui
 
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsOwner
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -35,12 +50,16 @@ import pl.polslhub.platform.OAuthCallbackProvider
 import pl.polslhub.platform.OAuthCallbackResult
 import pl.polslhub.platform.PlatformBridge
 import pl.polslhub.platform.SecretStore
+import pl.polslhub.ui.screens.bindPolishShortWords
 import pl.polslhub.ui.screens.compactWeekRoom
 import pl.polslhub.ui.screens.computePhoneWeekColumnWidths
 import pl.polslhub.ui.screens.computePhoneWeekHourHeight
 import pl.polslhub.ui.screens.computePhoneWeekHourRange
 import pl.polslhub.ui.screens.courseAbbreviationCandidates
 import pl.polslhub.ui.screens.courseAcronym
+import pl.polslhub.ui.screens.hasMidWordBreak
+import pl.polslhub.ui.screens.hasOrphanStopWordLine
+import pl.polslhub.ui.screens.selectWeekBlockTitle
 import pl.polslhub.ui.util.DateTimeFormatters
 import pl.polslhub.usos.UsosOAuthClient
 import java.io.File
@@ -189,11 +208,65 @@ class PhoneWeekFitTest {
         assertEquals("JA C1", courseAcronym("Język angielski (C1)"))
         assertEquals("Fiz.", courseAcronym("Fizyka"))
         assertEquals("WF", courseAcronym("Wychowanie fizyczne"))
+        assertEquals("AL", courseAcronym("Algorytmy - laboratorium"))
+        assertEquals("Elektronika i\u00A0miernictwo", bindPolishShortWords("Elektronika i miernictwo"))
+        assertEquals("W\u00A0sieci i\u00A0w\u00A0chmurze", bindPolishShortWords("W sieci i w chmurze"))
+        assertEquals("Fizyka I (lab)", bindPolishShortWords("Fizyka I (lab)"))
+
+        val punctCandidates = courseAbbreviationCandidates("Bazy danych, cz. I")
+        assertTrue(punctCandidates.any { it == "Bazy dan. cz. I" }, "Expected punctuation-clean abbr in $punctCandidates")
 
         assertEquals("1083", compactWeekRoom("1083 (175)", "Wydział AEiI"))
         assertEquals("4001 OLIMP", compactWeekRoom("Sala 4001 (OLIMP)", "Wydział AEiI"))
         assertEquals("0040 - s.lab. 035", compactWeekRoom("0040 - s.lab. 035", "Wydział AEiI"))
         assertEquals("208, 209", compactWeekRoom("208, 209", "Wydział AEiI"))
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun shortPolishConjunctionsNeverStandAloneOnLine() = runComposeUiTest {
+        val results = mutableListOf<String>()
+        setContent {
+            val measurer = rememberTextMeasurer()
+            val baseStyle = TextStyle(fontWeight = FontWeight.SemiBold)
+            for (widthPx in listOf(76, 92, 108, 124, 150)) {
+                for (title in listOf(
+                    "Elektronika i miernictwo",
+                    "Algorytmy i struktury danych",
+                    "Wstęp do informatyki",
+                    "Matematyka dyskretna i logika matematyczna",
+                )) {
+                    val fitted = selectWeekBlockTitle(
+                        courseName = title,
+                        textMeasurer = measurer,
+                        baseStyle = baseStyle,
+                        maxWidthPx = widthPx,
+                        maxHeightPx = 110,
+                    )
+                    val layout = measurer.measure(
+                        text = fitted.text,
+                        style = baseStyle.copy(
+                            fontSize = fitted.fontSizeSp.sp,
+                            lineHeight = fitted.lineHeightSp.sp,
+                            letterSpacing = fitted.letterSpacingSp.sp,
+                        ),
+                        maxLines = fitted.maxLines,
+                        constraints = Constraints(maxWidth = widthPx, maxHeight = 110),
+                    )
+                    assertFalse(
+                        hasOrphanStopWordLine(layout, fitted.text),
+                        "Orphan stop-word line for '$title' at width=$widthPx -> '${fitted.text}'",
+                    )
+                    assertFalse(
+                        hasMidWordBreak(layout, fitted.text),
+                        "Mid-word break for '$title' at width=$widthPx -> '${fitted.text}'",
+                    )
+                    results.add(fitted.text)
+                }
+            }
+        }
+        waitForIdle()
+        assertTrue(results.isNotEmpty())
     }
 
     private fun denseRealisticWeek(includeSaturday: Boolean): List<SampleLesson> = buildList {
@@ -235,6 +308,8 @@ class PhoneWeekFitTest {
         filePrefix: String,
         lessons: List<SampleLesson>,
         presets: List<ThemePreset> = listOf(ThemePreset.OBSIDIAN, ThemePreset.LIGHT),
+        widthDp: Int = 390,
+        heightDp: Int = 844,
     ) = runBlocking {
         val outputDirProp = System.getenv("POLSLHUB_QA_SCREENSHOT_DIR")?.takeIf { it.isNotBlank() }
             ?: System.getProperty("polslhub.qa.screenshotDir")?.takeIf { it.isNotBlank() }
@@ -300,8 +375,8 @@ class PhoneWeekFitTest {
                 }
                 val density = 2f
                 val scene = ImageComposeScene(
-                    width = (390 * density).toInt(),
-                    height = (844 * density).toInt(),
+                    width = (widthDp * density).toInt(),
+                    height = (heightDp * density).toInt(),
                     density = Density(density),
                     coroutineContext = Dispatchers.Unconfined,
                     content = { App(container = container, viewModelOverride = vm) },
@@ -347,4 +422,150 @@ class PhoneWeekFitTest {
 
     @Test
     fun renderLightWeekClampedRange() = renderPhoneWeek("weekfit_lightweek", lightWeek())
+
+    @Test
+    fun renderSmall640PhoneDenseWeek() = renderPhoneWeek(
+        filePrefix = "weekfit_small640",
+        lessons = denseRealisticWeek(includeSaturday = false),
+        widthDp = 360,
+        heightDp = 640,
+    )
+
+    @Test
+    fun renderTall915PhoneDenseWeek() = renderPhoneWeek(
+        filePrefix = "weekfit_tall915",
+        lessons = denseRealisticWeek(includeSaturday = false),
+        presets = listOf(ThemePreset.OBSIDIAN),
+        widthDp = 412,
+        heightDp = 915,
+    )
+
+    @Test
+    fun phoneWeekShowsSingleDateRangeAndOpensLessonDetailOnTap() = runBlocking {
+        val wednesday = LocalDate(2026, 12, 16)
+        val monday = LocalDate(2026, 12, 14)
+        val pinnedNowMs = ms(wednesday, 14, 39)
+        DateTimeFormatters.fixedNowMsForTests = pinnedNowMs
+
+        val mockHttp = HttpClient(MockEngine) {
+            expectSuccess = false
+            engine { addHandler { respond("{}", HttpStatusCode.OK) } }
+        }
+        val secretStore = WeekFitSecretStore().apply {
+            put(UsosOAuthClient.KEY_ACCESS_TOKEN, "qa-sample-token-placeholder")
+            put(UsosOAuthClient.KEY_ACCESS_SECRET, "qa-sample-secret-placeholder")
+        }
+        val bridge = WeekFitPlatformBridge()
+        val container = AppContainer(
+            driverFactory = InMemoryDatabaseDriverFactory(),
+            secretStore = secretStore,
+            platformBridge = bridge,
+            fileSaver = bridge,
+            oauthCallbackProvider = WeekFitOAuthCallbackProvider(),
+            customHttpClient = mockHttp,
+        )
+        val vmScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = PolslHubViewModel(container = container, clockMillis = { pinnedNowMs }, externalScope = vmScope)
+        try {
+            val db = container.database
+            db.planQueries.upsertPlan(
+                id = "me",
+                name = "Mój plan",
+                kind = PlanKind.ME.dbValue,
+                source = "me",
+                is_active = 1L,
+                last_synced_at = pinnedNowMs - 10L * 60_000L,
+            )
+            denseRealisticWeek(includeSaturday = false).forEachIndexed { idx, s ->
+                val date = monday.plus(s.dayOffset, DateTimeUnit.DAY)
+                db.planQueries.upsertLesson(
+                    id = "ui_$idx",
+                    plan_id = "me",
+                    course_id = "INF-${100 + idx}",
+                    course_name = s.name,
+                    class_type = s.type,
+                    group_no = 1L,
+                    start_epoch_ms = ms(date, s.startHour, s.startMin),
+                    end_epoch_ms = ms(date, s.endHour, s.endMin),
+                    room = s.room,
+                    building = s.building,
+                    lecturers = "dr inż. Jan Kowalski",
+                    unit_id = "u_ui_$idx",
+                    fetched_at = pinnedNowMs,
+                )
+            }
+            withTimeout(5_000L) {
+                vm.uiState.first { it.plans.isNotEmpty() && it.activePlanLessons.size == 15 && it.isUsosLoggedIn }
+            }
+            val density = 2f
+            val scene = ImageComposeScene(
+                width = (390 * density).toInt(),
+                height = (844 * density).toInt(),
+                density = Density(density),
+                coroutineContext = Dispatchers.Unconfined,
+                content = { App(container = container, viewModelOverride = vm) },
+            )
+            var nanoTime = 0L
+            fun allSemantics(): List<SemanticsNode> {
+                val composeScene = ImageComposeScene::class.java.getDeclaredField("scene")
+                    .apply { isAccessible = true }
+                    .get(scene)
+                val mainOwner = composeScene.javaClass.getDeclaredField("mainOwner")
+                    .apply { isAccessible = true }
+                    .get(composeScene)
+                val owner = mainOwner.javaClass.getMethod("getSemanticsOwner")
+                    .invoke(mainOwner) as SemanticsOwner
+                return owner.getAllSemanticsNodes(mergingEnabled = false)
+            }
+            fun SemanticsNode.joinedText(): String? =
+                config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }
+
+            try {
+                vm.setThemePreset(ThemePreset.LIGHT)
+                vm.selectDestination(AppDestination.TIMETABLE)
+                vm.inspectLesson(null)
+                vm.selectScheduleMode(ScheduleViewMode.WEEK)
+                vm.selectDate(wednesday)
+                repeat(4) {
+                    scene.render(nanoTime)
+                    nanoTime += 100_000_000L
+                }
+
+                // Week range appears once in the large header — never duplicated in the mode row.
+                val dateRangeNodes = allSemantics().filter { it.joinedText() == "14–18 gru 2026" }
+                assertEquals(1, dateRangeNodes.size, "Expected single week range title, found ${dateRangeNodes.size}")
+
+                // Tapping a lesson block opens its detail sheet.
+                val fizykaNode = allSemantics().firstOrNull { it.joinedText() == "Fizyka" }
+                    ?: error("Expected Fizyka lesson node in week grid")
+                val tapPos = Offset(fizykaNode.boundsInRoot.center.x, fizykaNode.boundsInRoot.center.y)
+                scene.sendPointerEvent(
+                    eventType = PointerEventType.Press,
+                    position = tapPos,
+                    buttons = PointerButtons(isPrimaryPressed = true),
+                    timeMillis = nanoTime / 1_000_000L,
+                )
+                scene.render(nanoTime)
+                nanoTime += 32_000_000L
+                scene.sendPointerEvent(
+                    eventType = PointerEventType.Release,
+                    position = tapPos,
+                    buttons = PointerButtons(isPrimaryPressed = false),
+                    timeMillis = nanoTime / 1_000_000L,
+                )
+                repeat(3) {
+                    scene.render(nanoTime)
+                    nanoTime += 50_000_000L
+                }
+                assertEquals("Fizyka", vm.uiState.value.inspectedLesson?.courseName)
+            } finally {
+                scene.close()
+            }
+        } finally {
+            vm.close()
+            vmScope.cancel()
+            DateTimeFormatters.fixedNowMsForTests = null
+            container.close()
+        }
+    }
 }

@@ -61,7 +61,6 @@ import pl.polslhub.model.MoodleAssignment
 import pl.polslhub.model.Plan
 import pl.polslhub.model.PlanKind
 import pl.polslhub.ui.ScheduleViewMode
-import pl.polslhub.ui.components.AnimatedPeriodText
 import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.components.WeekPickerPopup
 import pl.polslhub.ui.components.interactiveClick
@@ -286,14 +285,12 @@ private fun MenuLine(
     }
 }
 
-/** Row under the header: period picker on the left, "Dzień · Tydzień" text toggle on the right. */
+/** Row under the header: calendar picker icon on the left, "Dzień · Tydzień" text toggle on the right. */
 @Composable
 internal fun PhoneModeRow(
     mode: ScheduleViewMode,
     selectedDate: LocalDate,
     todayDate: LocalDate,
-    periodLabel: String,
-    periodOrder: Long,
     datesWithEvents: Set<LocalDate>,
     onPickDate: (LocalDate) -> Unit,
     onSelectMode: (ScheduleViewMode) -> Unit,
@@ -309,24 +306,13 @@ internal fun PhoneModeRow(
                 modifier = Modifier.clip(CircleShape).interactiveClick { picker = true }
                     .padding(horizontal = 4.dp, vertical = 6.dp),
             ) {
-                if (mode == ScheduleViewMode.WEEK) {
-                    AnimatedPeriodText(
-                        text = periodLabel,
-                        order = periodOrder,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            color = colors.textSecondary,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                    )
-                } else {
-                    // Day mode: the date already lives in the header subtitle, keep only the picker.
-                    Icon(
-                        Icons.Outlined.CalendarMonth,
-                        contentDescription = "Wybierz dzień",
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                // Both day and week titles already show the active date / range in the header above.
+                Icon(
+                    Icons.Outlined.CalendarMonth,
+                    contentDescription = if (mode == ScheduleViewMode.WEEK) "Wybierz tydzień" else "Wybierz dzień",
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
             }
             WeekPickerPopup(
                 expanded = picker,
