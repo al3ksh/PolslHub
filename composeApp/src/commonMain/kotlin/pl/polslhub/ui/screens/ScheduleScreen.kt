@@ -18,7 +18,6 @@ import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
-import pl.polslhub.ui.components.AnimatedPeriodText
 import pl.polslhub.ui.components.PlanPickerPopup
 import pl.polslhub.ui.components.PlanSwitcherPill
 import pl.polslhub.ui.components.ToolbarHeight
@@ -140,6 +139,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import pl.polslhub.ui.components.LongPressMenuBox
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -184,8 +187,11 @@ import pl.polslhub.ui.util.DateTimeFormatters
 import pl.polslhub.ui.util.rememberMinuteTickerMs
 import kotlin.math.roundToInt
 
-private val PHONE_WEEK_RULER_WIDTH = 38.dp
-private val PHONE_WEEK_HOUR_HEIGHT = 54.dp
+private val PHONE_WEEK_RULER_WIDTH = 34.dp
+private val PHONE_WEEK_MIN_HOUR_HEIGHT = 30.dp
+private val PHONE_WEEK_EMPTY_WEEKEND_WIDTH = 20.dp
+private val PHONE_WEEK_GRID_V_PADDING = 9.dp
+private val PHONE_WEEK_HEADER_HEIGHT = 38.dp
 
 internal data class PlacedLesson(
     val lesson: Lesson,
@@ -317,7 +323,6 @@ fun ScheduleScreen(
             DateTimeFormatters.formatShortWeekRange(shownMonday, visibleWeekDates.size)
         }
     }
-    val periodOrder = EPOCH_DATE.daysUntil(if (state.scheduleMode == ScheduleViewMode.DAY) shownDate else shownMonday).toLong()
 
     val isTodayVisibleInWeek = state.todayDate in visibleWeekDates
     val showTodayButton = if (state.scheduleMode == ScheduleViewMode.DAY) {
@@ -459,8 +464,6 @@ fun ScheduleScreen(
                 mode = state.scheduleMode,
                 selectedDate = shownDate,
                 todayDate = state.todayDate,
-                periodLabel = periodLabel,
-                periodOrder = periodOrder,
                 datesWithEvents = lessonsByDay.keys,
                 onPickDate = onSelectDate,
                 onSelectMode = onSelectMode,
@@ -873,7 +876,6 @@ private fun visibleDatesOfWeek(
 }
 
 private const val PAGER_HALF = 20_000
-private val EPOCH_DATE = LocalDate(1970, 1, 1)
 
 internal enum class TouchpadSwipePhase {
     Idle,
@@ -1364,6 +1366,468 @@ private fun PlanPreviewBar(
     }
 }
 
+internal data class PhoneWeekHourHeight(
+    val hourHeight: Dp,
+    val needsVerticalScroll: Boolean,
+)
+
+internal data class FittedBlockTitle(
+    val text: String,
+    val fontSizeSp: Float,
+    val lineHeightSp: Float,
+    val letterSpacingSp: Float,
+    val maxLines: Int,
+)
+
+/**
+ * Dynamic hour span for the phone week grid: floors earliest start and ceils latest end,
+ * expanding to at least [minSpanHours] (default 08:00–16:00) so light weeks stay well-proportioned.
+ */
+internal fun computePhoneWeekHourRange(
+    lessons: List<Lesson>,
+    minSpanHours: Int = 8,
+    defaultStartHour: Int = 8,
+    defaultEndHour: Int = 16,
+): Pair<Int, Int> {
+    if (lessons.isEmpty()) return defaultStartHour to defaultEndHour
+    val minStartMin = lessons.minOf { minuteOfDay(it.startEpochMs) }
+    val maxEndMin = lessons.maxOf { lesson ->
+        val sMin = minuteOfDay(lesson.startEpochMs)
+        val eMin = minuteOfDay(lesson.endEpochMs)
+        if (eMin <= sMin) (sMin + 45).coerceAtMost(24 * 60) else eMin
+    }
+    var s = (minStartMin / 60).coerceIn(0, 23)
+    var e = ((maxEndMin + 59) / 60).coerceIn(s + 1, 24)
+    if (e - s < minSpanHours) {
+        val deficit = minSpanHours - (e - s)
+        val growBefore = minOf(deficit, (s - defaultStartHour).coerceAtLeast(0))
+        s -= growBefore
+        val growAfter = minOf(deficit - growBefore, (24 - e).coerceAtLeast(0))
+        e += growAfter
+        val remaining = minSpanHours - (e - s)
+        if (remaining > 0) {
+            s = (s - remaining).coerceAtLeast(0)
+        }
+    }
+    return s to e
+}
+
+/**
+ * Fits all [totalHours] inside [availableHeight] with no vertical scrolling when each hour
+ * remains at least [minHourHeight]; falls back to scrolling on very short screens or long days.
+ */
+internal fun computePhoneWeekHourHeight(
+    availableHeight: Dp,
+    totalHours: Int,
+    minHourHeight: Dp = PHONE_WEEK_MIN_HOUR_HEIGHT,
+): PhoneWeekHourHeight {
+    val safeHours = totalHours.coerceAtLeast(1)
+    val fitted = availableHeight / safeHours
+    return if (fitted < minHourHeight) {
+        PhoneWeekHourHeight(hourHeight = minHourHeight, needsVerticalScroll = true)
+    } else {
+        PhoneWeekHourHeight(hourHeight = fitted, needsVerticalScroll = false)
+    }
+}
+
+/**
+ * Mon–Fri always get equal full width; Saturday/Sunday shrink to [emptyWeekendWidth] when free
+ * and automatically expand to full width whenever they contain lessons or Moodle deadlines.
+ */
+internal fun computePhoneWeekColumnWidths(
+    availableWidth: Dp,
+    isCompactWeekend: List<Boolean>,
+    emptyWeekendWidth: Dp = PHONE_WEEK_EMPTY_WEEKEND_WIDTH,
+): List<Dp> {
+    val compactCount = isCompactWeekend.count { it }
+    val activeCount = (isCompactWeekend.size - compactCount).coerceAtLeast(1)
+    val clampedEmpty = minOf(emptyWeekendWidth, (availableWidth * 0.14f) / compactCount.coerceAtLeast(1))
+    val remaining = (availableWidth - clampedEmpty * compactCount).coerceAtLeast(0.dp)
+    val activeWidth = remaining / activeCount
+    return isCompactWeekend.map { if (it) clampedEmpty else activeWidth }
+}
+
+/** Compact room text for narrow week blocks: removes "Sala " prefix, numeric capacity and faculty. */
+internal fun compactWeekRoom(room: String?, building: String? = null): String? {
+    val cleaned = room?.trim()
+        ?.removePrefix("Sala ")?.removePrefix("sala ")?.removePrefix("s. ")
+        ?.let { raw ->
+            WEEK_CAPACITY_REGEX.replace(raw) { m ->
+                val inner = m.groupValues[1].trim()
+                if (inner.all { it.isDigit() }) "" else inner
+            }
+        }
+        ?.replace(WEEK_WHITESPACE_REGEX, " ")
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+    return cleaned ?: building?.trim()?.takeIf { it.isNotEmpty() }?.let { pl.polslhub.ui.components.shortFaculty(it) }
+}
+
+private val WEEK_CAPACITY_REGEX = Regex("""\(([^)]*)\)""")
+private val WEEK_WHITESPACE_REGEX = Regex("""\s+""")
+private val POLISH_SINGLE_LETTER_TAIL_REGEX = Regex("""(?<=^|[\s\u00A0])([iwzoau]) +(?=\S)""")
+private val POLISH_START_PREP_REGEX = Regex("""^([WZO]) +(?=\S)""")
+
+private val POLISH_STOP_WORDS = setOf(
+    "i", "w", "z", "o", "a", "u", "na", "do", "od", "po", "dla", "przy",
+    "oraz", "ze", "za", "pod", "nad", "przez", "we", "bez",
+)
+
+private val COURSE_WORD_ABBREVIATIONS = mapOf(
+    "algebra" to "Alg.",
+    "algorytmy" to "Alg.",
+    "algorytmika" to "Alg.",
+    "analiza" to "Anal.",
+    "analogowe" to "anal.",
+    "analogowych" to "anal.",
+    "angielski" to "ang.",
+    "aplikacji" to "apl.",
+    "architektura" to "Arch.",
+    "automaty" to "Aut.",
+    "automatyki" to "aut.",
+    "automatów" to "aut.",
+    "badania" to "Bad.",
+    "bazy" to "Bazy",
+    "bezpieczeństwo" to "Bezp.",
+    "chmurowe" to "chmur.",
+    "chmurowych" to "chmur.",
+    "cyfrowa" to "cyfr.",
+    "cyfrowe" to "cyfr.",
+    "cyfrowej" to "cyfr.",
+    "cyfrowych" to "cyfr.",
+    "danych" to "dan.",
+    "dyskretna" to "dyskr.",
+    "ekonomia" to "Ekon.",
+    "ekonomii" to "ekon.",
+    "elektroniczne" to "elektr.",
+    "elektronicznych" to "elektr.",
+    "elektronika" to "Elektr.",
+    "elementy" to "Elem.",
+    "fizyczne" to "fiz.",
+    "fizyka" to "Fiz.",
+    "formalne" to "form.",
+    "formalnych" to "form.",
+    "funkcyjne" to "funkc.",
+    "funkcyjnego" to "funkc.",
+    "grafika" to "Graf.",
+    "grafiki" to "graf.",
+    "informatyka" to "Inf.",
+    "informatyki" to "inf.",
+    "inteligencja" to "intel.",
+    "intelektualnej" to "intel.",
+    "internetowe" to "inter.",
+    "internetowych" to "inter.",
+    "inżynieria" to "Inż.",
+    "język" to "J.",
+    "języki" to "Jęz.",
+    "języków" to "jęz.",
+    "kompilatory" to "Komp.",
+    "komputerowa" to "komp.",
+    "komputerowe" to "komp.",
+    "komputerowych" to "komp.",
+    "komunikacja" to "Kom.",
+    "konstrukcja" to "Konstr.",
+    "laboratorium" to "Lab.",
+    "liniowa" to "lin.",
+    "liniowej" to "lin.",
+    "logika" to "Log.",
+    "maszynowe" to "masz.",
+    "matematyczna" to "mat.",
+    "matematyczne" to "mat.",
+    "matematycznej" to "mat.",
+    "matematycznych" to "mat.",
+    "matematyka" to "Mat.",
+    "mechanika" to "Mech.",
+    "metody" to "Met.",
+    "miernictwo" to "miern.",
+    "mobilnych" to "mob.",
+    "niemiecki" to "niem.",
+    "numeryczne" to "num.",
+    "obiektowe" to "obiekt.",
+    "obiektowego" to "obiekt.",
+    "obliczenia" to "Obl.",
+    "obrazów" to "obr.",
+    "obwodów" to "obw.",
+    "ochrona" to "Ochr.",
+    "operacyjne" to "oper.",
+    "operacyjnych" to "oper.",
+    "oprogramowania" to "oprog.",
+    "optymalizacja" to "Opt.",
+    "podstaw" to "podst.",
+    "podstawy" to "Podst.",
+    "polski" to "pol.",
+    "prawdopodobieństwa" to "prawd.",
+    "probabilistyka" to "Prob.",
+    "programowania" to "progr.",
+    "programowanie" to "Progr.",
+    "projekt" to "Proj.",
+    "projektowanie" to "Proj.",
+    "projektu" to "proj.",
+    "przedsiębiorczość" to "Przeds.",
+    "przetwarzanie" to "Przetw.",
+    "rachunek" to "Rach.",
+    "robotyka" to "Rob.",
+    "robotyki" to "rob.",
+    "rozproszone" to "rozpr.",
+    "rozproszonych" to "rozpr.",
+    "równania" to "Równ.",
+    "równoległe" to "równol.",
+    "równoległego" to "równol.",
+    "różniczkowe" to "różn.",
+    "seminarium" to "Sem.",
+    "sieci" to "Sieci",
+    "sieciowe" to "siec.",
+    "sieciowych" to "siec.",
+    "skryptowe" to "skrypt.",
+    "skryptowych" to "skrypt.",
+    "statystyczne" to "stat.",
+    "statystyka" to "Stat.",
+    "sterowania" to "ster.",
+    "sterowanie" to "Ster.",
+    "struktury" to "str.",
+    "sygnałów" to "syg.",
+    "systemy" to "Sys.",
+    "systemów" to "sys.",
+    "sztuczna" to "Szt.",
+    "technologia" to "Tech.",
+    "technologie" to "Tech.",
+    "technologii" to "tech.",
+    "teoria" to "Teor.",
+    "uczenie" to "Ucz.",
+    "układy" to "ukł.",
+    "układów" to "ukł.",
+    "wbudowane" to "wbud.",
+    "wbudowanych" to "wbud.",
+    "wprowadzenie" to "Wprow.",
+    "współbieżne" to "współb.",
+    "współbieżnego" to "współb.",
+    "wychowanie" to "Wych.",
+    "zarządzanie" to "Zarz.",
+)
+
+/**
+ * Binds Polish single-letter conjunctions and prepositions ("i", "w", "z", "o", "a", "u") to the
+ * following word with a non-breaking space so line wrapping never strands them alone or at line end.
+ * Mid-title uppercase tokens such as Roman numeral "I" are left untouched.
+ */
+internal fun bindPolishShortWords(text: String): String =
+    text
+        .replace(POLISH_START_PREP_REGEX, "$1\u00A0")
+        .replace(POLISH_SINGLE_LETTER_TAIL_REGEX, "$1\u00A0")
+
+private fun preserveCase(original: String, abbr: String): String {
+    if (original.isEmpty() || abbr.isEmpty()) return abbr
+    return if (original[0].isUpperCase()) {
+        abbr.replaceFirstChar { it.uppercase() }
+    } else {
+        abbr.replaceFirstChar { it.lowercase() }
+    }
+}
+
+private fun abbreviateToken(token: String, aggressive: Boolean): String {
+    val clean = token.trim()
+    if (clean.isEmpty()) return clean
+    // Keep tags like (C1), B2+, II, or punctuation-only separators untouched.
+    if (clean.startsWith("(") && clean.endsWith(")")) return clean
+    val trailingPunct = clean.takeLastWhile { it in ",;:" }
+    val core = clean.dropLast(trailingPunct.length)
+    if (core.isEmpty()) return clean
+    val lower = core.lowercase()
+    if (core.any { it.isDigit() } || lower in POLISH_STOP_WORDS) return clean
+    COURSE_WORD_ABBREVIATIONS[lower]?.let { abbr ->
+        return preserveCase(core, abbr)
+    }
+    if (core.length <= 4) return clean
+    if (!aggressive && core.length <= 6) return clean
+    val cut = if (aggressive) 3 else 4
+    val stem = core.take(cut).trimEnd('-', '.')
+    return if (stem.length < core.length) "$stem." else core
+}
+
+/**
+ * Generates an acronym such as "Konstrukcja układów cyfrowych" -> "KUC",
+ * "Algorytmy i struktury danych" -> "ASD", keeping trailing level tokens like "C1" / "B2+".
+ * Single-word titles use a short prefix ("Fizyka" -> "Fiz.") instead of a lone letter.
+ */
+internal fun courseAcronym(rawName: String): String {
+    val tokens = rawName.trim().replace(WEEK_WHITESPACE_REGEX, " ")
+        .split(' ')
+        .filter { it.isNotBlank() }
+    if (tokens.isEmpty()) return ""
+    val levelTokens = mutableListOf<String>()
+    val contentWords = mutableListOf<String>()
+    for (t in tokens) {
+        val unwrapped = t.trim('(', ')', ',', ';', ':', '-', '–', '—', '/', '.')
+        if (unwrapped.isEmpty() || unwrapped.none { it.isLetterOrDigit() }) continue
+        val isLevel = unwrapped.any { it.isDigit() } || unwrapped in setOf("I", "II", "III", "IV", "V", "VI")
+        when {
+            isLevel && unwrapped.length <= 4 -> levelTokens.add(unwrapped)
+            unwrapped.lowercase() in POLISH_STOP_WORDS -> Unit
+            unwrapped.any { it.isLetter() } -> contentWords.add(unwrapped)
+        }
+    }
+    val head = when {
+        contentWords.isEmpty() -> tokens.first().take(4)
+        contentWords.size == 1 -> {
+            val w = contentWords.first()
+            COURSE_WORD_ABBREVIATIONS[w.lowercase()]?.let { preserveCase(w, it) }
+                ?: if (w.length <= 5) w else "${w.take(4)}."
+        }
+        else -> contentWords.joinToString("") { it.first().uppercaseChar().toString() }
+    }
+    return if (levelTokens.isNotEmpty() && contentWords.size <= 3) {
+        "$head ${levelTokens.joinToString(" ")}"
+    } else {
+        head
+    }
+}
+
+/**
+ * Ordered label candidates from most complete to most compact so blocks pick the richest
+ * label that fits without breaking any word mid-word or stranding short Polish conjunctions.
+ */
+internal fun courseAbbreviationCandidates(rawName: String): List<String> {
+    val normalized = rawName.trim().replace(WEEK_WHITESPACE_REGEX, " ")
+    if (normalized.isEmpty()) return listOf("")
+    val tokens = normalized.split(' ')
+    val result = LinkedHashSet<String>()
+    result.add(bindPolishShortWords(normalized))
+    // Smart academic Polish abbreviations (e.g. "Konstr. ukł. cyfr.")
+    val smart = tokens.joinToString(" ") { abbreviateToken(it, aggressive = false) }
+    result.add(bindPolishShortWords(smart))
+    // Shorter form without filler words for tight blocks
+    val noStop = tokens
+        .filterIndexed { idx, tok -> idx == 0 || tok.lowercase() !in POLISH_STOP_WORDS }
+        .joinToString(" ") { abbreviateToken(it, aggressive = false) }
+    result.add(bindPolishShortWords(noStop))
+    // More aggressive truncation for unusual long words not in the dictionary
+    val compact = tokens
+        .filterIndexed { idx, tok -> idx == 0 || tok.lowercase() !in POLISH_STOP_WORDS }
+        .joinToString(" ") { abbreviateToken(it, aggressive = true) }
+    result.add(bindPolishShortWords(compact))
+    // Acronym ("KUC", "ASD", "MS", "JA C1")
+    result.add(courseAcronym(normalized))
+    return result.filter { it.isNotBlank() }
+}
+
+/** True when [layout] split a single word (or a bound non-breaking space) across two lines. */
+internal fun hasMidWordBreak(layout: TextLayoutResult, text: String): Boolean {
+    for (line in 0 until layout.lineCount - 1) {
+        val end = layout.getLineEnd(line, visibleEnd = false)
+        if (end <= 0 || end >= text.length) continue
+        val prev = text[end - 1]
+        val next = text[end]
+        if (prev == '\u00A0') return true
+        // Reject breaks inside letters/digits OR before trailing punctuation like "." or ",".
+        if (prev.isLetterOrDigit() && (next.isLetterOrDigit() || next in ".,;:!?)")) return true
+    }
+    return false
+}
+
+/** True when a multi-line layout strands a Polish conjunction or preposition alone on a line. */
+internal fun hasOrphanStopWordLine(layout: TextLayoutResult, text: String): Boolean {
+    if (layout.lineCount <= 1) return false
+    for (line in 0 until layout.lineCount) {
+        val start = layout.getLineStart(line)
+        val end = layout.getLineEnd(line, visibleEnd = true).coerceIn(start, text.length)
+        val lineText = text.substring(start, end).trim()
+        if (lineText.lowercase() in POLISH_STOP_WORDS) return true
+    }
+    return false
+}
+
+internal fun selectWeekBlockTitle(
+    courseName: String,
+    textMeasurer: androidx.compose.ui.text.TextMeasurer,
+    baseStyle: TextStyle,
+    maxWidthPx: Int,
+    maxHeightPx: Int,
+): FittedBlockTitle {
+    val candidates = courseAbbreviationCandidates(courseName)
+    val acronym = candidates.lastOrNull() ?: courseName
+    if (maxWidthPx <= 0 || maxHeightPx <= 0) {
+        return FittedBlockTitle(acronym, 8.5f, 9.6f, -0.35f, 1)
+    }
+
+    val full = candidates.firstOrNull() ?: courseName
+    val tiers: List<Triple<String, FloatArray, Float>> = buildList {
+        add(Triple(full, floatArrayOf(11.0f, 10.0f, 9.2f), -0.1f))
+        candidates.drop(1).dropLast(1).forEach { abbr ->
+            add(Triple(abbr, floatArrayOf(10.0f, 9.2f, 8.8f), -0.1f))
+        }
+        add(Triple(acronym, floatArrayOf(10.5f, 9.5f, 8.8f, 8.0f, 7.5f, 7.0f), -0.35f))
+    }
+
+    for ((text, sizes, letterSpacingSp) in tiers) {
+        val isAcronym = text == acronym
+        for (sizeSp in sizes) {
+            val lineHeightSp = (sizeSp * 1.12f).coerceAtLeast(sizeSp + 0.8f)
+            val style = baseStyle.copy(
+                fontSize = sizeSp.sp,
+                lineHeight = lineHeightSp.sp,
+                letterSpacing = letterSpacingSp.sp,
+            )
+            val measured = textMeasurer.measure(
+                text = text,
+                style = style,
+                overflow = TextOverflow.Ellipsis,
+                maxLines = if (isAcronym && !text.contains(' ')) 1 else Int.MAX_VALUE,
+                constraints = Constraints(maxWidth = maxWidthPx, maxHeight = maxHeightPx),
+            )
+            if (!measured.hasVisualOverflow &&
+                !hasMidWordBreak(measured, text) &&
+                !hasOrphanStopWordLine(measured, text)
+            ) {
+                return FittedBlockTitle(
+                    text = text,
+                    fontSizeSp = sizeSp,
+                    lineHeightSp = lineHeightSp,
+                    letterSpacingSp = letterSpacingSp,
+                    maxLines = measured.lineCount.coerceAtLeast(1),
+                )
+            }
+        }
+    }
+
+    // Final guarantee: compact acronym; if a 4+ letter single token is wider than a tiny split
+    // column, try an even 2-line split ("MD\nLM") only when both lines actually fit vertically.
+    if (acronym.length >= 4 && !acronym.contains(' ')) {
+        val mid = acronym.length / 2
+        val balanced = acronym.substring(0, mid) + "\n" + acronym.substring(mid)
+        for (sizeSp in floatArrayOf(8.0f, 7.5f, 7.0f)) {
+            val lineHeightSp = (sizeSp * 1.12f).coerceAtLeast(sizeSp + 0.8f)
+            val probe = textMeasurer.measure(
+                text = balanced,
+                style = baseStyle.copy(
+                    fontSize = sizeSp.sp,
+                    lineHeight = lineHeightSp.sp,
+                    letterSpacing = (-0.35).sp,
+                ),
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 2,
+                constraints = Constraints(maxWidth = maxWidthPx, maxHeight = maxHeightPx),
+            )
+            if (!probe.hasVisualOverflow && !hasMidWordBreak(probe, balanced)) {
+                return FittedBlockTitle(
+                    text = balanced,
+                    fontSizeSp = sizeSp,
+                    lineHeightSp = lineHeightSp,
+                    letterSpacingSp = -0.35f,
+                    maxLines = 2,
+                )
+            }
+        }
+    }
+    val fallbackSize = 7.0f
+    return FittedBlockTitle(
+        text = acronym,
+        fontSizeSp = fallbackSize,
+        lineHeightSp = fallbackSize * 1.12f,
+        letterSpacingSp = -0.35f,
+        maxLines = 1,
+    )
+}
+
 @Composable
 private fun PhoneWeekOverviewGrid(
     weekDates: List<LocalDate>,
@@ -1394,31 +1858,11 @@ private fun PhoneWeekOverviewGrid(
     }
 
     val (startHour, endHour) = remember(allWeekLessons) {
-        if (allWeekLessons.isEmpty()) {
-            8 to 20
-        } else {
-            val minStartMin = allWeekLessons.minOf { minuteOfDay(it.startEpochMs) }
-            val maxEndMin = allWeekLessons.maxOf { minuteOfDay(it.endEpochMs) }
-            val s = minOf(8, minStartMin / 60).coerceIn(0, 22)
-            val e = maxOf(20, (maxEndMin + 59) / 60).coerceIn(s + 2, 24)
-            s to e
-        }
+        computePhoneWeekHourRange(allWeekLessons)
     }
-
     val totalHours = (endHour - startHour).coerceAtLeast(1)
-    val totalGridHeight = PHONE_WEEK_HOUR_HEIGHT * totalHours
     val gridStartMinutes = startHour * 60
     val gridEndMinutes = endHour * 60
-
-    val scrollVertical = rememberScrollState()
-    val earliestLessonHour = remember(allWeekLessons) {
-        allWeekLessons.minOfOrNull { minuteOfDay(it.startEpochMs) / 60 }
-    }
-    LaunchedEffect(startHour, earliestLessonHour) {
-        val targetHour = ((earliestLessonHour ?: 8) - 0.15f).coerceAtLeast(startHour.toFloat())
-        val offsetPx = with(density) { (PHONE_WEEK_HOUR_HEIGHT * (targetHour - startHour)).toPx().roundToInt() }
-        scrollVertical.scrollTo(offsetPx.coerceAtLeast(0))
-    }
 
     val placedByDay = remember(weekDates, lessonsByDay) {
         weekDates.associateWith { date -> layoutDayLessons(lessonsByDay[date].orEmpty()) }
@@ -1428,19 +1872,16 @@ private fun PhoneWeekOverviewGrid(
     val nowMinutes = nowDt.hour * 60 + nowDt.minute
     val isTodayVisibleInWeek = todayDate in weekDates
     val isNowInGrid = isTodayVisibleInWeek && nowMinutes in gridStartMinutes..gridEndMinutes
-    val nowY = PHONE_WEEK_HOUR_HEIGHT * ((nowMinutes - gridStartMinutes) / 60f)
     val nowTimeLabel = DateTimeFormatters.formatTime(nowMs)
 
-    // Full-week fit with zero horizontal scroll: Mon-Fri get full weight, empty Sat/Sun compress
-    // cleanly into compact columns ("S", "N") just like USOS Mobile, expanding automatically if busy.
-    val columnWeights = remember(weekDates, lessonsByDay, assignmentsByDay) {
+    val isCompactWeekendList = remember(weekDates, lessonsByDay, assignmentsByDay) {
         weekDates.map { date ->
             val isWeekend = date.dayOfWeek == DayOfWeek.SATURDAY || date.dayOfWeek == DayOfWeek.SUNDAY
             val hasEvents = lessonsByDay[date]?.isNotEmpty() == true || assignmentsByDay[date]?.isNotEmpty() == true
-            if (isWeekend && !hasEvents) 0.36f else 1f
+            isWeekend && !hasEvents
         }
     }
-    val totalWeight = remember(columnWeights) { columnWeights.sum().coerceAtLeast(1f) }
+    val textMeasurer = rememberTextMeasurer(cacheSize = 64)
 
     GlassGroupCard(
         modifier = Modifier.fillMaxSize(),
@@ -1449,10 +1890,10 @@ private fun PhoneWeekOverviewGrid(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val availableWidth = (maxWidth - PHONE_WEEK_RULER_WIDTH).coerceAtLeast(120.dp)
-            val columnWidths = columnWeights.map { w -> availableWidth * (w / totalWeight) }
+            val columnWidths = computePhoneWeekColumnWidths(availableWidth, isCompactWeekendList)
 
             Column(modifier = Modifier.fillMaxSize()) {
-                // Compact USOS-style 2-line sticky day headers
+                // Compact 2-line day headers; today is highlighted with accent pill + underline.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1462,7 +1903,7 @@ private fun PhoneWeekOverviewGrid(
                     Spacer(modifier = Modifier.width(PHONE_WEEK_RULER_WIDTH))
                     weekDates.forEachIndexed { idx, date ->
                         val colWidth = columnWidths[idx]
-                        val isCompactWeekend = columnWeights[idx] < 0.5f
+                        val isCompactWeekend = isCompactWeekendList[idx]
                         val isToday = date == todayDate
                         val isSelected = date == selectedDate
                         val dayLabel = when {
@@ -1473,7 +1914,7 @@ private fun PhoneWeekOverviewGrid(
                         Box(
                             modifier = Modifier
                                 .width(colWidth)
-                                .height(44.dp)
+                                .height(PHONE_WEEK_HEADER_HEIGHT)
                                 .interactiveClick { onSelectDay(date) },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1485,16 +1926,17 @@ private fun PhoneWeekOverviewGrid(
                                     text = dayLabel,
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         color = if (isToday) colors.accent else colors.textTertiary,
-                                        fontSize = 10.sp,
+                                        fontSize = 9.5.sp,
+                                        lineHeight = 11.sp,
                                         fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
                                     ),
                                     maxLines = 1,
                                     softWrap = false,
                                 )
-                                Spacer(modifier = Modifier.height(2.dp))
+                                Spacer(modifier = Modifier.height(1.dp))
                                 Box(
                                     modifier = Modifier
-                                        .size(if (isCompactWeekend) 20.dp else 22.dp)
+                                        .size(if (isCompactWeekend) 17.dp else 20.dp)
                                         .clip(CircleShape)
                                         .background(
                                             when {
@@ -1509,8 +1951,8 @@ private fun PhoneWeekOverviewGrid(
                                         text = date.dayOfMonth.toString(),
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             color = if (isToday) colors.onAccent else colors.textPrimary,
-                                            fontSize = 11.5.sp,
-                                            lineHeight = 12.sp,
+                                            fontSize = if (isCompactWeekend) 9.5.sp else 11.sp,
+                                            lineHeight = 11.sp,
                                             fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Medium,
                                             fontFeatureSettings = "tnum",
                                             lineHeightStyle = LineHeightStyle(
@@ -1520,7 +1962,7 @@ private fun PhoneWeekOverviewGrid(
                                         ),
                                         maxLines = 1,
                                         softWrap = false,
-                                        modifier = Modifier.offset(y = (-1).dp),
+                                        modifier = Modifier.offset(y = (-0.5).dp),
                                     )
                                 }
                             }
@@ -1550,7 +1992,7 @@ private fun PhoneWeekOverviewGrid(
                         Box(
                             modifier = Modifier
                                 .width(PHONE_WEEK_RULER_WIDTH)
-                                .padding(vertical = 4.dp),
+                                .padding(vertical = 3.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -1558,7 +2000,7 @@ private fun PhoneWeekOverviewGrid(
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     color = colors.accentCoral,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 9.5.sp,
+                                    fontSize = 9.sp,
                                 ),
                             )
                         }
@@ -1568,23 +2010,23 @@ private fun PhoneWeekOverviewGrid(
                             Column(
                                 modifier = Modifier
                                     .width(colWidth)
-                                    .padding(horizontal = 1.5.dp, vertical = 3.dp),
+                                    .padding(horizontal = 1.5.dp, vertical = 2.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                dayAssigns.take(2).forEach { assignment ->
+                                dayAssigns.take(1).forEach { assignment ->
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(4.dp))
                                             .background(colors.accentCoral.copy(alpha = if (colors.isLight) 0.18f else 0.34f))
                                             .interactiveClick { onAssignmentClick(assignment) }
-                                            .padding(horizontal = 3.dp, vertical = 2.dp),
+                                            .padding(horizontal = 3.dp, vertical = 1.5.dp),
                                     ) {
                                         Text(
                                             text = assignment.name,
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 color = colors.textPrimary,
-                                                fontSize = 8.5.sp,
+                                                fontSize = 8.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                             ),
                                             maxLines = 1,
@@ -1598,196 +2040,237 @@ private fun PhoneWeekOverviewGrid(
                     HairlineDivider()
                 }
 
-                // Scrollable Proportional Full-Week Grid (no horizontal scroll!)
-                Row(
+                // Fitted full-week time grid measured against the exact remaining viewport height
+                // (scrolls vertically only when below minimum hour height).
+                BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .verticalScroll(scrollVertical)
                         .padding(bottom = bottomContentPadding + 12.dp),
                 ) {
-                    // Compact Left Hour Ruler
-                    Box(
-                        modifier = Modifier
-                            .width(PHONE_WEEK_RULER_WIDTH)
-                            .height(totalGridHeight),
-                    ) {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            for (h in startHour until endHour) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(PHONE_WEEK_HOUR_HEIGHT)
-                                        .padding(top = 2.dp, end = 4.dp),
-                                    contentAlignment = Alignment.TopEnd,
-                                ) {
-                                    Text(
-                                        text = "${h.toString().padStart(2, '0')}:00",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            color = colors.textTertiary,
-                                            fontSize = 9.5.sp,
-                                            fontFeatureSettings = "tnum",
-                                        ),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.offset(y = (-1).dp),
-                                    )
-                                }
-                            }
-                        }
-                        if (isNowInGrid) {
-                            val pillY = (nowY - 8.dp).coerceIn(0.dp, (totalGridHeight - 16.dp).coerceAtLeast(0.dp))
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(y = pillY)
-                                    .padding(end = 2.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(colors.accentRose)
-                                    .padding(horizontal = 3.dp, vertical = 1.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = nowTimeLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        color = Color.White,
-                                        fontSize = 8.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFeatureSettings = "tnum",
-                                    ),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
+                    val gridAreaHeight = (maxHeight - PHONE_WEEK_GRID_V_PADDING * 2).coerceAtLeast(0.dp)
+                    val hourSizing = computePhoneWeekHourHeight(gridAreaHeight, totalHours)
+                    val hourHeight = hourSizing.hourHeight
+                    val totalGridHeight = hourHeight * totalHours
+                    val totalCanvasHeight = totalGridHeight + PHONE_WEEK_GRID_V_PADDING * 2
+                    val nowY = PHONE_WEEK_GRID_V_PADDING + hourHeight * ((nowMinutes - gridStartMinutes) / 60f)
+
+                    val scrollVertical = rememberScrollState()
+                    LaunchedEffect(hourSizing.needsVerticalScroll, startHour) {
+                        if (!hourSizing.needsVerticalScroll) {
+                            scrollVertical.scrollTo(0)
                         }
                     }
 
-                    // All 7 Day Columns side by side
+                    val gridScrollModifier = if (hourSizing.needsVerticalScroll) {
+                        Modifier.verticalScroll(scrollVertical)
+                    } else {
+                        Modifier
+                    }
                     Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(totalGridHeight),
+                            .fillMaxSize()
+                            .then(gridScrollModifier),
                     ) {
-                        weekDates.forEachIndexed { colIdx, date ->
-                            val colWidth = columnWidths[colIdx]
-                            val isToday = date == todayDate
-                            val placed = placedByDay[date].orEmpty()
-                            // First lesson of today that has not ended yet = live or next -> accent tint.
-                            val focusLessonId = if (isToday) {
-                                placed.filter { it.lesson.endEpochMs > nowMs }.minByOrNull { it.lesson.startEpochMs }?.lesson?.id
-                            } else null
-
-                            Box(
-                                modifier = Modifier
-                                    .width(colWidth)
-                                    .height(totalGridHeight)
-                                    .then(
-                                        if (isToday) {
-                                            Modifier.background(colors.accent.copy(alpha = if (colors.isLight) 0.035f else 0.05f))
-                                        } else {
-                                            Modifier
-                                        },
-                                    ),
-                            ) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val w = size.width
-                                    val hourPx = PHONE_WEEK_HOUR_HEIGHT.toPx()
-                                    val hourStrokePx = 0.75.dp.toPx()
-                                    val halfStrokePx = 0.5.dp.toPx()
-                                    if (colIdx > 0) {
-                                        drawLine(
-                                            color = colors.divider,
-                                            start = Offset(0f, 0f),
-                                            end = Offset(0f, size.height),
-                                            strokeWidth = 0.75.dp.toPx(),
+                        // Compact left hour ruler with vertically centered labels for startHour..endHour
+                        Box(
+                            modifier = Modifier
+                                .width(PHONE_WEEK_RULER_WIDTH)
+                                .height(totalCanvasHeight),
+                        ) {
+                            for (h in startHour..endHour) {
+                                val lineY = PHONE_WEEK_GRID_V_PADDING + hourHeight * (h - startHour)
+                                // Hide hour labels that would collide with or graze the current-time pill.
+                                val collidesWithNow = isNowInGrid && abs((lineY - nowY).value) < 12f
+                                if (!collidesWithNow) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .offset(y = lineY - 6.dp)
+                                            .height(12.dp)
+                                            .padding(end = 4.dp),
+                                        contentAlignment = Alignment.CenterEnd,
+                                    ) {
+                                        Text(
+                                            text = "${h.toString().padStart(2, '0')}:00",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                color = colors.textTertiary,
+                                                fontSize = 8.5.sp,
+                                                lineHeight = 10.sp,
+                                                fontFeatureSettings = "tnum",
+                                            ),
+                                            maxLines = 1,
+                                            softWrap = false,
                                         )
                                     }
-                                    for (i in 0 until totalHours) {
-                                        val yHour = i * hourPx
-                                        if (i > 0) {
+                                }
+                            }
+                            if (isNowInGrid) {
+                                val pillBoxY = (nowY - 7.dp).coerceIn(0.dp, (totalCanvasHeight - 14.dp).coerceAtLeast(0.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(y = pillBoxY)
+                                        .height(14.dp)
+                                        .padding(end = 2.dp),
+                                    contentAlignment = Alignment.CenterEnd,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(colors.accentRose)
+                                            .padding(horizontal = 2.5.dp, vertical = 1.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = nowTimeLabel,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                color = Color.White,
+                                                fontSize = 8.sp,
+                                                lineHeight = 9.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFeatureSettings = "tnum",
+                                            ),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // All 7 day columns side by side (no horizontal scroll)
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(totalCanvasHeight),
+                        ) {
+                            val showHalfLines = hourHeight >= 28.dp
+                            weekDates.forEachIndexed { colIdx, date ->
+                                val colWidth = columnWidths[colIdx]
+                                val isToday = date == todayDate
+                                val placed = placedByDay[date].orEmpty()
+                                val focusLessonId = if (isToday) {
+                                    placed.filter { it.lesson.endEpochMs > nowMs }.minByOrNull { it.lesson.startEpochMs }?.lesson?.id
+                                } else null
+
+                                Box(
+                                    modifier = Modifier
+                                        .width(colWidth)
+                                        .height(totalCanvasHeight)
+                                        .then(
+                                            if (isToday) {
+                                                Modifier.background(colors.accent.copy(alpha = if (colors.isLight) 0.035f else 0.055f))
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
+                                ) {
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val w = size.width
+                                        val topPadPx = PHONE_WEEK_GRID_V_PADDING.toPx()
+                                        val hourPx = hourHeight.toPx()
+                                        val hourStrokePx = 0.65.dp.toPx()
+                                        val halfStrokePx = 0.45.dp.toPx()
+                                        if (colIdx > 0) {
+                                            drawLine(
+                                                color = colors.divider,
+                                                start = Offset(0f, 0f),
+                                                end = Offset(0f, size.height),
+                                                strokeWidth = 0.65.dp.toPx(),
+                                            )
+                                        }
+                                        for (i in 0..totalHours) {
+                                            val yHour = topPadPx + i * hourPx
                                             drawLine(
                                                 color = colors.gridLine,
                                                 start = Offset(0f, yHour),
                                                 end = Offset(w, yHour),
                                                 strokeWidth = hourStrokePx,
                                             )
+                                            if (showHalfLines && i < totalHours) {
+                                                val yHalf = yHour + hourPx * 0.5f
+                                                drawLine(
+                                                    color = colors.gridQuarterLine,
+                                                    start = Offset(0f, yHalf),
+                                                    end = Offset(w, yHalf),
+                                                    strokeWidth = halfStrokePx,
+                                                )
+                                            }
                                         }
-                                        val yHalf = yHour + hourPx * 0.5f
-                                        drawLine(
-                                            color = colors.gridQuarterLine,
-                                            start = Offset(0f, yHalf),
-                                            end = Offset(w, yHalf),
-                                            strokeWidth = halfStrokePx,
+                                    }
+
+                                    placed.forEach { item ->
+                                        val clippedStart = item.startMinutes.coerceIn(gridStartMinutes, (gridEndMinutes - 15).coerceAtLeast(gridStartMinutes))
+                                        val clippedEnd = item.endMinutes.coerceIn(minOf(clippedStart + 15, gridEndMinutes), gridEndMinutes)
+                                        val topDp = PHONE_WEEK_GRID_V_PADDING + hourHeight * ((clippedStart - gridStartMinutes) / 60f)
+                                        val rawHeight = hourHeight * ((clippedEnd - clippedStart) / 60f)
+                                        val maxBlockHeight = (totalCanvasHeight - topDp - 1.dp).coerceAtLeast(14.dp)
+                                        val blockHeight = (rawHeight - 1.5.dp).coerceAtLeast(18.dp).coerceAtMost(maxBlockHeight)
+                                        val xFraction = item.colIndex.toFloat() / item.totalCols.toFloat()
+                                        val wFraction = 1f / item.totalCols.toFloat()
+                                        val pad = if (item.totalCols > 1) 1.dp else 1.5.dp
+                                        val leftOffset = colWidth * xFraction + pad
+                                        val blockWidth = (colWidth * wFraction - pad * 2).coerceAtLeast(14.dp)
+                                        val isLive = item.lesson.startEpochMs <= nowMs && item.lesson.endEpochMs > nowMs
+                                        val liveProgress = if (isLive) {
+                                            ((nowMs - item.lesson.startEpochMs).toFloat() /
+                                                (item.lesson.endEpochMs - item.lesson.startEpochMs).coerceAtLeast(1L))
+                                                .coerceIn(0f, 1f)
+                                        } else {
+                                            null
+                                        }
+
+                                        PhoneWeekLessonBlock(
+                                            lesson = item.lesson,
+                                            blockWidth = blockWidth,
+                                            blockHeight = blockHeight,
+                                            textMeasurer = textMeasurer,
+                                            isSelected = item.lesson.id == inspectedLessonId,
+                                            isPast = item.lesson.endEpochMs <= nowMs,
+                                            isLive = isLive,
+                                            isFocus = item.lesson.id == focusLessonId,
+                                            hasNote = lessonHasNote(
+                                                lesson = item.lesson,
+                                                lessonIdsWithNotes = lessonIdsWithNotes,
+                                                courseIdsWithNotes = courseIdsWithNotes,
+                                                courseNamesWithNotes = courseNamesWithNotes,
+                                            ),
+                                            liveProgress = liveProgress,
+                                            onClick = { onLessonClick(item.lesson) },
+                                            onAddNote = onAddNote,
+                                            onOpenCourse = onOpenCourse,
+                                            modifier = Modifier
+                                                .offset(x = leftOffset, y = topDp + 0.75.dp)
+                                                .width(blockWidth)
+                                                .height(blockHeight),
                                         )
                                     }
-                                }
 
-                                placed.forEach { item ->
-                                    val clippedStart = item.startMinutes.coerceIn(gridStartMinutes, (gridEndMinutes - 20).coerceAtLeast(gridStartMinutes))
-                                    val clippedEnd = item.endMinutes.coerceIn(minOf(clippedStart + 20, gridEndMinutes), gridEndMinutes)
-                                    val topDp = PHONE_WEEK_HOUR_HEIGHT * ((clippedStart - gridStartMinutes) / 60f)
-                                    val blockHeight = (PHONE_WEEK_HOUR_HEIGHT * ((clippedEnd - clippedStart) / 60f)).coerceAtLeast(24.dp)
-                                    val xFraction = item.colIndex.toFloat() / item.totalCols.toFloat()
-                                    val wFraction = 1f / item.totalCols.toFloat()
-                                    val pad = 1.5.dp
-                                    val leftOffset = colWidth * xFraction + pad
-                                    val blockWidth = (colWidth * wFraction - pad * 2).coerceAtLeast(16.dp)
-                                    val isLive = item.lesson.startEpochMs <= nowMs && item.lesson.endEpochMs > nowMs
-                                    val liveProgress = if (isLive) {
-                                        ((nowMs - item.lesson.startEpochMs).toFloat() /
-                                            (item.lesson.endEpochMs - item.lesson.startEpochMs).coerceAtLeast(1L))
-                                            .coerceIn(0f, 1f)
-                                    } else {
-                                        null
-                                    }
-
-                                    PhoneWeekLessonBlock(
-                                        lesson = item.lesson,
-                                        blockHeight = blockHeight - 2.dp,
-                                        isSelected = item.lesson.id == inspectedLessonId,
-                                        isPast = item.lesson.endEpochMs <= nowMs,
-                                        isLive = isLive,
-                                        isFocus = item.lesson.id == focusLessonId,
-                                        hasNote = lessonHasNote(
-                                            lesson = item.lesson,
-                                            lessonIdsWithNotes = lessonIdsWithNotes,
-                                            courseIdsWithNotes = courseIdsWithNotes,
-                                            courseNamesWithNotes = courseNamesWithNotes,
-                                        ),
-                                        liveProgress = liveProgress,
-                                        onClick = { onLessonClick(item.lesson) },
-                                        onAddNote = onAddNote,
-                                        onOpenCourse = onOpenCourse,
-                                        modifier = Modifier
-                                            .offset(x = leftOffset, y = topDp + 1.dp)
-                                            .width(blockWidth)
-                                            .height((blockHeight - 2.dp).coerceAtLeast(22.dp)),
-                                    )
-                                }
-
-                                if (isNowInGrid) {
-                                    Box(
-                                        modifier = Modifier
-                                            .offset(y = nowY - 4.dp)
-                                            .fillMaxWidth()
-                                            .height(8.dp),
-                                        contentAlignment = Alignment.CenterStart,
-                                    ) {
+                                    if (isNowInGrid) {
                                         Box(
                                             modifier = Modifier
+                                                .offset(y = nowY - 3.5.dp)
                                                 .fillMaxWidth()
-                                                .height(if (isToday) 1.75.dp else 1.dp)
-                                                .background(
-                                                    if (isToday) colors.accentRose else colors.accentRose.copy(alpha = 0.25f),
-                                                ),
-                                        )
-                                        if (isToday) {
+                                                .height(7.dp),
+                                            contentAlignment = Alignment.CenterStart,
+                                        ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(7.dp)
-                                                    .clip(CircleShape)
-                                                    .background(colors.accentRose),
+                                                    .fillMaxWidth()
+                                                    .height(if (isToday) 1.6.dp else 0.9.dp)
+                                                    .background(
+                                                        if (isToday) colors.accentRose else colors.accentRose.copy(alpha = 0.25f),
+                                                    ),
                                             )
+                                            if (isToday) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(6.5.dp)
+                                                        .clip(CircleShape)
+                                                        .background(colors.accentRose),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1813,7 +2296,9 @@ private fun phoneWeekDayShortLabel(dayOfWeek: DayOfWeek): String = when (dayOfWe
 @Composable
 private fun PhoneWeekLessonBlock(
     lesson: Lesson,
+    blockWidth: Dp,
     blockHeight: Dp,
+    textMeasurer: androidx.compose.ui.text.TextMeasurer,
     isSelected: Boolean,
     isPast: Boolean,
     isLive: Boolean,
@@ -1834,12 +2319,14 @@ private fun PhoneWeekLessonBlock(
     LongPressMenuBox(
         actions = actions,
         onClick = onClick,
-        shape = RoundedCornerShape(7.dp),
+        shape = RoundedCornerShape(6.dp),
         modifier = modifier,
     ) {
         PhoneWeekLessonBlockBody(
             lesson = lesson,
+            blockWidth = blockWidth,
             blockHeight = blockHeight,
+            textMeasurer = textMeasurer,
             isSelected = isSelected,
             isPast = isPast,
             isLive = isLive,
@@ -1854,7 +2341,9 @@ private fun PhoneWeekLessonBlock(
 @Composable
 private fun PhoneWeekLessonBlockBody(
     lesson: Lesson,
+    blockWidth: Dp,
     blockHeight: Dp,
+    textMeasurer: androidx.compose.ui.text.TextMeasurer,
     isSelected: Boolean,
     isPast: Boolean,
     isLive: Boolean,
@@ -1864,34 +2353,84 @@ private fun PhoneWeekLessonBlockBody(
     isFocus: Boolean = false,
 ) {
     val colors = LocalPolslColors.current
+    val density = LocalDensity.current
     val style = lessonStyleFor(lesson.classType, colors.isLight)
-    val shape = RoundedCornerShape(7.dp)
+    val shape = RoundedCornerShape(6.dp)
+    val isNarrow = blockWidth < 40.dp
+    val barWidth = if (isNarrow) 2.dp else 2.5.dp
+    val hPad = if (isNarrow) 1.5.dp else 3.dp
+    val vPad = if (blockHeight < 34.dp) 1.5.dp else 2.5.dp
 
-    // Calm tile: soft class-type tint, thin type bar, no border. The live / next lesson of today
-    // gets the accent tint, past lessons are dimmed.
     val focus = isFocus || isLive
     val fill = when {
-        focus -> colors.accent.copy(alpha = if (colors.isLight) 0.20f else 0.30f)
+        focus -> colors.accent.copy(alpha = if (colors.isLight) 0.18f else 0.28f)
         isSelected -> style.color.copy(alpha = if (colors.isLight) 0.22f else 0.30f)
-        isPast -> style.color.copy(alpha = if (colors.isLight) 0.07f else 0.09f)
-        else -> style.color.copy(alpha = if (colors.isLight) 0.14f else 0.20f)
+        isPast -> style.color.copy(alpha = if (colors.isLight) 0.08f else 0.11f)
+        else -> style.color.copy(alpha = if (colors.isLight) 0.15f else 0.22f)
     }
     val barColor = when {
         focus -> colors.accent
-        isPast -> style.color.copy(alpha = 0.45f)
+        isPast -> style.color.copy(alpha = 0.50f)
         else -> style.color
     }
-    val titleColor = if (isPast && !focus) colors.textTertiary else colors.textPrimary
+    val titleColor = if (isPast && !focus) colors.textSecondary else colors.textPrimary
     val roomColor = if (isPast && !focus) colors.textTertiary else colors.textSecondary
 
-    val roomLabel = pl.polslhub.ui.components.shortLocation(lesson.room, lesson.building).takeIf { it.isNotEmpty() }
-    val showFooter = blockHeight >= 44.dp
-    val maxTitleLines = when {
-        blockHeight >= 115.dp -> 7
-        blockHeight >= 85.dp -> 5
-        blockHeight >= 60.dp -> 3
-        blockHeight >= 42.dp -> 2
-        else -> 1
+    val roomLabel = remember(lesson.room, lesson.building) {
+        compactWeekRoom(lesson.room, lesson.building)
+    }
+    val typeShort = remember(lesson.classType) {
+        lesson.classType?.takeIf { it.isNotBlank() }?.let { pl.polslhub.ui.components.typeTagLabel(it) }
+    }
+    val showFooter = roomLabel != null && blockHeight >= 34.dp && blockWidth >= 24.dp
+    val footerReserve = if (showFooter) 11.dp else 0.dp
+    val innerWidthDp = (blockWidth - barWidth - hPad * 2).coerceAtLeast(10.dp)
+    val innerHeightDp = (blockHeight - vPad * 2 - footerReserve).coerceAtLeast(10.dp)
+
+    val labelSmallStyle = MaterialTheme.typography.labelSmall
+    val measureTitleStyle = remember(labelSmallStyle.fontFamily) {
+        labelSmallStyle.copy(
+            color = Color.Unspecified,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.1).sp,
+        )
+    }
+    val fitted = remember(lesson.courseName, innerWidthDp, innerHeightDp, density, measureTitleStyle, textMeasurer) {
+        val wPx = (with(density) { innerWidthDp.roundToPx() } - 2).coerceAtLeast(1)
+        val hPx = with(density) { innerHeightDp.roundToPx() }
+        selectWeekBlockTitle(
+            courseName = lesson.courseName,
+            textMeasurer = textMeasurer,
+            baseStyle = measureTitleStyle,
+            maxWidthPx = wPx,
+            maxHeightPx = hPx,
+        )
+    }
+
+    val footerMeasureStyle = remember(labelSmallStyle.fontFamily) {
+        labelSmallStyle.copy(
+            color = Color.Unspecified,
+            fontSize = 7.5.sp,
+            lineHeight = 9.sp,
+            fontWeight = FontWeight.Medium,
+            fontFeatureSettings = "tnum",
+        )
+    }
+    val footerText = remember(roomLabel, typeShort, blockWidth, innerWidthDp, density, footerMeasureStyle, textMeasurer) {
+        if (roomLabel == null) return@remember null
+        val wPx = with(density) { innerWidthDp.roundToPx() }
+        fun fits(candidate: String): Boolean {
+            val probe = textMeasurer.measure(text = candidate, style = footerMeasureStyle, maxLines = 1)
+            return !probe.didOverflowWidth && probe.size.width <= wPx
+        }
+        if (typeShort != null && blockWidth >= 46.dp) {
+            val combined = "$typeShort · $roomLabel"
+            if (fits(combined)) return@remember combined
+        }
+        if (fits(roomLabel)) return@remember roomLabel
+        // Try first room token when narrow (e.g. "4001 OLIMP" -> "4001", "0040 - s.lab. 035" -> "0040")
+        val shortToken = roomLabel.split(' ', ',', '-').firstOrNull { it.isNotBlank() }?.trim()
+        if (shortToken != null && shortToken != roomLabel && fits(shortToken)) shortToken else roomLabel
     }
 
     Box(
@@ -1919,7 +2458,7 @@ private fun PhoneWeekLessonBlockBody(
         Row(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
-                    .width(2.5.dp)
+                    .width(barWidth)
                     .fillMaxHeight()
                     .background(barColor),
             )
@@ -1927,40 +2466,27 @@ private fun PhoneWeekLessonBlockBody(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(horizontal = 3.5.dp, vertical = 3.dp),
+                    .padding(horizontal = hPad, vertical = vPad),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = lesson.courseName,
-                    style = MaterialTheme.typography.labelSmall.copy(
+                    text = fitted.text,
+                    style = measureTitleStyle.copy(
                         color = titleColor,
-                        fontSize = 9.5.sp,
-                        lineHeight = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = fitted.fontSizeSp.sp,
+                        lineHeight = fitted.lineHeightSp.sp,
+                        letterSpacing = fitted.letterSpacingSp.sp,
                     ),
-                    maxLines = maxTitleLines,
+                    maxLines = fitted.maxLines,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (showFooter) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        pl.polslhub.ui.components.LessonTypeTag(lesson.classType, compact = true)
-                        if (roomLabel != null) {
-                            Text(
-                                text = roomLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = roomColor,
-                                    fontSize = 8.sp,
-                                    lineHeight = 9.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    fontFeatureSettings = "tnum",
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.End,
-                                modifier = Modifier.weight(1f).padding(start = 2.dp),
-                            )
-                        }
-                    }
+                if (showFooter && footerText != null) {
+                    Text(
+                        text = footerText,
+                        style = footerMeasureStyle.copy(color = roomColor),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -1969,8 +2495,8 @@ private fun PhoneWeekLessonBlockBody(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 3.dp, end = 3.dp)
-                    .size(4.5.dp)
+                    .padding(top = 2.5.dp, end = 2.5.dp)
+                    .size(4.dp)
                     .clip(CircleShape)
                     .background(colors.accent),
             )
