@@ -2042,11 +2042,14 @@ private fun PhoneWeekOverviewGrid(
 
                 // Fitted full-week time grid measured against the exact remaining viewport height
                 // (scrolls vertically only when below minimum hour height).
+                // bottomContentPadding already includes a 22dp scroll breathing gap above the pill;
+                // trim 16dp so the last hour label clears the floating pill cleanly with no wasted gap.
+                val weekBottomPadding = (bottomContentPadding - 16.dp).coerceAtLeast(0.dp)
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(bottom = bottomContentPadding + 12.dp),
+                        .padding(bottom = weekBottomPadding),
                 ) {
                     val gridAreaHeight = (maxHeight - PHONE_WEEK_GRID_V_PADDING * 2).coerceAtLeast(0.dp)
                     val hourSizing = computePhoneWeekHourHeight(gridAreaHeight, totalHours)

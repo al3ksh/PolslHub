@@ -346,9 +346,13 @@ fun App(
                 state
             }
 
-            // Disable Haze capture on the Android Mail WebView screen so hardware-accelerated
-            // native WebView is never recorded into an offscreen RenderNode.
-            val useChromeHaze = !isWide && state.currentDestination != AppDestination.MAIL
+            // Disable Haze capture on the Android Mail WebView screen (so native WebView is never
+            // recorded into an offscreen RenderNode) and whenever live blur is disabled/unsupported.
+            val useChromeHaze = !isWide &&
+                state.currentDestination != AppDestination.MAIL &&
+                state.overlayBlurEnabled &&
+                PlatformInfo.supportsOverlayBlur &&
+                !PerfFlags.noBlur
             // Pill (~60dp) + bottom margin (10dp) + breathing gap (22dp) + system nav/gesture bar inset.
             val phoneBottomChromePadding = if (!isWide) {
                 92.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -480,7 +484,7 @@ fun App(
                         // otherwise hazeEffect has nothing to sample and renders see-through.
                         // Banners don't trigger a WebView freeze-frame, so keep them opaque on Mail.
                         hazeState = (if (state.currentDestination != AppDestination.MAIL) overlayHaze else null)
-                            ?: if (!isWide && state.currentDestination != AppDestination.MAIL) chromeHazeState else null,
+                            ?: if (useChromeHaze) chromeHazeState else null,
                         onDismiss = viewModel::dismissBanner,
                         onAuthAction = {
                             viewModel.dismissBanner()

@@ -568,4 +568,151 @@ class PhoneWeekFitTest {
             container.close()
         }
     }
+
+    @Test
+    fun phoneDayTapOpensLessonAndChromeButtonsWork() = runBlocking {
+        val monday = LocalDate(2026, 12, 14)
+        val pinnedNowMs = ms(monday, 9, 0)
+        DateTimeFormatters.fixedNowMsForTests = pinnedNowMs
+
+        val mockHttp = HttpClient(MockEngine) {
+            expectSuccess = false
+            engine { addHandler { respond("{}", HttpStatusCode.OK) } }
+        }
+        val secretStore = WeekFitSecretStore().apply {
+            put(UsosOAuthClient.KEY_ACCESS_TOKEN, "qa-sample-token-placeholder")
+            put(UsosOAuthClient.KEY_ACCESS_SECRET, "qa-sample-secret-placeholder")
+        }
+        val bridge = WeekFitPlatformBridge()
+        val container = AppContainer(
+            driverFactory = InMemoryDatabaseDriverFactory(),
+            secretStore = secretStore,
+            platformBridge = bridge,
+            fileSaver = bridge,
+            oauthCallbackProvider = WeekFitOAuthCallbackProvider(),
+            customHttpClient = mockHttp,
+        )
+        val vmScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = PolslHubViewModel(container = container, clockMillis = { pinnedNowMs }, externalScope = vmScope)
+        try {
+            val db = container.database
+            db.planQueries.upsertPlan(
+                id = "me",
+                name = "Mój plan",
+                kind = PlanKind.ME.dbValue,
+                source = "me",
+                is_active = 1L,
+                last_synced_at = pinnedNowMs - 10L * 60_000L,
+            )
+            denseRealisticWeek(includeSaturday = false).forEachIndexed { idx, s ->
+                val date = monday.plus(s.dayOffset, DateTimeUnit.DAY)
+                db.planQueries.upsertLesson(
+                    id = "day_ui_$idx",
+                    plan_id = "me",
+                    course_id = "INF-${100 + idx}",
+                    course_name = s.name,
+                    class_type = s.type,
+                    group_no = 1L,
+                    start_epoch_ms = ms(date, s.startHour, s.startMin),
+                    end_epoch_ms = ms(date, s.endHour, s.endMin),
+                    room = s.room,
+                    building = s.building,
+                    lecturers = "dr inż. Jan Kowalski",
+                    unit_id = "u_day_ui_$idx",
+                    fetched_at = pinnedNowMs,
+                )
+            }
+            withTimeout(5_000L) {
+                vm.uiState.first { it.plans.isNotEmpty() && it.activePlanLessons.size == 15 && it.isUsosLoggedIn }
+            }
+            val density = 2f
+            val scene = ImageComposeScene(
+                width = (390 * density).toInt(),
+                height = (844 * density).toInt(),
+                density = Density(density),
+                coroutineContext = Dispatchers.Unconfined,
+                content = { App(container = container, viewModelOverride = vm) },
+            )
+            var nanoTime = 0L
+            fun allSemantics(): List<SemanticsNode> {
+                val composeScene = ImageComposeScene::class.java.getDeclaredField("scene")
+                    .apply { isAccessible = true }
+                    .get(scene)
+                val mainOwner = composeScene.javaClass.getDeclaredField("mainOwner")
+                    .apply { isAccessible = true }
+                    .get(composeScene)
+                val owner = mainOwner.javaClass.getMethod("getSemanticsOwner")
+                    .invoke(mainOwner) as SemanticsOwner
+                return owner.getAllSemanticsNodes(mergingEnabled = false)
+            }
+            fun SemanticsNode.joinedText(): String? =
+                config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }
+            fun SemanticsNode.joinedDesc(): String? =
+                config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString("")
+            fun tap(pos: Offset) {
+                scene.sendPointerEvent(
+                    eventType = PointerEventType.Press,
+                    position = pos,
+                    buttons = PointerButtons(isPrimaryPressed = true),
+                    timeMillis = nanoTime / 1_000_000L,
+                )
+                scene.render(nanoTime)
+                nanoTime += 32_000_000L
+                scene.sendPointerEvent(
+                    eventType = PointerEventType.Release,
+                    position = pos,
+                    buttons = PointerButtons(isPrimaryPressed = false),
+                    timeMillis = nanoTime / 1_000_000L,
+                )
+                repeat(3) {
+                    scene.render(nanoTime)
+                    nanoTime += 50_000_000L
+                }
+            }
+
+            try {
+                vm.setThemePreset(ThemePreset.LIGHT)
+                vm.selectDestination(AppDestination.TIMETABLE)
+                vm.inspectLesson(null)
+                vm.selectScheduleMode(ScheduleViewMode.DAY)
+                vm.selectDate(monday)
+                repeat(4) {
+                    scene.render(nanoTime)
+                    nanoTime += 100_000_000L
+                }
+
+                // 1. Tapping a lesson in Phone Day view opens its detail sheet.
+                val fizykaNode = allSemantics().firstOrNull { it.joinedText() == "Fizyka" }
+                    ?: error("Expected Fizyka lesson node in phone day view")
+                tap(fizykaNode.boundsInRoot.center)
+                assertEquals("Fizyka", vm.uiState.value.inspectedLesson?.courseName)
+
+                // Dismiss lesson sheet so chrome is interactive.
+                vm.inspectLesson(null)
+                repeat(2) {
+                    scene.render(nanoTime)
+                    nanoTime += 50_000_000L
+                }
+
+                // 2. Tapping a bottom nav tab navigates to that destination.
+                val gradesTab = allSemantics().firstOrNull { it.joinedText() == "Oceny" }
+                    ?: error("Expected Oceny tab in floating bottom nav")
+                tap(gradesTab.boundsInRoot.center)
+                assertEquals(AppDestination.GRADES, vm.uiState.value.currentDestination)
+
+                // 3. Tapping the top-right floating Settings button opens Settings.
+                val settingsBtn = allSemantics().firstOrNull { it.joinedDesc() == "Ustawienia" }
+                    ?: error("Expected Ustawienia top action button")
+                tap(settingsBtn.boundsInRoot.center)
+                assertEquals(AppDestination.SETTINGS, vm.uiState.value.currentDestination)
+            } finally {
+                scene.close()
+            }
+        } finally {
+            vm.close()
+            vmScope.cancel()
+            DateTimeFormatters.fixedNowMsForTests = null
+            container.close()
+        }
+    }
 }
