@@ -610,6 +610,67 @@ fun Modifier.frostedGlass(
     return surface.border(width = borderWidth, brush = bevelBrush, shape = shape)
 }
 
+/**
+ * Light-catching vertical bevel brush shared by floating frosted-glass chrome
+ * (bottom nav pill, top floating action buttons, selected glass pills).
+ */
+fun floatingGlassBevel(colors: PolslColors): Brush = if (colors.isLight) {
+    Brush.verticalGradient(
+        listOf(
+            Color.White.copy(alpha = 0.72f),
+            colors.textPrimary.copy(alpha = 0.09f),
+            colors.textPrimary.copy(alpha = 0.14f),
+        ),
+    )
+} else {
+    Brush.verticalGradient(
+        listOf(
+            Color.White.copy(alpha = 0.24f),
+            Color.White.copy(alpha = 0.08f),
+            Color.White.copy(alpha = 0.14f),
+        ),
+    )
+}
+
+/**
+ * Applies the floating live-blur frosted glass treatment (matching the phone bottom nav pill)
+ * when [enableLiveBlur] is true and [hazeState] is available; otherwise falls back to the
+ * translucent [frostedGlass] surface.
+ */
+fun Modifier.floatingGlassSurface(
+    colors: PolslColors,
+    hazeState: HazeState?,
+    shape: Shape,
+    enableLiveBlur: Boolean,
+    fallbackTint: Color = colors.glassPillTint,
+    liveBlurTintAlpha: Float = if (colors.isLight) 0.48f else 0.40f,
+    blurRadius: Dp = 28.dp,
+): Modifier {
+    val liveBlur = enableLiveBlur && hazeState != null && !PerfFlags.noBlur
+    return if (liveBlur) {
+        this.frostedGlass(
+            hazeState = hazeState,
+            shape = shape,
+            tint = fallbackTint.copy(alpha = liveBlurTintAlpha),
+            bevelBrush = floatingGlassBevel(colors),
+            blurRadius = blurRadius,
+            borderWidth = 0.85.dp,
+            enableLiveBlur = true,
+            backgroundColor = presetBackgroundColor(colors.preset),
+            noiseFactor = 0.02f,
+        )
+    } else {
+        this.frostedGlass(
+            hazeState = null,
+            shape = shape,
+            tint = fallbackTint,
+            bevelBrush = colors.bevelBrush,
+            blurRadius = 20.dp,
+            enableLiveBlur = false,
+        )
+    }
+}
+
 fun Modifier.glassSurface(
     hazeState: HazeState?,
     shape: Shape = PolslShapes.Card,

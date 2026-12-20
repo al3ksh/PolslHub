@@ -1,6 +1,7 @@
 package pl.polslhub.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,7 +59,9 @@ import pl.polslhub.ui.components.SkeletonCardList
 import pl.polslhub.ui.components.SubtleSegmentSwitch
 import pl.polslhub.ui.components.TypeTag
 import pl.polslhub.ui.components.interactiveClick
+import pl.polslhub.app.ThemePreset
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.floatingGlassBevel
 import pl.polslhub.ui.util.DateTimeFormatters
 import pl.polslhub.ui.util.rememberMinuteTickerMs
 
@@ -345,17 +348,32 @@ private fun InstanceChipsContent(state: PolslHubUiState, onSelectInstance: (Stri
 @Composable
 private fun TextChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = LocalPolslColors.current
+    val chipShape = RoundedCornerShape(10.dp)
+    val selectedFg = if (colors.preset == ThemePreset.GRAPHITE) Color.White else colors.accent
+    val selectedBg = if (colors.preset == ThemePreset.GRAPHITE) {
+        Color.White.copy(alpha = 0.14f)
+    } else {
+        colors.accent.copy(alpha = if (colors.isLight) 0.12f else 0.22f)
+    }
     Text(
         text = label,
         style = MaterialTheme.typography.labelLarge.copy(
-            color = if (selected) colors.accent else colors.textSecondary,
+            color = if (selected) selectedFg else colors.textSecondary,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             fontSize = 13.sp,
         ),
         maxLines = 1,
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) colors.accent.copy(alpha = if (colors.isLight) 0.12f else 0.22f) else Color.Transparent)
+            .clip(chipShape)
+            .then(
+                if (selected) {
+                    Modifier
+                        .background(selectedBg, chipShape)
+                        .border(0.75.dp, floatingGlassBevel(colors), chipShape)
+                } else {
+                    Modifier
+                },
+            )
             .interactiveClick(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
     )

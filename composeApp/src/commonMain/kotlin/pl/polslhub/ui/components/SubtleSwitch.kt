@@ -1,6 +1,7 @@
 package pl.polslhub.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -18,6 +20,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.floatingGlassBevel
 
 /**
  * Quiet segmented text switch used for primary tab switching on phone screens
@@ -32,10 +35,19 @@ fun <T> SubtleSegmentSwitch(
     itemHorizontalPadding: Dp = 14.dp,
 ) {
     val colors = LocalPolslColors.current
+    val glassBevel = remember(colors.isLight, colors.textPrimary) { floatingGlassBevel(colors) }
+    val trackShape = RoundedCornerShape(12.dp)
+    val itemShape = RoundedCornerShape(10.dp)
+    val selectedBg = if (colors.isLight) {
+        colors.surfaceElevated
+    } else {
+        Color.White.copy(alpha = 0.13f)
+    }
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.glassSubtleTint)
+            .clip(trackShape)
+            .background(colors.glassSubtleTint, trackShape)
+            .border(0.75.dp, colors.bevelBrush, trackShape)
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -44,8 +56,16 @@ fun <T> SubtleSegmentSwitch(
             val isSelected = value == selected
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (isSelected) colors.surfaceElevated else Color.Transparent)
+                    .clip(itemShape)
+                    .then(
+                        if (isSelected) {
+                            Modifier
+                                .background(selectedBg, itemShape)
+                                .border(0.75.dp, glassBevel, itemShape)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .interactiveClick { if (!isSelected) onSelect(value) }
                     .padding(horizontal = itemHorizontalPadding, vertical = 6.dp),
                 contentAlignment = Alignment.Center,

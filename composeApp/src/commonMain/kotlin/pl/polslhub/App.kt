@@ -129,6 +129,7 @@ import pl.polslhub.ui.screens.ScheduleScreen
 import pl.polslhub.ui.screens.SettingsScreen
 import pl.polslhub.ui.screens.findLinkedNoteForLesson
 import pl.polslhub.ui.util.DateTimeFormatters
+import pl.polslhub.app.ThemePreset
 import pl.polslhub.ui.theme.LocalBottomChromePadding
 import pl.polslhub.ui.theme.LocalChromeHazeState
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
@@ -137,6 +138,8 @@ import pl.polslhub.ui.theme.PerfFlags
 import pl.polslhub.ui.theme.PolslFrostedBackdrop
 import pl.polslhub.ui.theme.PolslHubTheme
 import pl.polslhub.ui.theme.PolslShapes
+import pl.polslhub.ui.theme.floatingGlassBevel
+import pl.polslhub.ui.theme.floatingGlassSurface
 import pl.polslhub.ui.theme.frostedGlass
 import pl.polslhub.ui.theme.presetBackgroundColor
 
@@ -431,47 +434,14 @@ fun App(
                             .statusBarsPadding()
                             .padding(top = 12.dp, end = 12.dp),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            AnimatedVisibility(
-                                visible = showTopBell,
-                                enter = fadeIn(tween(160)) + expandHorizontally(tween(180)),
-                                exit = fadeOut(tween(120)) + shrinkHorizontally(tween(160)),
-                            ) {
-                                val unseen = state.unseenNotificationsCount
-                                Box(modifier = Modifier.padding(end = 6.dp)) {
-                                    GlassIconButton(
-                                        icon = if (unseen > 0) AppDestination.CHANGES.icon else Icons.Outlined.NotificationsNone,
-                                        contentDescription = "Powiadomienia",
-                                        onClick = { viewModel.selectDestination(AppDestination.CHANGES) },
-                                        size = 34.dp,
-                                        hazeState = LocalChromeHazeState.current,
-                                    )
-                                    if (unseen > 0) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .offset(x = 2.dp, y = (-2).dp)
-                                                .size(10.dp)
-                                                .clip(CircleShape)
-                                                .background(LocalPolslColors.current.accentCoral)
-                                                .border(1.dp, Color.White, CircleShape),
-                                        )
-                                    }
-                                }
-                            }
-                            Box {
-                                GlassIconButton(
-                                    icon = Icons.Outlined.Settings,
-                                    contentDescription = "Ustawienia",
-                                    onClick = { viewModel.selectDestination(AppDestination.SETTINGS) },
-                                    size = 34.dp,
-                                    hazeState = LocalChromeHazeState.current,
-                                )
-                                if (state.update.hasPendingUpdate) {
-                                    UpdateDotBadge(modifier = Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp))
-                                }
-                            }
-                        }
+                        PhoneFloatingTopActions(
+                            showBell = showTopBell,
+                            unseenNotificationsCount = state.unseenNotificationsCount,
+                            hasPendingUpdate = state.update.hasPendingUpdate,
+                            liveBlurEnabled = state.overlayBlurEnabled,
+                            onOpenNotifications = { viewModel.selectDestination(AppDestination.CHANGES) },
+                            onOpenSettings = { viewModel.selectDestination(AppDestination.SETTINGS) },
+                        )
                     }
 
                     PhoneFloatingBottomNav(
@@ -893,6 +863,73 @@ private fun ScreenContent(
 }
 
 /**
+ * Phone top-right floating action buttons (Powiadomienia bell + Ustawienia gear).
+ *
+ * Uses the same live frosted-glass blur treatment as [FloatingGlassPillBottomBar] when
+ * [liveBlurEnabled] is true and [LocalChromeHazeState] is attached; falls back to the
+ * translucent glass surface otherwise (Android < 12, blur disabled, or Mail).
+ */
+@Composable
+internal fun PhoneFloatingTopActions(
+    showBell: Boolean,
+    unseenNotificationsCount: Int,
+    hasPendingUpdate: Boolean,
+    liveBlurEnabled: Boolean,
+    onOpenNotifications: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val chromeHaze = LocalChromeHazeState.current
+    val liveBlur = liveBlurEnabled &&
+        chromeHaze != null &&
+        PlatformInfo.supportsOverlayBlur &&
+        !PerfFlags.noBlur
+
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        AnimatedVisibility(
+            visible = showBell,
+            enter = fadeIn(tween(160)) + expandHorizontally(tween(180)),
+            exit = fadeOut(tween(120)) + shrinkHorizontally(tween(160)),
+        ) {
+            Box(modifier = Modifier.padding(end = 6.dp)) {
+                GlassIconButton(
+                    icon = if (unseenNotificationsCount > 0) AppDestination.CHANGES.icon else Icons.Outlined.NotificationsNone,
+                    contentDescription = "Powiadomienia",
+                    onClick = onOpenNotifications,
+                    size = 34.dp,
+                    hazeState = chromeHaze,
+                    enableLiveBlur = liveBlur,
+                )
+                if (unseenNotificationsCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 2.dp, y = (-2).dp)
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(LocalPolslColors.current.accentCoral)
+                            .border(1.dp, Color.White, CircleShape),
+                    )
+                }
+            }
+        }
+        Box {
+            GlassIconButton(
+                icon = Icons.Outlined.Settings,
+                contentDescription = "Ustawienia",
+                onClick = onOpenSettings,
+                size = 34.dp,
+                hazeState = chromeHaze,
+                enableLiveBlur = liveBlur,
+            )
+            if (hasPendingUpdate) {
+                UpdateDotBadge(modifier = Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp))
+            }
+        }
+    }
+}
+
+/**
  * Phone floating bottom navigation container.
  *
  * When live blur is active, blurs the pill itself via [FloatingGlassPillBottomBar] and places a
@@ -968,25 +1005,7 @@ internal fun FloatingGlassPillBottomBar(
     // When live blur is active, the pill itself is strongly blurred translucent glass with a low
     // tint alpha so scrolled content colours bleed through softly while labels stay crisp.
     // Otherwise (Android < 12 / no blur / Mail), keep the opaque elevated pill surface.
-    val glassBevel = remember(colors.isLight, colors.textPrimary) {
-        if (colors.isLight) {
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.72f),
-                    colors.textPrimary.copy(alpha = 0.09f),
-                    colors.textPrimary.copy(alpha = 0.14f),
-                ),
-            )
-        } else {
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.24f),
-                    Color.White.copy(alpha = 0.08f),
-                    Color.White.copy(alpha = 0.14f),
-                ),
-            )
-        }
-    }
+    val glassBevel = remember(colors.isLight, colors.textPrimary) { floatingGlassBevel(colors) }
 
     val barSurfaceModifier = if (useLiveGlass) {
         val pillTintAlpha = if (colors.isLight) 0.48f else 0.40f
@@ -1008,10 +1027,30 @@ internal fun FloatingGlassPillBottomBar(
             .background(if (colors.isLight) Color.White else colors.surfaceElevated.copy(alpha = 1f), barShape)
             .border(0.75.dp, colors.divider, barShape)
     }
+    val isGraphite = colors.preset == ThemePreset.GRAPHITE
+    val selectedContentColor = if (isGraphite) Color.White else colors.accent
     val unselectedContentColor = if (useLiveGlass) {
-        colors.textPrimary.copy(alpha = if (colors.isLight) 0.74f else 0.78f)
+        colors.textPrimary.copy(
+            alpha = when {
+                colors.isLight -> 0.74f
+                isGraphite -> 0.56f
+                else -> 0.78f
+            },
+        )
     } else {
         colors.textTertiary
+    }
+    val indicatorFill = if (isGraphite) {
+        Color.White.copy(alpha = if (useLiveGlass) 0.18f else 0.16f)
+    } else {
+        colors.accent.copy(
+            alpha = when {
+                useLiveGlass && colors.isLight -> 0.18f
+                useLiveGlass -> 0.28f
+                colors.isLight -> 0.14f
+                else -> 0.24f
+            },
+        )
     }
 
     // Every slot is exactly 1/N of the bar width; the pill indicator behind the icon slides between
@@ -1039,17 +1078,8 @@ internal fun FloatingGlassPillBottomBar(
                     .height(indicatorHeight)
                     .graphicsLayer { alpha = indicatorAlpha }
                     .clip(CircleShape)
-                    .background(
-                        colors.accent.copy(
-                            alpha = when {
-                                useLiveGlass && colors.isLight -> 0.18f
-                                useLiveGlass -> 0.28f
-                                colors.isLight -> 0.14f
-                                else -> 0.24f
-                            },
-                        ),
-                        CircleShape,
-                    ),
+                    .background(indicatorFill, CircleShape)
+                    .border(0.75.dp, glassBevel, CircleShape),
             )
         }
 
@@ -1081,7 +1111,7 @@ internal fun FloatingGlassPillBottomBar(
                                 Icon(
                                     imageVector = destination.icon,
                                     contentDescription = destination.label,
-                                    tint = if (selected) colors.accent else unselectedContentColor,
+                                    tint = if (selected) selectedContentColor else unselectedContentColor,
                                     modifier = Modifier.size(20.dp),
                                 )
                                 if (badgeCount > 0) {
@@ -1102,7 +1132,7 @@ internal fun FloatingGlassPillBottomBar(
                             text = destination.shortLabel,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.sp,
-                                color = if (selected) colors.accent else unselectedContentColor,
+                                color = if (selected) selectedContentColor else unselectedContentColor,
                                 fontWeight = FontWeight.SemiBold,
                             ),
                             maxLines = 1,
@@ -1502,15 +1532,15 @@ private fun compactTopEndReserveFor(destination: AppDestination, isWide: Boolean
 @Composable
 private fun ExitHintPill(hazeState: HazeState?) {
     val colors = LocalPolslColors.current
+    val liveBlur = hazeState != null && PlatformInfo.supportsOverlayBlur && !PerfFlags.noBlur
     Row(
         modifier = Modifier
-            .frostedGlass(
+            .floatingGlassSurface(
+                colors = colors,
                 hazeState = hazeState,
                 shape = CircleShape,
-                tint = if (hazeState != null) colors.glassPillTint else colors.dialogSurface,
-                bevelBrush = colors.strongBevelBrush,
-                blurRadius = 24.dp,
-                enableLiveBlur = hazeState != null,
+                enableLiveBlur = liveBlur,
+                fallbackTint = if (liveBlur) colors.glassPillTint else colors.dialogSurface,
             )
             .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

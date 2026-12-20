@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import pl.polslhub.app.ThemePreset
 import kotlin.math.PI
@@ -92,7 +93,10 @@ import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.theme.readableOn
 import pl.polslhub.ui.theme.PolslShapes
+import pl.polslhub.ui.theme.floatingGlassBevel
+import pl.polslhub.ui.theme.floatingGlassSurface
 import pl.polslhub.ui.theme.frostedGlass
+import pl.polslhub.ui.theme.presetBackgroundColor
 
 object ActiveTextFieldTracker {
     private var focusedFieldIds by mutableStateOf(emptySet<Int>())
@@ -308,12 +312,26 @@ fun <T> SegmentedPillBar(
                 animationSpec = tween(180),
                 label = "segmentSelection",
             )
-            val activeBg = (if (colors.isLight) colors.accent else colors.glassActivePillTint)
-                .let { it.copy(alpha = it.alpha * selection) }
+            val activeBg = (
+                when {
+                    colors.isLight -> colors.accent
+                    colors.preset == ThemePreset.GRAPHITE -> Color.White.copy(alpha = 0.16f)
+                    else -> colors.glassActivePillTint
+                }
+                ).let { it.copy(alpha = it.alpha * selection) }
             val activeText = if (colors.isLight) {
-                colors.onAccent
+                readableOn(colors.accent)
             } else {
                 colors.textPrimary
+            }
+            val darkSelectionBevel = remember(colors.isLight, colors.textPrimary, selection) {
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.24f * selection),
+                        Color.White.copy(alpha = 0.08f * selection),
+                        Color.White.copy(alpha = 0.14f * selection),
+                    ),
+                )
             }
             Box(
                 modifier = Modifier
@@ -326,7 +344,7 @@ fun <T> SegmentedPillBar(
                                     if (!colors.isLight) {
                                         Modifier.border(
                                             0.75.dp,
-                                            colors.borderTop.copy(alpha = colors.borderTop.alpha * selection),
+                                            darkSelectionBevel,
                                             CircleShape,
                                         )
                                     } else {
@@ -442,13 +460,12 @@ fun GlassIconButton(
     Box(
         modifier = modifier
             .size(size)
-            .frostedGlass(
+            .floatingGlassSurface(
+                colors = colors,
                 hazeState = hazeState,
                 shape = CircleShape,
-                tint = resolvedTint,
-                bevelBrush = colors.bevelBrush,
-                blurRadius = 20.dp,
                 enableLiveBlur = enableLiveBlur,
+                fallbackTint = resolvedTint,
             )
             .interactiveClick(enabled = enabled && !isLoading) {
                 focusManager.clearFocus(force = true)
@@ -488,7 +505,7 @@ fun GlassBadge(
         modifier = modifier
             .clip(CircleShape)
             .background(bg, CircleShape)
-            .border(0.75.dp, colors.borderTop, CircleShape)
+            .border(0.75.dp, colors.bevelBrush, CircleShape)
             .padding(horizontal = 9.dp, vertical = 3.5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -831,7 +848,11 @@ fun GlassActionButton(
     compact: Boolean = false,
 ) {
     val colors = LocalPolslColors.current
-    val isPrimary = accent != null
+    val isPrimary = enabled && accent != null
+    val isTranslucentAccent = isPrimary && accent!!.alpha < 0.99f
+    val cardBackdrop = remember(colors.preset, colors.surfaceCard) {
+        colors.surfaceCard.compositeOver(presetBackgroundColor(colors.preset))
+    }
     val fill = when {
         !enabled -> colors.glassSubtleTint
         accent != null -> accent
@@ -839,15 +860,39 @@ fun GlassActionButton(
     }
     val fg = when {
         !enabled -> colors.textTertiary
-        // Solid accent fill: pick white/near-black by contrast (graphite's light-grey accent made white text unreadable).
-        accent != null -> readableOn(accent)
+        // Evaluate contrast against the composited fill (handles both solid and translucent accents, e.g. Graphite).
+        accent != null -> readableOn(accent, backdrop = cardBackdrop)
         else -> colors.textPrimary
+    }
+    val glassBevel = remember(colors.isLight, colors.textPrimary) { floatingGlassBevel(colors) }
+    val primaryTopSheen = if (isPrimary) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (isTranslucentAccent) 0.14f else 0.18f),
+                Color.Transparent,
+            ),
+        )
+    } else {
+        null
+    }
+    val borderBrush = when {
+        isTranslucentAccent -> glassBevel
+        isPrimary -> remember(fg) {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (fg == Color.White) 0.24f else 0.45f),
+                    Color.Black.copy(alpha = if (fg == Color.White) 0.08f else 0.12f),
+                ),
+            )
+        }
+        else -> colors.bevelBrush
     }
     Row(
         modifier = modifier
             .clip(CircleShape)
             .background(fill, CircleShape)
-            .border(1.dp, if (isPrimary) Color.Transparent else colors.borderTop, CircleShape)
+            .then(if (primaryTopSheen != null) Modifier.background(primaryTopSheen, CircleShape) else Modifier)
+            .border(0.85.dp, borderBrush, CircleShape)
             .interactiveClick(enabled = enabled && !isLoading, onClick = onClick)
             .padding(
                 horizontal = if (compact) 14.dp else 17.dp,
