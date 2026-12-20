@@ -61,7 +61,6 @@ import pl.polslhub.platform.DesktopAutostart
 import pl.polslhub.platform.InAppNotificationSource
 import pl.polslhub.platform.LocalOAuth2ServerHandle
 import pl.polslhub.platform.LocalOAuthServerHandle
-import pl.polslhub.platform.NotificationChannelKind
 import pl.polslhub.platform.SyncTrigger
 import pl.polslhub.platform.looksLikePdf
 import pl.polslhub.ui.util.DateTimeFormatters
