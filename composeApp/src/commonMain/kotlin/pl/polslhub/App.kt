@@ -29,10 +29,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -110,6 +112,8 @@ import pl.polslhub.ui.components.HairlineDivider
 import pl.polslhub.ui.components.LessonDetailDialog
 import pl.polslhub.ui.components.MoodleLoginDialog
 import pl.polslhub.ui.components.PolslHubGeometricEmblem
+import pl.polslhub.ui.components.ProgressiveBlurEdge
+import pl.polslhub.ui.components.ProgressiveEdgeBlur
 import pl.polslhub.ui.components.UsosOAuthDialog
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.screens.ChangesScreen
@@ -333,6 +337,10 @@ fun App(
             // Disable Haze capture on the Android Mail WebView screen so hardware-accelerated
             // native WebView is never recorded into an offscreen RenderNode.
             val useChromeHaze = !isWide && state.currentDestination != AppDestination.MAIL
+            val useProgressiveNavBlur = useChromeHaze &&
+                state.overlayBlurEnabled &&
+                PlatformInfo.supportsOverlayBlur &&
+                !PerfFlags.noBlur
 
             CompositionLocalProvider(
                 LocalChromeHazeState provides if (useChromeHaze) chromeHazeState else null,
@@ -458,9 +466,22 @@ fun App(
                         }
                     }
 
+                    if (useChromeHaze) {
+                        ProgressiveEdgeBlur(
+                            hazeState = if (useProgressiveNavBlur) chromeHazeState else null,
+                            edge = ProgressiveBlurEdge.Bottom,
+                            contentHeight = 116.dp,
+                            systemInsets = WindowInsets.navigationBars,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth(),
+                        )
+                    }
+
                     FloatingGlassPillBottomBar(
                         state = state,
                         onSelectDestination = onNavSelect,
+                        blurScrimActive = useProgressiveNavBlur,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
@@ -881,10 +902,11 @@ private fun ScreenContent(
 }
 
 @Composable
-private fun FloatingGlassPillBottomBar(
+internal fun FloatingGlassPillBottomBar(
     state: PolslHubUiState,
     onSelectDestination: (AppDestination) -> Unit,
     modifier: Modifier = Modifier,
+    blurScrimActive: Boolean = false,
 ) {
     val colors = LocalPolslColors.current
     val haptics = LocalHapticFeedback.current
@@ -901,15 +923,39 @@ private fun FloatingGlassPillBottomBar(
         label = "navIndicatorAlpha",
     )
 
-    // Flat Material-3-like bar: solid surface + hairline, accent icon/label for the active tab with a small
-    // pill behind the icon only. Every slot is exactly 1/N of the bar width; the pill is a separate layer that
-    // slides between slots (offset lambda + graphicsLayer -> no per-frame recomposition).
-    BoxWithConstraints(
-        modifier = modifier
+    // When the progressive blur scrim sits behind the bar, keep a single hazeEffect layer in that
+    // scrim and layer a translucent frosted glass pill (tint + sheen + bevel) directly on top.
+    // Otherwise (fallback / Mail) keep the opaque flat surface so unblurred content never bleeds through.
+    val barSurfaceModifier = if (blurScrimActive) {
+        Modifier
+            .shadow(
+                elevation = if (colors.isLight) 6.dp else 0.dp,
+                shape = barShape,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.08f),
+                spotColor = Color.Black.copy(alpha = 0.08f),
+            )
+            .frostedGlass(
+                hazeState = null,
+                shape = barShape,
+                tint = colors.glassPillTint.copy(alpha = if (colors.isLight) 0.76f else 0.68f),
+                bevelBrush = colors.bevelBrush,
+                borderWidth = 0.75.dp,
+                enableLiveBlur = false,
+            )
+    } else {
+        Modifier
             .shadow(8.dp, barShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.10f))
             .clip(barShape)
             .background(if (colors.isLight) Color.White else colors.surfaceElevated.copy(alpha = 1f), barShape)
             .border(0.75.dp, colors.divider, barShape)
+    }
+
+    // Every slot is exactly 1/N of the bar width; the pill indicator behind the icon slides between
+    // slots (offset lambda + graphicsLayer -> no per-frame recomposition).
+    BoxWithConstraints(
+        modifier = modifier
+            .then(barSurfaceModifier)
             .padding(horizontal = 4.dp, vertical = 0.dp),
     ) {
         val slotWidth = maxWidth / tabs.size
