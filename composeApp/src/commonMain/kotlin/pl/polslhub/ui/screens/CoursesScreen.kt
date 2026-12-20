@@ -770,7 +770,7 @@ private fun CourseDetailView(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
             ) {
-            Column(modifier = Modifier.weight(1f).padding(start = 4.dp + LocalCompactTopStartReserve.current, end = 12.dp, top = 0.dp, bottom = 6.dp)) {
+            Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp, top = LocalCompactTopStartReserve.current, bottom = 6.dp)) {
                 Text(
                     text = "${course.instanceId.uppercase()} · ${course.shortName}".uppercase(),
                     style = MaterialTheme.typography.labelMedium.copy(

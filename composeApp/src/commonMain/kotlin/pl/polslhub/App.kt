@@ -381,7 +381,7 @@ fun App(
 
             CompositionLocalProvider(
                 LocalChromeHazeState provides if (useChromeHaze) chromeHazeState else null,
-                pl.polslhub.ui.theme.LocalCompactTopStartReserve provides (if (isPushedScreen) 44.dp else 0.dp),
+                pl.polslhub.ui.theme.LocalCompactTopStartReserve provides (if (isPushedScreen) 46.dp else 0.dp),
                 LocalBottomChromePadding provides phoneBottomChromePadding,
                 pl.polslhub.ui.util.LocalSectionStateStore provides container.sectionStateStore,
             ) {
