@@ -77,7 +77,7 @@ fun EmptyState(
                 text = actionLabel,
                 onClick = onAction,
                 isLoading = actionLoading,
-                accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.45f),
+                accent = colors.accent,
             )
         }
         AnimatedContent(
