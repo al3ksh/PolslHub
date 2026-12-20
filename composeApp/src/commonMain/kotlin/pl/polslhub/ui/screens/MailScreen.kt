@@ -757,7 +757,9 @@ private fun MailNotConnectedView(
                         keyboardActions = KeyboardActions(
                             onDone = {
                                 focusManager.clearFocus(force = true)
-                                if (clientIdInput.isNotBlank()) onStartOutlookLogin(clientIdInput)
+                                if (clientIdInput.isNotBlank() && !state.outlookAuthInProgress) {
+                                    onStartOutlookLogin(clientIdInput)
+                                }
                             },
                         ),
                     )

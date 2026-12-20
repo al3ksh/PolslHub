@@ -822,14 +822,16 @@ fun GlassDialog(
         }
     }
     val blurActive = rememberOverlayBlur()
-    val overlayInsets = rememberOverlayWindowInsets()
-    val verticalMargin = if (overlayInsets.isImeVisible) 12.dp else 24.dp
     val bodyScrollState = rememberScrollState()
     Dialog(
         onDismissRequest = dismissSafely,
         properties = platformOverlayDialogProperties(),
     ) {
         ConfigureOverlayDialogWindow()
+        // Read insets inside the Dialog window composition so Android uses the dialog window's own IME insets.
+        val overlayInsets = rememberOverlayWindowInsets()
+        val imeAboveNav = (overlayInsets.imeBottom - overlayInsets.navBottom).coerceAtLeast(0.dp)
+        val verticalMargin = (24.dp - imeAboveNav * 0.25f).coerceIn(12.dp, 24.dp)
         AnimatedOverlayWindowDim(blurActive = blurActive, alpha = { anim.value })
         Box(
             modifier = Modifier

@@ -10,10 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,12 +31,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
@@ -415,8 +408,7 @@ private fun LessonSheetDialog(
             val statusTop = overlayInsets.statusTop
             val navBottom = overlayInsets.navBottom
             val imeBottom = overlayInsets.imeBottom
-            val imeOpen = overlayInsets.isImeVisible
-            val sheetBottomPad = if (imeOpen) 14.dp else maxOf(navBottom + 6.dp, 24.dp)
+            val sheetBottomPad = (maxOf(navBottom + 6.dp, 24.dp) - imeBottom).coerceAtLeast(14.dp)
             val maxSheetHeight = minOf(maxHeight * 0.92f, maxHeight - statusTop - imeBottom - 8.dp)
                 .coerceAtLeast(160.dp)
             val scrollState = rememberScrollState()
@@ -906,7 +898,10 @@ fun UsosOAuthDialog(
                         GlassActionButton(
                             text = "Zatwierdź PIN",
                             icon = Icons.Outlined.Check,
-                            onClick = { onSubmitPin(pinInput) },
+                            onClick = {
+                                focusManager.clearFocus(force = true)
+                                onSubmitPin(pinInput)
+                            },
                             enabled = pinInput.isNotBlank(),
                             accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.45f),
                             modifier = Modifier.weight(1f),
@@ -998,6 +993,7 @@ fun UsosOAuthDialog(
                         text = "Zapisz klucze i zaloguj",
                         icon = Icons.Outlined.Key,
                         onClick = {
+                            focusManager.clearFocus(force = true)
                             onSaveConsumerKeys(consumerKeyInput, consumerSecretInput)
                             onStartLogin(false)
                         },

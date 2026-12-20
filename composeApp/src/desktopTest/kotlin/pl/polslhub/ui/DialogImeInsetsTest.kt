@@ -2,16 +2,23 @@ package pl.polslhub.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
@@ -19,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsOwner
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -45,8 +54,10 @@ import kotlinx.coroutines.Dispatchers
 import org.jetbrains.skia.EncodedImageFormat
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.model.StudentNote
+import pl.polslhub.ui.components.GlassFinderField
 import pl.polslhub.ui.components.LocalOverlayWindowInsets
 import pl.polslhub.ui.components.MoodleLoginDialog
+import pl.polslhub.ui.components.OverlaySheetBody
 import pl.polslhub.ui.components.OverlayWindowInsets
 import pl.polslhub.ui.screens.NotesScreen
 import pl.polslhub.ui.theme.PolslFrostedBackdrop
@@ -163,12 +174,80 @@ class DialogImeInsetsTest {
             "Password field should scroll into view above keyboard after Next IME action, got $passwordBounds (visibleBottom=$visibleBottomPx)",
         )
 
+        // Pressing IME Done while password is blank must NOT submit.
+        passwordFieldNode.performImeAction()
+        mainClock.advanceTimeBy(100)
+        waitForIdle()
+        assertEquals(null, submittedArgs, "IME Done must not submit when password is blank")
+
         // Type password and press IME Done -> submits login.
         onNode(isFocused()).performTextInput("tajneHaslo")
         onNode(isFocused()).performImeAction()
         mainClock.advanceTimeBy(100)
         waitForIdle()
         assertEquals(listOf("rau", "jkowalski", "tajneHaslo"), submittedArgs)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun overlaySheetBodyRespectsImeInsetsAndKeepsSearchReachable() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val phoneWidth = 360.dp
+        val phoneHeight = 740.dp
+        val keyboardHeight = 300.dp
+
+        setContent {
+            PolslHubTheme(ThemePreset.OBSIDIAN, null, null) {
+                CompositionLocalProvider(
+                    LocalOverlayWindowInsets provides OverlayWindowInsets(
+                        statusTop = 28.dp,
+                        navBottom = 24.dp,
+                        imeBottom = keyboardHeight,
+                    ),
+                ) {
+                    Box(modifier = Modifier.size(phoneWidth, phoneHeight)) {
+                        Box(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                            OverlaySheetBody {
+                                var query by remember { mutableStateOf("") }
+                                Text("Przypisz przedmiot", modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                                Column(modifier = Modifier.weight(1f, fill = false).heightIn(max = 520.dp).padding(horizontal = 8.dp)) {
+                                    GlassFinderField(
+                                        query = query,
+                                        onQueryChange = { query = it },
+                                        placeholder = "Szukaj przedmiotu",
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    LazyColumn(modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                                        items((1..20).toList()) { i ->
+                                            Text("Przedmiot $i", modifier = Modifier.padding(12.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        mainClock.advanceTimeBy(150)
+        waitForIdle()
+
+        val searchNode = onNodeWithText("Szukaj przedmiotu")
+        searchNode.assertIsDisplayed()
+        val density = searchNode.fetchSemanticsNode().layoutInfo.density
+        val visibleBottomPx = with(density) { (phoneHeight - keyboardHeight).toPx() }
+        val searchBounds = searchNode.fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            searchBounds.bottom <= visibleBottomPx + 1f,
+            "Sheet search field must remain above keyboard, got $searchBounds (visibleBottom=$visibleBottomPx)",
+        )
+        val firstItemBounds = onNodeWithText("Przedmiot 1").fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            firstItemBounds.bottom <= visibleBottomPx + 1f,
+            "Sheet list items must remain above keyboard, got $firstItemBounds (visibleBottom=$visibleBottomPx)",
+        )
     }
 
     @Test
@@ -254,7 +333,8 @@ class DialogImeInsetsTest {
         val outputDir = File(outputDirProp ?: "build/ime-qa").apply { mkdirs() }
 
         fun SemanticsNode.joinedText(): String? =
-            config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }
+            config.getOrNull(SemanticsProperties.EditableText)?.text
+                ?: config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }
 
         fun allSemantics(scene: ImageComposeScene): List<SemanticsNode> {
             val composeScene = ImageComposeScene::class.java.getDeclaredField("scene")
@@ -294,10 +374,20 @@ class DialogImeInsetsTest {
         fun tapNodeCenter(scene: ImageComposeScene, node: SemanticsNode, nanoTime: Long): Long {
             val center = node.boundsInRoot.center
             var t = nanoTime
-            scene.sendPointerEvent(PointerEventType.Press, Offset(center.x, center.y), timeMillis = t / 1_000_000L)
+            scene.sendPointerEvent(
+                PointerEventType.Press,
+                Offset(center.x, center.y),
+                type = PointerType.Touch,
+                timeMillis = t / 1_000_000L,
+            )
             t += 16_000_000L
             scene.render(t)
-            scene.sendPointerEvent(PointerEventType.Release, Offset(center.x, center.y), timeMillis = t / 1_000_000L)
+            scene.sendPointerEvent(
+                PointerEventType.Release,
+                Offset(center.x, center.y),
+                type = PointerType.Touch,
+                timeMillis = t / 1_000_000L,
+            )
             repeat(12) {
                 t += 32_000_000L
                 scene.render(t)
@@ -316,6 +406,11 @@ class DialogImeInsetsTest {
                     timeMillis = t / 1_000_000L,
                 )
                 t += 16_000_000L
+                scene.render(t)
+            }
+            // Let the desktop mouse-wheel scroll animation settle before subsequent taps.
+            repeat(20) {
+                t += 32_000_000L
                 scene.render(t)
             }
             return t
@@ -394,11 +489,20 @@ class DialogImeInsetsTest {
                     val slugBtn = allSemantics(scene).firstOrNull { it.joinedText()?.contains("Własny slug") == true }
                     assertTrue(slugBtn != null, "Expected 'Własny slug' button in $fileName")
                     t = tapNodeCenter(scene, slugBtn, t)
+                    val customLabel = allSemantics(scene).firstOrNull {
+                        it.joinedText()?.contains("Slug lub URL na platforma.polsl.pl") == true
+                    }
+                    assertTrue(
+                        customLabel != null,
+                        "Expected custom slug field to appear after tapping 'Własny slug' in $fileName (btnBounds=${slugBtn.boundsInRoot})",
+                    )
                     t = scrollDialogBodyDown(scene, widthDp, heightDp, density, imeDp, t)
                 }
                 if (focusTargetPlaceholder != null) {
-                    val target = allSemantics(scene).firstOrNull {
-                        it.joinedText()?.contains(focusTargetPlaceholder) == true
+                    val target = allSemantics(scene).firstOrNull { node ->
+                        val text = node.joinedText() ?: return@firstOrNull false
+                        text.contains(focusTargetPlaceholder) &&
+                            (focusTargetPlaceholder != "rau" || node.config.getOrNull(SemanticsActions.SetText) != null)
                     }
                     assertTrue(target != null, "Expected target '$focusTargetPlaceholder' in $fileName")
                     t = tapNodeCenter(scene, target, t)
@@ -456,7 +560,7 @@ class DialogImeInsetsTest {
             density = 2f,
             imeDp = 300,
             toggleCustomSlug = true,
-            focusTargetPlaceholder = "platforma.polsl.pl/rau",
+            focusTargetPlaceholder = "rau",
             scrollBeforeTarget = true,
         ) {
             MoodleLoginDialog(
