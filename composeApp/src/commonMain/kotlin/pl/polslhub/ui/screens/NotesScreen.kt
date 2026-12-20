@@ -80,7 +80,10 @@ import pl.polslhub.ui.components.GlassDialog
 import pl.polslhub.ui.components.EmptyState
 import pl.polslhub.ui.components.GlassFinderField
 import pl.polslhub.ui.components.LargeTitleHeader
+import pl.polslhub.platform.PlatformInfo
+import pl.polslhub.ui.theme.LocalChromeHazeState
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
+import pl.polslhub.ui.theme.PerfFlags
 import pl.polslhub.ui.components.GlassPill
 import pl.polslhub.ui.components.GlassTextField
 import pl.polslhub.ui.components.interactiveClick
@@ -383,9 +386,17 @@ fun NotesScreen(
                     )
                     .shadow(4.dp, CircleShape, clip = false),
             ) {
+                val chromeHaze = LocalChromeHazeState.current
+                val liveBlur = state.overlayBlurEnabled && chromeHaze != null &&
+                    PlatformInfo.supportsOverlayBlur && !PerfFlags.noBlur
+                val fabTint = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.55f)
                 GlassPill(
                     onClick = { onSelectNote(PolslHubViewModel.NEW_NOTE_ID) },
-                    tint = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.55f),
+                    // Live frosted glass (same chrome haze source as the nav pill / top buttons) on phone.
+                    tint = if (liveBlur) fabTint.copy(alpha = if (colors.isLight) 0.62f else 0.38f) else fabTint,
+                    hazeState = chromeHaze,
+                    enableLiveBlur = liveBlur,
+                    blurRadius = 16.dp,
                     strongBorder = true,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                 ) {
