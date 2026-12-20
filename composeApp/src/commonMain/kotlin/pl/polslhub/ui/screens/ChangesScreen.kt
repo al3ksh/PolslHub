@@ -54,6 +54,7 @@ import pl.polslhub.ui.components.GlassDialog
 import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.components.LongPressAction
 import pl.polslhub.ui.components.LongPressMenuBox
+import pl.polslhub.ui.components.SubtleSegmentSwitch
 import pl.polslhub.ui.components.TypeTag
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.components.lightRow
@@ -197,16 +198,17 @@ fun ChangesScreen(
         } else {
             if (availableFilters.size > 1) {
                 item {
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(bottom = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(bottom = if (isWide) 14.dp else 8.dp),
                     ) {
-                        availableFilters.forEach { f ->
-                            ChangesFilterChip(f.label, f == filter) { selected = f }
-                        }
+                        SubtleSegmentSwitch(
+                            options = availableFilters.map { it to it.label },
+                            selected = filter,
+                            onSelect = { selected = it },
+                        )
                     }
                 }
             }
@@ -330,24 +332,6 @@ private fun HeaderTextAction(label: String, onClick: () -> Unit) {
             .clip(RoundedCornerShape(10.dp))
             .interactiveClick(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
-    )
-}
-
-@Composable
-private fun ChangesFilterChip(label: String, active: Boolean, onClick: () -> Unit) {
-    val colors = LocalPolslColors.current
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelLarge.copy(
-            color = if (active) colors.accent else colors.textSecondary,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-        ),
-        maxLines = 1,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (active) colors.accent.copy(alpha = 0.14f) else colors.glassSubtleTint)
-            .interactiveClick(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
     )
 }
 
