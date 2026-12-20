@@ -13,11 +13,13 @@ class LessonReminderReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra(EXTRA_TITLE) ?: return
         val body = intent.getStringExtra(EXTRA_BODY).orEmpty()
         val id = intent.getIntExtra(EXTRA_ID, 0)
+        val lessonId = intent.getStringExtra(EXTRA_LESSON_ID)
         AndroidPlatformBridge(context.applicationContext).showNotification(
             title = title,
             body = body,
             notificationId = id,
             channel = NotificationChannelKind.LESSONS,
+            targetId = lessonId,
         )
     }
 
@@ -26,6 +28,7 @@ class LessonReminderReceiver : BroadcastReceiver() {
         const val EXTRA_TITLE = "title"
         const val EXTRA_BODY = "body"
         const val EXTRA_ID = "id"
+        const val EXTRA_LESSON_ID = "lesson_id"
     }
 }
 
@@ -64,6 +67,7 @@ internal class AndroidLessonReminderScheduler(private val context: Context) {
                 putExtra(LessonReminderReceiver.EXTRA_TITLE, reminder.title)
                 putExtra(LessonReminderReceiver.EXTRA_BODY, reminder.body)
                 putExtra(LessonReminderReceiver.EXTRA_ID, reminder.notificationId)
+                reminder.lessonId?.let { putExtra(LessonReminderReceiver.EXTRA_LESSON_ID, it) }
             }
         }
         return PendingIntent.getBroadcast(

@@ -39,9 +39,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.platform.AndroidOAuthCallbackBus
+import pl.polslhub.platform.NotificationNavTarget
+import pl.polslhub.platform.NotificationTargetMapper
 import pl.polslhub.ui.theme.presetBackgroundColor
 
 class MainActivity : ComponentActivity() {
+
+    private var pendingNotificationTarget by mutableStateOf<NotificationNavTarget?>(null)
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -60,11 +64,24 @@ class MainActivity : ComponentActivity() {
 
         requestNotificationsIfNeeded()
         handleOAuthIntent(intent)
+        if (savedInstanceState == null) {
+            handleNotificationIntent(intent)
+        }
 
         setContent {
             val viewModel = remember(container) { container.createViewModel() }
             DisposableEffect(viewModel) {
                 onDispose { viewModel.close() }
+            }
+            val currentNotificationTarget = pendingNotificationTarget
+            LaunchedEffect(viewModel, currentNotificationTarget) {
+                val target = currentNotificationTarget ?: return@LaunchedEffect
+                pendingNotificationTarget = null
+                viewModel.openNotificationTarget(
+                    destination = target.destination,
+                    itemId = target.itemId,
+                    channel = target.channel,
+                )
             }
             val themePreset by remember(viewModel) {
                 viewModel.uiState.map { it.themePreset }.distinctUntilChanged()
@@ -170,10 +187,24 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleOAuthIntent(intent)
+        handleNotificationIntent(intent)
     }
 
     private fun handleOAuthIntent(intent: Intent?) {
         AndroidOAuthCallbackBus.handleRedirectUri(intent?.data)
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        if (intent == null) return
+        val target = NotificationTargetMapper.fromExtras(
+            destinationName = intent.getStringExtra(NotificationTargetMapper.EXTRA_DESTINATION),
+            channelName = intent.getStringExtra(NotificationTargetMapper.EXTRA_CHANNEL),
+            itemId = intent.getStringExtra(NotificationTargetMapper.EXTRA_ITEM_ID),
+        ) ?: return
+        intent.removeExtra(NotificationTargetMapper.EXTRA_DESTINATION)
+        intent.removeExtra(NotificationTargetMapper.EXTRA_CHANNEL)
+        intent.removeExtra(NotificationTargetMapper.EXTRA_ITEM_ID)
+        pendingNotificationTarget = target
     }
 
     private fun requestNotificationsIfNeeded() {
