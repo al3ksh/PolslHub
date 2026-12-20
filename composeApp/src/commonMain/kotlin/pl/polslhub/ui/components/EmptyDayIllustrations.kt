@@ -278,7 +278,7 @@ private fun buildHamak(): ImageVector = emptyDayVector("Hamak") {
 
 private fun buildKonsola(): ImageVector = emptyDayVector("Konsola") {
     shape("M42 173A118 5 0 1 0 278 173A118 5 0 1 0 42 173Z", fill = 0xFF000, fillAlpha = 0.35f)
-    shape("M76 180A84 4 0 1 0 244 180A84 4 0 1 0 76 180Z", fill = 0xFF000, fillAlpha = 0.3f)
+    shape("M76 189A84 4 0 1 0 244 189A84 4 0 1 0 76 189Z", fill = 0xFF000, fillAlpha = 0.3f)
     shape("M80 144V172M240 144V172", stroke = 0xFF3A3A3A, width = 6f)
     shape("M70 114H250A4 4 0 0 1 254 118V140A4 4 0 0 1 250 144H70A4 4 0 0 1 66 140V118A4 4 0 0 1 70 114Z", fill = 0xFF2A2A2A, stroke = 0xFFCFCFCF)
     shape("M66 124H254", stroke = 0xFFCFCFCF, strokeAlpha = 0.4f)
@@ -301,14 +301,14 @@ private fun buildKonsola(): ImageVector = emptyDayVector("Konsola") {
     shape("M147.2 76A1.3 1.3 0 1 0 149.8 76A1.3 1.3 0 1 0 147.2 76Z", fill = 0xFFCFCFCF)
     shape("M152.2 76A1.3 1.3 0 1 0 154.8 76A1.3 1.3 0 1 0 152.2 76Z", fill = 0xFFCFCFCF)
     shape("M95 40H112", stroke = 0xFFCFCFCF, strokeAlpha = 0.6f)
-    shape("M96 152H224V158H96Z", fill = 0xFF3A3A3A, stroke = 0xFFCFCFCF)
-    shape("M104 158V172M216 158V172", stroke = 0xFF3A3A3A, width = 6f)
-    shape("M122 153A38 3 0 1 0 198 153A38 3 0 1 0 122 153Z", fill = 0xFF000, fillAlpha = 0.4f)
-    shape("M142 129H178C186 129 192 131 195 138C198 145 197 152 192 152C187 152 184 150 181 146H139C136 150 133 152 128 152C123 152 122 145 125 138C128 131 134 129 142 129Z", fill = 0xFF2A2A2A, stroke = 0xFFCFCFCF)
-    shape("M139.5 131H142.5V134H145.5V137H142.5V140H139.5V137H136.5V134H139.5Z", fill = 0xFFCFCFCF)
-    shape("M177.2 131.5A1.8 1.8 0 1 0 180.8 131.5A1.8 1.8 0 1 0 177.2 131.5ZM182.2 136A1.8 1.8 0 1 0 185.8 136A1.8 1.8 0 1 0 182.2 136ZM177.2 140.5A1.8 1.8 0 1 0 180.8 140.5A1.8 1.8 0 1 0 177.2 140.5ZM172.2 136A1.8 1.8 0 1 0 175.8 136A1.8 1.8 0 1 0 172.2 136Z", fill = 0xFF6FB3B8)
-    shape("M147.6 141A3.4 3.4 0 1 0 154.4 141A3.4 3.4 0 1 0 147.6 141Z", fill = 0xFF3A3A3A, stroke = 0xFFCFCFCF, width = 1.6f)
-    shape("M165.6 141A3.4 3.4 0 1 0 172.4 141A3.4 3.4 0 1 0 165.6 141Z", fill = 0xFF3A3A3A, stroke = 0xFFCFCFCF, width = 1.6f)
+    shape("M96 169H224V175H96Z", fill = 0xFF3A3A3A, stroke = 0xFFCFCFCF)
+    shape("M104 175V187M216 175V187", stroke = 0xFF3A3A3A, width = 6f)
+    shape("M122 170A38 3 0 1 0 198 170A38 3 0 1 0 122 170Z", fill = 0xFF000, fillAlpha = 0.4f)
+    shape("M 148.8 146.6 H 171.2 C 175.2 146.6 177.6 149 178.4 153.8 L 179.2 163.4 C 179.2 167.4 176.8 169 174.4 169 C 171.2 169 169.6 167.4 168 164.2 H 152 C 150.4 167.4 148.8 169 145.6 169 C 143.2 169 140.8 167.4 140.8 163.4 L 141.6 153.8 C 142.4 149 144.8 146.6 148.8 146.6 Z", fill = 0xFF2A2A2A, stroke = 0xFFCFCFCF)
+    shape("M 148.4 151 H 150.8 V 153.4 H 153.2 V 155.8 H 150.8 V 158.2 H 148.4 V 155.8 H 146 V 153.4 H 148.4 Z", fill = 0xFFCFCFCF)
+    shape("M 169.04 151.4 A 1.36 1.36 0 1 0 171.76 151.4 A 1.36 1.36 0 1 0 169.04 151.4 Z M 172.24 154.6 A 1.36 1.36 0 1 0 174.96 154.6 A 1.36 1.36 0 1 0 172.24 154.6 Z M 169.04 157.8 A 1.36 1.36 0 1 0 171.76 157.8 A 1.36 1.36 0 1 0 169.04 157.8 Z M 165.84 154.6 A 1.36 1.36 0 1 0 168.56 154.6 A 1.36 1.36 0 1 0 165.84 154.6 Z", fill = 0xFF6FB3B8)
+    shape("M 152.16 160.2 A 2.24 2.24 0 1 0 156.64 160.2 A 2.24 2.24 0 1 0 152.16 160.2 Z", fill = 0xFF3A3A3A, stroke = 0xFFCFCFCF, width = 1.2f)
+    shape("M 163.36 160.2 A 2.24 2.24 0 1 0 167.84 160.2 A 2.24 2.24 0 1 0 163.36 160.2 Z", fill = 0xFF3A3A3A, stroke = 0xFFCFCFCF, width = 1.2f)
 }
 
 private fun buildPc(): ImageVector = emptyDayVector("Pc") {
