@@ -188,6 +188,64 @@ class DialogImeInsetsTest {
         assertEquals(listOf("rau", "jkowalski", "tajneHaslo"), submittedArgs)
     }
 
+    @Test
+    fun moodleLoginDialogCollapsesFacultyListAfterPickAndKeepsFocusedLoginAboveKeyboard() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val keyboardHeight = 300.dp
+        var imeBottom by mutableStateOf(0.dp)
+        setContent {
+            PolslHubTheme(ThemePreset.OBSIDIAN, null, null) {
+                CompositionLocalProvider(
+                    LocalOverlayWindowInsets provides OverlayWindowInsets(
+                        statusTop = 28.dp,
+                        navBottom = 24.dp,
+                        imeBottom = imeBottom,
+                    ),
+                ) {
+                    Box(modifier = Modifier.size(412.dp, 760.dp)) {
+                        MoodleLoginDialog(
+                            visible = true,
+                            preselectedSlug = "rau",
+                            isSubmitting = false,
+                            errorMessage = null,
+                            onDismiss = {},
+                            onLogin = { _, _, _, _ -> },
+                        )
+                    }
+                }
+            }
+        }
+        mainClock.advanceTimeBy(250)
+        waitForIdle()
+        val textFields = hasSetTextAction() and hasAnyAncestor(isDialog())
+        assertEquals(3, onAllNodes(textFields).fetchSemanticsNodes().size, "search + login + password before pick")
+
+        onNode(hasText("Wydział AEiI — rau1", substring = true)).performClick()
+        mainClock.advanceTimeBy(100)
+        waitForIdle()
+        // Search field and list are gone; only login + password remain, plus a way back.
+        assertEquals(2, onAllNodes(textFields).fetchSemanticsNodes().size, "faculty picker should collapse after choosing")
+        onNodeWithText("Zmień wydział").assertExists()
+
+        onAllNodes(textFields)[0].performClick()
+        mainClock.advanceTimeByFrame()
+        imeBottom = keyboardHeight
+        repeat(40) { mainClock.advanceTimeByFrame() }
+        waitForIdle()
+
+        val dialogNode = onNode(isDialog()).fetchSemanticsNode()
+        val visibleBottomPx = dialogNode.boundsInRoot.bottom - with(dialogNode.layoutInfo.density) { keyboardHeight.toPx() }
+        val login = onAllNodes(textFields)[0]
+        login.assertIsFocused()
+        login.assertIsDisplayed()
+        val bounds = login.fetchSemanticsNode().boundsInRoot
+        assertTrue(bounds.bottom <= visibleBottomPx + 1f, "Focused login field must be above keyboard, got $bounds visibleBottom=$visibleBottomPx")
+        login.performTextInput("jkowalski")
+        repeat(10) { mainClock.advanceTimeByFrame() }
+        val after = onAllNodes(textFields)[0].fetchSemanticsNode().boundsInRoot
+        assertTrue(after.bottom <= visibleBottomPx + 1f, "Field stays visible while typing, got $after")
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     @Test
     fun overlaySheetBodyRespectsImeInsetsAndKeepsSearchReachable() = runComposeUiTest {
