@@ -99,6 +99,7 @@ fun ChangesScreen(
     onMarkChangeSeen: (Long) -> Unit,
     onRefresh: () -> Unit,
     onClearHistory: () -> Unit = {},
+    clearHistoryRequest: Int = 0,
     onOpenGrades: () -> Unit = {},
     onOpenTimetable: () -> Unit = {},
     onOpenDeadlines: () -> Unit = {},
@@ -107,6 +108,13 @@ fun ChangesScreen(
     val colors = LocalPolslColors.current
     var selected by remember { mutableStateOf(NotificationFilter.ALL) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var seenClearRequest by remember { mutableStateOf(clearHistoryRequest) }
+    androidx.compose.runtime.LaunchedEffect(clearHistoryRequest) {
+        if (clearHistoryRequest != seenClearRequest) {
+            seenClearRequest = clearHistoryRequest
+            showClearConfirm = true
+        }
+    }
 
     val history = state.notificationHistory
     val hasPlanDetails = state.changes.isNotEmpty()
@@ -157,7 +165,7 @@ fun ChangesScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (history.isNotEmpty()) {
+                        if (isWide && history.isNotEmpty()) {
                             WideHeaderIconButton(
                                 icon = Icons.Outlined.DeleteOutline,
                                 contentDescription = "Wyczyść historię",

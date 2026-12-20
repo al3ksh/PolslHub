@@ -49,6 +49,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -277,6 +278,7 @@ fun App(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isWide = maxWidth >= 720.dp
             val useDockedLessonInspector = maxWidth >= 960.dp
+            var clearHistoryRequest by remember { mutableStateOf(0) }
             val showTopBell = !isWide &&
                 state.currentDestination != AppDestination.SETTINGS &&
                 state.currentDestination != AppDestination.CHANGES
@@ -443,6 +445,7 @@ fun App(
                                 onSettingsBack = navigateBack,
                                 onEnterDemoMode = onEnterDemoMode,
                                 onExitDemoMode = onExitDemoMode,
+                                clearHistoryRequest = clearHistoryRequest,
                             )
                         }
                     }
@@ -468,6 +471,9 @@ fun App(
                             liveBlurEnabled = state.overlayBlurEnabled,
                             onOpenNotifications = { viewModel.selectDestination(AppDestination.CHANGES) },
                             onOpenSettings = { viewModel.selectDestination(AppDestination.SETTINGS) },
+                            onClearHistory = if (state.currentDestination == AppDestination.CHANGES && state.notificationHistory.isNotEmpty()) {
+                                { clearHistoryRequest++ }
+                            } else null,
                         )
                     }
 
@@ -743,6 +749,7 @@ fun App(
 
 @Composable
 private fun ScreenContent(
+    clearHistoryRequest: Int = 0,
     state: PolslHubUiState,
     isWide: Boolean,
     useDockedLessonInspector: Boolean,
@@ -844,6 +851,7 @@ private fun ScreenContent(
                     onMarkChangeSeen = viewModel::markChangeSeen,
                     onRefresh = viewModel::syncAllNow,
                     onClearHistory = viewModel::clearNotificationHistory,
+                    clearHistoryRequest = clearHistoryRequest,
                     onOpenGrades = { viewModel.selectDestination(AppDestination.GRADES) },
                     onOpenTimetable = { viewModel.selectDestination(AppDestination.TIMETABLE) },
                     onOpenDeadlines = { viewModel.selectDestination(AppDestination.DEADLINES) },
@@ -984,6 +992,7 @@ internal fun PhoneFloatingTopActions(
     onOpenNotifications: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onClearHistory: (() -> Unit)? = null,
 ) {
     val chromeHaze = LocalChromeHazeState.current
     val liveBlur = liveBlurEnabled &&
@@ -992,6 +1001,18 @@ internal fun PhoneFloatingTopActions(
         !PerfFlags.noBlur
 
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (onClearHistory != null) {
+            Box(modifier = Modifier.padding(end = 6.dp)) {
+                GlassIconButton(
+                    icon = Icons.Outlined.DeleteOutline,
+                    contentDescription = "Wyczyść historię",
+                    onClick = onClearHistory,
+                    size = 34.dp,
+                    hazeState = chromeHaze,
+                    enableLiveBlur = liveBlur,
+                )
+            }
+        }
         AnimatedVisibility(
             visible = showBell,
             enter = fadeIn(tween(160)) + expandHorizontally(tween(180)),
@@ -1642,7 +1663,7 @@ private fun compactTopEndReserveFor(destination: AppDestination, isWide: Boolean
     isWide || courseDetailOpen -> 0.dp
     destination == AppDestination.SETTINGS || destination == AppDestination.TIMETABLE -> 0.dp
     else -> {
-        val buttons = if (destination != AppDestination.CHANGES) 2 else 1
+        val buttons = 2
         (34 * buttons + 6 * (buttons - 1) + 6).dp
     }
 }
