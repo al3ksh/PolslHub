@@ -96,6 +96,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -735,6 +736,7 @@ fun GlassFinderField(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GlassTextField(
     value: String,
@@ -752,6 +754,22 @@ fun GlassTextField(
 ) {
     val colors = LocalPolslColors.current
     var isFocused by remember { mutableStateOf(false) }
+    var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val caretRequester = remember { BringIntoViewRequester() }
+    val imeBottomPx = with(LocalDensity.current) { rememberOverlayWindowInsets().imeBottom.roundToPx() }
+    val lineBufferPx = with(LocalDensity.current) { 16.dp.toPx() }
+    if (!singleLine) {
+        // Multi-line body: keep the line being typed (the last one) visible above the keyboard.
+        LaunchedEffect(isFocused, value, textLayout, imeBottomPx) {
+            val layout = textLayout
+            if (isFocused && layout != null && layout.lineCount > 0) {
+                val last = layout.lineCount - 1
+                caretRequester.bringIntoView(
+                    Rect(0f, layout.getLineTop(last), 1f, layout.getLineBottom(last) + lineBufferPx),
+                )
+            }
+        }
+    }
     Column(modifier = modifier.fillMaxWidth().bringIntoViewOnFocusAndIme(isFocused)) {
         if (label.isNotBlank()) {
             Text(
@@ -785,9 +803,11 @@ fun GlassTextField(
                 visualTransformation = visualTransformation,
                 keyboardOptions = keyboardOptions,
                 keyboardActions = keyboardActions,
+                onTextLayout = { textLayout = it },
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                    .bringIntoViewRequester(caretRequester)
                     .trackTextFieldFocus { isFocused = it },
             )
         }

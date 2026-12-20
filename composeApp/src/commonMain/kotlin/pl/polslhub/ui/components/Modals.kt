@@ -1343,6 +1343,8 @@ fun MoodleLoginDialog(
     var selectedPreset by remember(preselectedSlug) { mutableStateOf(defaultPreset) }
     var customSlug by remember(preselectedSlug) { mutableStateOf(preselectedSlug ?: defaultPreset.slug) }
     var useCustom by remember { mutableStateOf(false) }
+    // The faculty picker collapses once a faculty is chosen so the login fields stay above the keyboard.
+    var pickerOpen by remember { mutableStateOf(true) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     val usernameFocusRequester = remember { FocusRequester() }
@@ -1353,6 +1355,7 @@ fun MoodleLoginDialog(
             selectedPreset = defaultPreset
             customSlug = preselectedSlug ?: defaultPreset.slug
             useCustom = false
+            pickerOpen = true
             username = ""
             password = ""
         }
@@ -1396,55 +1399,57 @@ fun MoodleLoginDialog(
                 }
             }
         }
-        SubtleSearchField(
-            query = filter,
-            onQueryChange = { filter = it },
-            placeholder = "Szukaj wydziału (np. rau, rm, sjo...)",
-        )
-        Spacer(modifier = Modifier.height(10.dp))
+        if (pickerOpen && !useCustom) {
+            SubtleSearchField(
+                query = filter,
+                onQueryChange = { filter = it },
+                placeholder = "Szukaj wydziału (np. rau, rm, sjo...)",
+            )
+            Spacer(modifier = Modifier.height(10.dp))
 
-        Column(
-            modifier = Modifier
-                .heightIn(max = 170.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.glassSubtleTint)
-                .border(0.75.dp, colors.borderTop, RoundedCornerShape(16.dp))
-                .verticalScroll(rememberScrollState()),
-        ) {
-            filteredPresets.forEachIndexed { idx, preset ->
-                if (idx > 0) HairlineDivider()
-                val isSelected = !useCustom && selectedPreset.slug == preset.slug
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (isSelected) Modifier.background(colors.glassActivePillTint) else Modifier)
-                        .interactiveClick {
-                            useCustom = false
-                            selectedPreset = preset
-                            customSlug = preset.slug
-                        }
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    GlassBadge(
-                        text = preset.slug.uppercase(),
-                        backgroundColor = if (isSelected) colors.accentCoral.copy(alpha = if (colors.isLight) 0.16f else 0.38f) else colors.glassSubtleTint,
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = preset.displayName,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            color = if (isSelected) colors.textPrimary else colors.textSecondary,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 170.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.glassSubtleTint)
+                    .border(0.75.dp, colors.borderTop, RoundedCornerShape(16.dp))
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                filteredPresets.forEachIndexed { idx, preset ->
+                    if (idx > 0) HairlineDivider()
+                    val isSelected = !useCustom && selectedPreset.slug == preset.slug
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (isSelected) Modifier.background(colors.glassActivePillTint) else Modifier)
+                            .interactiveClick {
+                                useCustom = false
+                                selectedPreset = preset
+                                customSlug = preset.slug
+                                pickerOpen = false
+                            }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GlassBadge(
+                            text = preset.slug.uppercase(),
+                            backgroundColor = if (isSelected) colors.accentCoral.copy(alpha = if (colors.isLight) 0.16f else 0.38f) else colors.glassSubtleTint,
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = preset.displayName,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = if (isSelected) colors.textPrimary else colors.textSecondary,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }
-
         Spacer(modifier = Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1457,10 +1462,19 @@ fun MoodleLoginDialog(
                 modifier = Modifier.weight(1f),
             )
             GlassPill(
-                onClick = { useCustom = !useCustom },
+                onClick = {
+                    if (useCustom) {
+                        useCustom = false
+                        pickerOpen = true
+                    } else if (!pickerOpen) {
+                        pickerOpen = true
+                    } else {
+                        useCustom = true
+                    }
+                },
             ) {
                 Text(
-                    text = if (useCustom) "Lista wydziałów" else "Własny slug",
+                    text = if (useCustom || !pickerOpen) "Zmień wydział" else "Własny slug",
                     style = MaterialTheme.typography.labelMedium.copy(color = colors.textPrimary),
                 )
             }

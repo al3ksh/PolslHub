@@ -204,10 +204,14 @@ val LocalOverlayWindowInsets = compositionLocalOf<OverlayWindowInsets?> { null }
 @Composable
 fun rememberOverlayWindowInsets(): OverlayWindowInsets {
     LocalOverlayWindowInsets.current?.let { return it }
+    // Compose's ime inset can stay 0 inside Dialog windows on some devices/keyboards; the platform
+    // fallback measures the keyboard from the window's visible frame so dialogs still shrink above it.
+    val composeIme = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val platformIme = platformImeBottom()
     return OverlayWindowInsets(
         statusTop = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding(),
         navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-        imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding(),
+        imeBottom = maxOf(composeIme, platformIme),
     )
 }
 
@@ -274,6 +278,13 @@ expect val supportsMailOverlayBlur: Boolean
 
 /** Platform-specific [DialogProperties] so Android dialogs opt out of decor fitting and receive IME insets. */
 expect fun platformOverlayDialogProperties(): DialogProperties
+
+/**
+ * Soft keyboard height measured from the host window's visible frame (Android); 0.dp on desktop.
+ * Fallback for when [WindowInsets.ime] is not delivered to the current (Dialog) window.
+ */
+@Composable
+expect fun platformImeBottom(): Dp
 
 /** Ensures the host Dialog window supports edge-to-edge and resize-on-IME on Android. No-op on desktop. */
 @Composable
