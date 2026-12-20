@@ -1,5 +1,6 @@
 package pl.polslhub.ui.components
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -547,6 +548,9 @@ private fun LessonSheetDialog(
     }
 }
 
+/** Provided by the app root: opens the given note id in the Notes tab (null when unavailable). */
+val LocalOpenLessonNote = androidx.compose.runtime.staticCompositionLocalOf<((String) -> Unit)?> { null }
+
 @Composable
 fun InlineLessonNoteCard(
     lesson: Lesson,
@@ -565,6 +569,8 @@ fun InlineLessonNoteCard(
     val colors = LocalPolslColors.current
     val focusManager = LocalFocusManager.current
     var editing by remember(lesson.id, linkedNote?.id) { mutableStateOf(false) }
+    var expanded by remember(lesson.id, linkedNote?.id) { mutableStateOf(false) }
+    val openNote = LocalOpenLessonNote.current
     var draftTitle by remember(lesson.id, linkedNote?.id, linkedNote?.title) {
         mutableStateOf(linkedNote?.title ?: lesson.courseName)
     }
@@ -572,12 +578,16 @@ fun InlineLessonNoteCard(
         mutableStateOf(linkedNote?.body.orEmpty())
     }
 
+    val canExpand = !editing && linkedNote != null &&
+        (linkedNote.body.isNotBlank() || linkedNote.title.isNotBlank())
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(colors.glassSubtleTint)
             .border(0.75.dp, colors.borderTop, RoundedCornerShape(14.dp))
+            .then(if (canExpand) Modifier.interactiveClick { expanded = !expanded } else Modifier)
+            .animateContentSize()
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -626,7 +636,7 @@ fun InlineLessonNoteCard(
                     Text(
                         text = linkedNote.title,
                         style = MaterialTheme.typography.labelLarge.copy(color = colors.textPrimary),
-                        maxLines = 1,
+                        maxLines = if (expanded) Int.MAX_VALUE else 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -634,8 +644,21 @@ fun InlineLessonNoteCard(
                     Text(
                         text = linkedNote.body,
                         style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-                        maxLines = 4,
+                        maxLines = if (expanded) Int.MAX_VALUE else 4,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (expanded && openNote != null) {
+                    Text(
+                        text = "Otwórz w Notatkach",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = colors.accent,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .interactiveClick { openNote(linkedNote.id) }
+                            .padding(vertical = 4.dp),
                     )
                 }
             } else {

@@ -274,7 +274,10 @@ fun App(
         backdropHazeState = null,
         chromeHazeState = chromeHazeState,
     ) {
-      CompositionLocalProvider(LocalOverlayHazeState provides overlayHaze) {
+      CompositionLocalProvider(
+        LocalOverlayHazeState provides overlayHaze,
+        pl.polslhub.ui.components.LocalOpenLessonNote provides viewModel::openNoteFromLesson,
+      ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isWide = maxWidth >= 720.dp
             val useDockedLessonInspector = maxWidth >= 960.dp

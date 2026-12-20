@@ -2413,6 +2413,13 @@ class PolslHubViewModel(
     // Notes, Self-Hosted Sync, Autostart & Command Palette
     // -------------------------------------------------------------------------
 
+    /** Closes the lesson details and opens the given note in the Notes tab. */
+    fun openNoteFromLesson(noteId: String) {
+        inspectLesson(null)
+        selectDestination(AppDestination.NOTES)
+        selectNote(noteId)
+    }
+
     fun selectNote(id: String?) {
         _uiState.update { it.copy(selectedNoteId = id) }
     }
