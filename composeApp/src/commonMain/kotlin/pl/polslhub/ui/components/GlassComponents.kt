@@ -602,7 +602,7 @@ fun GlassHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 4.dp + pl.polslhub.ui.theme.LocalCompactTopStartReserve.current, bottom = 10.dp),
+            .padding(top = 4.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {

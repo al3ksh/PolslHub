@@ -153,9 +153,9 @@ class ShellRedesignUiTest {
         mainClock.advanceTimeBy(3000)
         waitForIdle()
 
-        // No jump to the top: the update row appears in place next to "Sprawdź aktualizacje".
-        onNodeWithText("Sprawdź aktualizacje").assertIsDisplayed()
+        // No jump to the top: the single update row switches state in place (stays on screen).
         onNodeWithText("Dostępna wersja 9.9.9").assertIsDisplayed()
+        onNodeWithText("Automatycznie sprawdzaj aktualizacje").assertIsDisplayed()
     }
 
     @Test

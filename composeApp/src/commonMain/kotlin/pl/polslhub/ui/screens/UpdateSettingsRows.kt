@@ -172,7 +172,7 @@ fun UpdateSettingsRows(
 ) {
     if (!update.supported) return
     val colors = LocalPolslColors.current
-    val isDevBuild = pl.polslhub.config.AppBuildConfig.VERSION == "1.0.0"
+    val isDevBuild = update.currentVersion == "1.0.0"
     if (isDevBuild) {
         SettingsRow(
             title = "Aktualizacje",

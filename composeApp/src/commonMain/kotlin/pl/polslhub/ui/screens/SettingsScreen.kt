@@ -92,6 +92,7 @@ import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.components.ProminentCard
 import pl.polslhub.ui.components.SegmentedPillBar
 import pl.polslhub.ui.components.interactiveClick
+import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.util.DateTimeFormatters
 
@@ -193,7 +194,7 @@ fun SettingsScreen(
                     // Phone: back is the floating glass button hosted by App; keep the title row clear of it.
                     modifier = Modifier
                         .padding(horizontal = 4.dp)
-                        ,
+                        .padding(end = if (isWide) 0.dp else LocalCompactTopEndReserve.current),
                     trailing = {
                         if (showUpdateCard) {
                             UpdateHeaderPill(update = state.update, compact = !isWide, onClick = onShowUpdateDetails)

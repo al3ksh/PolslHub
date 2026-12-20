@@ -381,7 +381,6 @@ fun App(
 
             CompositionLocalProvider(
                 LocalChromeHazeState provides if (useChromeHaze) chromeHazeState else null,
-                pl.polslhub.ui.theme.LocalCompactTopStartReserve provides (if (isPushedScreen) 46.dp else 0.dp),
                 LocalBottomChromePadding provides phoneBottomChromePadding,
                 pl.polslhub.ui.util.LocalSectionStateStore provides container.sectionStateStore,
             ) {
@@ -465,9 +464,7 @@ fun App(
                 // Layer 2: Floating Frosted Navigation Chrome (phone only; wide uses docked FlatNavigationSidebar)
                 if (!isWide) {
                     AnimatedVisibility(
-                        visible = state.currentDestination != AppDestination.SETTINGS &&
-                            state.currentDestination != AppDestination.TIMETABLE &&
-                            !(state.currentDestination == AppDestination.COURSES && state.selectedCourseKey != null),
+                        visible = state.currentDestination != AppDestination.TIMETABLE,
                         enter = fadeIn(tween(160)),
                         exit = fadeOut(tween(120)),
                         modifier = Modifier
@@ -477,6 +474,13 @@ fun App(
                     ) {
                         PhoneFloatingTopActions(
                             showBell = showTopBell,
+                            showSettings = !(state.currentDestination == AppDestination.SETTINGS || (state.currentDestination == AppDestination.COURSES && state.selectedCourseKey != null)),
+                            onBack = if (isPushedScreen) {
+                                {
+                                    if (state.currentDestination == AppDestination.COURSES) viewModel.selectCourse(null)
+                                    else navigateBack()
+                                }
+                            } else null,
                             unseenNotificationsCount = state.unseenNotificationsCount,
                             hasPendingUpdate = state.update.hasPendingUpdate,
                             liveBlurEnabled = state.overlayBlurEnabled,
@@ -485,32 +489,6 @@ fun App(
                             onClearHistory = if (state.currentDestination == AppDestination.CHANGES && state.notificationHistory.isNotEmpty()) {
                                 { clearHistoryRequest++ }
                             } else null,
-                        )
-                    }
-
-                    // Settings / open course: back is a floating live-blur glass button (content scrolls under it).
-                    val showFloatingBack = isPushedScreen
-                    AnimatedVisibility(
-                        visible = showFloatingBack,
-                        enter = fadeIn(tween(160)),
-                        exit = fadeOut(tween(120)),
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .statusBarsPadding()
-                            .padding(top = 12.dp, start = 12.dp),
-                    ) {
-                        val backHaze = LocalChromeHazeState.current
-                        GlassIconButton(
-                            icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Wróć",
-                            onClick = {
-                                if (state.currentDestination == AppDestination.COURSES) viewModel.selectCourse(null)
-                                else navigateBack()
-                            },
-                            size = 34.dp,
-                            hazeState = backHaze,
-                            enableLiveBlur = state.overlayBlurEnabled && backHaze != null &&
-                                PlatformInfo.supportsOverlayBlur && !PerfFlags.noBlur,
                         )
                     }
 
@@ -1003,6 +981,8 @@ private fun ScreenContent(
 @Composable
 internal fun PhoneFloatingTopActions(
     showBell: Boolean,
+    showSettings: Boolean = true,
+    onBack: (() -> Unit)? = null,
     unseenNotificationsCount: Int,
     hasPendingUpdate: Boolean,
     liveBlurEnabled: Boolean,
@@ -1057,7 +1037,7 @@ internal fun PhoneFloatingTopActions(
                 }
             }
         }
-        Box {
+        if (showSettings) Box(modifier = Modifier.padding(end = if (onBack != null) 6.dp else 0.dp)) {
             GlassIconButton(
                 icon = Icons.Outlined.Settings,
                 contentDescription = "Ustawienia",
@@ -1069,6 +1049,16 @@ internal fun PhoneFloatingTopActions(
             if (hasPendingUpdate) {
                 UpdateDotBadge(modifier = Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp))
             }
+        }
+        if (onBack != null) {
+            GlassIconButton(
+                icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = "Wróć",
+                onClick = onBack,
+                size = 34.dp,
+                hazeState = chromeHaze,
+                enableLiveBlur = liveBlur,
+            )
         }
     }
 }
@@ -1677,10 +1667,11 @@ private fun navBadgeCountFor(destination: AppDestination, state: PolslHubUiState
 
 /** Space reserved at the end of screen headers for the floating top-right cluster (phone only). */
 private fun compactTopEndReserveFor(destination: AppDestination, isWide: Boolean, courseDetailOpen: Boolean = false): Dp = when {
-    isWide || courseDetailOpen -> 0.dp
-    destination == AppDestination.SETTINGS || destination == AppDestination.TIMETABLE -> 0.dp
+    isWide -> 0.dp
+    courseDetailOpen || destination == AppDestination.SETTINGS -> (34 + 6 + 6).dp
+    destination == AppDestination.TIMETABLE -> 0.dp
     else -> {
-        val buttons = 2
+        val buttons = if (destination == AppDestination.CHANGES) 3 else 2
         (34 * buttons + 6 * (buttons - 1) + 6).dp
     }
 }
