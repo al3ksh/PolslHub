@@ -512,6 +512,10 @@ fun GlassIconButton(
                 shape = CircleShape,
                 enableLiveBlur = enableLiveBlur,
                 fallbackTint = resolvedTint,
+                // Haze only samples inside the effect bounds, so a 28dp radius on a ~34dp circle
+                // averages everything into a flat fill (looks solid). Scale the radius to the button.
+                blurRadius = (size.value * 0.28f).coerceIn(6f, 28f).dp,
+                liveBlurTintAlpha = if (colors.isLight) 0.34f else 0.26f,
             )
             .interactiveClick(enabled = enabled && !isLoading) {
                 focusManager.clearFocus(force = true)
