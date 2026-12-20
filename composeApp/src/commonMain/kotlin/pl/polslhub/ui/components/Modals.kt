@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,6 +36,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -614,20 +618,6 @@ fun InlineLessonNoteCard(
                     ),
                 )
             }
-            if (!editing) {
-                GlassPill(
-                    onClick = { editing = true },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = if (linkedNote == null) "Dodaj" else "Edytuj",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = colors.accent,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                    )
-                }
-            }
         }
 
         if (!editing) {
@@ -648,27 +638,21 @@ fun InlineLessonNoteCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (expanded && openNote != null) {
-                    Text(
-                        text = "Otwórz w Notatkach",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            color = colors.accent,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .interactiveClick { openNote(linkedNote.id) }
-                            .padding(vertical = 4.dp),
-                    )
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    NoteTextAction("Edytuj", Icons.Outlined.Edit) { editing = true }
+                    if (openNote != null) {
+                        NoteTextAction("Otwórz w Notatkach", Icons.AutoMirrored.Outlined.OpenInNew) {
+                            openNote(linkedNote.id)
+                        }
+                    }
                 }
             } else {
-                Text(
-                    text = "Dodaj notatkę do tych zajęć",
-                    style = MaterialTheme.typography.bodyMedium.copy(color = colors.textTertiary),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .interactiveClick { editing = true },
-                )
+                NoteTextAction("Dodaj notatkę", Icons.Outlined.Add) { editing = true }
             }
         } else {
             val bodyFocusRequester = remember { FocusRequester() }
@@ -730,6 +714,34 @@ fun InlineLessonNoteCard(
                 )
             }
         }
+    }
+}
+
+/** Small flat accent text action (icon + label), no filled background. */
+@Composable
+private fun NoteTextAction(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    val colors = LocalPolslColors.current
+    Row(
+        modifier = Modifier
+            .pointerHoverIcon(PointerIcon.Hand)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(14.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge.copy(
+                color = colors.accent,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            maxLines = 1,
+        )
     }
 }
 

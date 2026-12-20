@@ -33,6 +33,7 @@ fun <T> SubtleSegmentSwitch(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     itemHorizontalPadding: Dp = 14.dp,
+    onReselect: ((T) -> Unit)? = null,
 ) {
     val colors = LocalPolslColors.current
     val glassBevel = remember(colors.isLight, colors.textPrimary) { floatingGlassBevel(colors) }
@@ -66,7 +67,7 @@ fun <T> SubtleSegmentSwitch(
                             Modifier
                         },
                     )
-                    .interactiveClick { if (!isSelected) onSelect(value) }
+                    .interactiveClick { if (!isSelected) onSelect(value) else onReselect?.invoke(value) }
                     .padding(horizontal = itemHorizontalPadding, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {

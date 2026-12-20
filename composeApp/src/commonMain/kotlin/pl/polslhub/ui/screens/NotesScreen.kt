@@ -79,6 +79,7 @@ import pl.polslhub.ui.components.GlassActionButton
 import pl.polslhub.ui.components.GlassDialog
 import pl.polslhub.ui.components.EmptyState
 import pl.polslhub.ui.components.SubtleSearchField
+import pl.polslhub.ui.components.SubtleSegmentSwitch
 import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.platform.PlatformInfo
 import pl.polslhub.ui.theme.LocalChromeHazeState
@@ -236,42 +237,20 @@ fun NotesScreen(
 
             if (state.notes.isNotEmpty()) {
                 item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        FilterChipPill(
-                            label = "Wszystkie",
-                            selected = quickFilter == NotesQuickFilter.ALL && courseFilter == null,
-                            onClick = {
-                                quickFilter = NotesQuickFilter.ALL
-                                courseFilter = null
-                            },
-                        )
-                        FilterChipPill(
-                            label = "Przypięte",
-                            selected = quickFilter == NotesQuickFilter.PINNED,
-                            onClick = {
-                                quickFilter = if (quickFilter == NotesQuickFilter.PINNED) {
-                                    NotesQuickFilter.ALL
-                                } else {
-                                    NotesQuickFilter.PINNED
-                                }
-                            },
-                        )
-                        availableCourseTags.forEach { tag ->
-                            FilterChipPill(
-                                label = tag,
-                                selected = courseFilter.equals(tag, ignoreCase = true),
-                                onClick = {
-                                    courseFilter = if (courseFilter.equals(tag, ignoreCase = true)) null else tag
-                                },
-                            )
-                        }
-                    }
+                    NotesFilterSwitch(
+                        pinnedOnly = quickFilter == NotesQuickFilter.PINNED,
+                        courseFilter = courseFilter,
+                        courseTags = availableCourseTags,
+                        onAll = {
+                            quickFilter = NotesQuickFilter.ALL
+                            courseFilter = null
+                        },
+                        onPinned = {
+                            quickFilter = NotesQuickFilter.PINNED
+                            courseFilter = null
+                        },
+                        onCourse = { courseFilter = it },
+                    )
                 }
             }
 
@@ -829,6 +808,58 @@ private fun CoursePickerRow(name: String, selected: Boolean, muted: Boolean, onC
         if (selected) {
             Spacer(Modifier.width(8.dp))
             Icon(Icons.Outlined.Check, null, tint = colors.accent, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+private enum class NotesFilterSegment { ALL, PINNED, COURSE }
+
+/** Notes filters as the same quiet segmented track used in Grades: Wszystkie | Przypięte | Przedmiot ▾. */
+@Composable
+private fun NotesFilterSwitch(
+    pinnedOnly: Boolean,
+    courseFilter: String?,
+    courseTags: List<String>,
+    onAll: () -> Unit,
+    onPinned: () -> Unit,
+    onCourse: (String?) -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val selected = when {
+        courseFilter != null -> NotesFilterSegment.COURSE
+        pinnedOnly -> NotesFilterSegment.PINNED
+        else -> NotesFilterSegment.ALL
+    }
+    val courseLabel = (courseFilter?.let { if (it.length > 18) it.take(17) + "…" else it } ?: "Przedmiot") + " ▾"
+    val options = buildList {
+        add(NotesFilterSegment.ALL to "Wszystkie")
+        add(NotesFilterSegment.PINNED to "Przypięte")
+        if (courseTags.isNotEmpty()) add(NotesFilterSegment.COURSE to courseLabel)
+    }
+    Box {
+        SubtleSegmentSwitch(
+            options = options,
+            selected = selected,
+            onSelect = {
+                when (it) {
+                    NotesFilterSegment.ALL -> onAll()
+                    NotesFilterSegment.PINNED -> onPinned()
+                    NotesFilterSegment.COURSE -> menuOpen = true
+                }
+            },
+            onReselect = { if (it == NotesFilterSegment.COURSE) menuOpen = true },
+            itemHorizontalPadding = 12.dp,
+        )
+        androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            courseTags.forEach { tag ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(tag) },
+                    onClick = {
+                        menuOpen = false
+                        onCourse(tag)
+                    },
+                )
+            }
         }
     }
 }
