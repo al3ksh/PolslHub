@@ -91,6 +91,38 @@ class NotesRepositoryTest {
     }
 
     @Test
+    fun editingExistingNoteUpdatesFieldsAndTimestampInPlace() = runTest {
+        val db = createPolslHubDatabase(InMemoryDatabaseDriverFactory())
+        var nowMs = 1_795_000_000_000L
+        val repo = NotesRepository(
+            database = db,
+            secretStore = InMemoryNotesSecretStore(),
+            syncClient = NotesSyncClient(HttpClient(MockEngine { respond("[]", HttpStatusCode.OK) })),
+            clockMillis = { nowMs },
+        )
+        val original = repo.saveNote(title = "Stary", body = "treść", courseId = "A", courseName = "Kurs A")
+        nowMs += 5_000L
+        val edited = repo.saveNote(
+            id = original.id,
+            title = "  Nowy tytuł ",
+            body = "nowa treść",
+            courseId = "B",
+            courseName = "Kurs B",
+        )
+
+        assertEquals(original.id, edited.id)
+        assertEquals(1, repo.getActiveNotes().size)
+        val stored = repo.getNoteById(original.id)
+        assertNotNull(stored)
+        assertEquals("Nowy tytuł", stored.title)
+        assertEquals("nowa treść", stored.body)
+        assertEquals("B", stored.courseId)
+        assertEquals("Kurs B", stored.courseName)
+        assertEquals(nowMs, stored.updatedAtEpochMs)
+        assertNull(stored.syncedAtEpochMs)
+    }
+
+    @Test
     fun mergeNotesUsesLastWriteWinsAndPrefersNonDeletedOnTie() {
         val local = listOf(
             StudentNote(id = "a", title = "Local New", body = "L", updatedAtEpochMs = 200L),
