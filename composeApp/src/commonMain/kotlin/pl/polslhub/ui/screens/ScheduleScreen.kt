@@ -177,6 +177,7 @@ import dev.chrisbanes.haze.hazeSource
 import pl.polslhub.ui.components.LocalOverlayHazeState
 import pl.polslhub.ui.components.overlayCard
 import pl.polslhub.ui.components.rememberOverlayBlur
+import pl.polslhub.ui.theme.LocalBottomChromePadding
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.util.DateTimeFormatters
@@ -342,6 +343,10 @@ fun ScheduleScreen(
 
     // Phone Day timeline scroll -> LargeTitleHeader collapse. Only read in layout/draw lambdas.
     val headerCollapse = remember { mutableFloatStateOf(0f) }
+    val phoneBottomPadding = maxOf(
+        contentBottomPadding.calculateBottomPadding(),
+        LocalBottomChromePadding.current,
+    )
     fun shiftPeriod(dir: Int) = onShiftDays(dir * if (state.scheduleMode == ScheduleViewMode.WEEK) 7 else 1)
     val rootFocus = remember { FocusRequester() }
     LaunchedEffect(isWide) {
@@ -399,7 +404,8 @@ fun ScheduleScreen(
                 end = if (isWide) 24.dp else 12.dp,
                 // Phone: the 38dp toolbar row is centered on the 34dp floating cluster (top 12dp) -> 10dp.
                 top = if (isWide) 14.dp else 10.dp,
-                bottom = contentBottomPadding.calculateBottomPadding(),
+                // Phone: no outer bottom padding so scrolled content passes underneath the floating glass pill.
+                bottom = if (isWide) contentBottomPadding.calculateBottomPadding() else 0.dp,
             ),
         verticalArrangement = Arrangement.spacedBy(if (isWide) 8.dp else 10.dp),
     ) {
@@ -481,7 +487,10 @@ fun ScheduleScreen(
 
         if (!isPreviewing && !state.isUsosLoggedIn && state.activePlanLessons.isEmpty() && state.activePlan?.id == "me") {
             Box(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(bottom = if (isWide) 0.dp else phoneBottomPadding),
                 contentAlignment = Alignment.Center,
             ) {
                 EmptyState(
@@ -590,6 +599,7 @@ fun ScheduleScreen(
                                 onAssignmentClick = onInspectAssignment,
                                 onAddNote = { lesson -> onInspectLesson(lesson) },
                                 onOpenCourse = weekOpenCourse,
+                                bottomContentPadding = phoneBottomPadding,
                             )
                         } else {
                             val dayLessonsOfPage = lessonsByDay[pageDate].orEmpty()
@@ -618,6 +628,7 @@ fun ScheduleScreen(
                                 nextLessonHint = if (dayLessonsOfPage.isEmpty()) {
                                     nextLessonDayHint(pageDate, state.todayDate, lessonsByDay)
                                 } else null,
+                                bottomContentPadding = phoneBottomPadding,
                             )
                         }
                     }
@@ -1370,6 +1381,7 @@ private fun PhoneWeekOverviewGrid(
     onAssignmentClick: (MoodleAssignment) -> Unit,
     onAddNote: (Lesson) -> Unit = {},
     onOpenCourse: ((Lesson) -> Unit)? = null,
+    bottomContentPadding: Dp = LocalBottomChromePadding.current,
 ) {
     val colors = LocalPolslColors.current
     val density = LocalDensity.current
@@ -1432,7 +1444,7 @@ private fun PhoneWeekOverviewGrid(
 
     GlassGroupCard(
         modifier = Modifier.fillMaxSize(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 0.dp, bottomEnd = 0.dp),
         tint = colors.surfaceGlass,
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -1591,7 +1603,8 @@ private fun PhoneWeekOverviewGrid(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .verticalScroll(scrollVertical),
+                        .verticalScroll(scrollVertical)
+                        .padding(bottom = bottomContentPadding + 12.dp),
                 ) {
                     // Compact Left Hour Ruler
                     Box(

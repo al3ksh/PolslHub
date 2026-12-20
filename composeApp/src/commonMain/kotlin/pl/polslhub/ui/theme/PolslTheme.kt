@@ -410,6 +410,8 @@ object PerfFlags {
 val LocalBackdropHazeState = compositionLocalOf<HazeState?> { null }
 val LocalChromeHazeState = compositionLocalOf<HazeState?> { null }
 val LocalCompactTopEndReserve = compositionLocalOf { 0.dp }
+/** Bottom inset occupied by floating phone chrome (pill + gap + system nav bar) for scroll contentPadding. */
+val LocalBottomChromePadding = compositionLocalOf { 0.dp }
 
 object PolslShapes {
     val Card: Shape = RoundedCornerShape(22.dp)

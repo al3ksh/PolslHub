@@ -924,7 +924,6 @@ private fun MailReaderPane(
         modifier = modifier
             .padding(
                 top = if (showBackButton) 12.dp else 0.dp,
-                bottom = if (showBackButton) contentBottomPadding.calculateBottomPadding() else 0.dp,
             ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -969,7 +968,12 @@ private fun MailReaderPane(
                     .verticalScroll(scrollState)
                     .padding(
                         when {
-                            showBackButton -> PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                            showBackButton -> PaddingValues(
+                                start = 4.dp,
+                                end = 4.dp,
+                                top = 6.dp,
+                                bottom = contentBottomPadding.calculateBottomPadding() + 18.dp,
+                            )
                             flat -> PaddingValues(
                                 start = 28.dp,
                                 end = 28.dp,

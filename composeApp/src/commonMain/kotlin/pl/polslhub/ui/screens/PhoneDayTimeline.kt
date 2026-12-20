@@ -67,6 +67,7 @@ import pl.polslhub.ui.components.roomForClipboard
 import pl.polslhub.ui.components.shortLocation
 import pl.polslhub.ui.components.shortTeachers
 import pl.polslhub.ui.components.typeTagLabel
+import pl.polslhub.ui.theme.LocalBottomChromePadding
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.util.DateTimeFormatters
 
@@ -143,11 +144,12 @@ internal fun PhoneDayTimeline(
     /** One-shot request to scroll the (today) timeline to the live / next lesson. */
     scrollToNow: Boolean = false,
     onScrollToNowConsumed: () -> Unit = {},
+    bottomContentPadding: Dp = LocalBottomChromePadding.current,
 ) {
     if (dayLessons.isEmpty() && dayAssignments.isEmpty()) {
         val latestEmpty by rememberUpdatedState(onCollapse)
         LaunchedEffect(active) { if (active) latestEmpty?.invoke(0f) }
-        FreeDayState(hint = nextLessonHint, selectedDate = selectedDate)
+        FreeDayState(hint = nextLessonHint, selectedDate = selectedDate, bottomPadding = bottomContentPadding)
         return
     }
     val isToday = selectedDate == todayDate
@@ -179,7 +181,7 @@ internal fun PhoneDayTimeline(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 6.dp, bottom = 12.dp),
+        contentPadding = PaddingValues(top = 6.dp, bottom = bottomContentPadding + 12.dp),
     ) {
         if (dayAssignments.isNotEmpty()) {
             item(key = "moodle_banner") {
@@ -248,11 +250,12 @@ internal fun lessonLongPressActions(
 
 /** Calm empty day: no card, a random student illustration, "Wolne", its caption and a hint about the next lesson day. */
 @Composable
-private fun FreeDayState(hint: String?, selectedDate: LocalDate) {
+private fun FreeDayState(hint: String?, selectedDate: LocalDate, bottomPadding: Dp = 0.dp) {
     EmptyDayPhoneState(
         art = rememberEmptyDayArt(selectedDate),
         title = "Wolne",
         hint = hint,
+        modifier = Modifier.padding(bottom = bottomPadding),
     )
 }
 

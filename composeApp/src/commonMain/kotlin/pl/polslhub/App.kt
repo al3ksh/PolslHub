@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -128,6 +129,7 @@ import pl.polslhub.ui.screens.ScheduleScreen
 import pl.polslhub.ui.screens.SettingsScreen
 import pl.polslhub.ui.screens.findLinkedNoteForLesson
 import pl.polslhub.ui.util.DateTimeFormatters
+import pl.polslhub.ui.theme.LocalBottomChromePadding
 import pl.polslhub.ui.theme.LocalChromeHazeState
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.theme.LocalPolslColors
@@ -340,9 +342,16 @@ fun App(
             // Disable Haze capture on the Android Mail WebView screen so hardware-accelerated
             // native WebView is never recorded into an offscreen RenderNode.
             val useChromeHaze = !isWide && state.currentDestination != AppDestination.MAIL
+            // Pill (~60dp) + bottom margin (10dp) + breathing gap (22dp) + system nav/gesture bar inset.
+            val phoneBottomChromePadding = if (!isWide) {
+                92.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            } else {
+                0.dp
+            }
 
             CompositionLocalProvider(
                 LocalChromeHazeState provides if (useChromeHaze) chromeHazeState else null,
+                LocalBottomChromePadding provides phoneBottomChromePadding,
             ) {
                 // Layer 0: Frosted organic backdrop (Haze capture enabled only on compact phone layout)
                 Box(
@@ -400,7 +409,7 @@ fun App(
                                 state = effectiveState,
                                 isWide = false,
                                 useDockedLessonInspector = false,
-                                contentBottomPadding = PaddingValues(bottom = 92.dp),
+                                contentBottomPadding = PaddingValues(bottom = phoneBottomChromePadding),
                                 viewModel = viewModel,
                                 container = container,
                                 onSettingsBack = navigateBack,
