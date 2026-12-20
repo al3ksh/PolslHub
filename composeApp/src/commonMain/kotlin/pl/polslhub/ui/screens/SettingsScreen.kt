@@ -36,11 +36,13 @@ import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Mail
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.RadioButtonChecked
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import pl.polslhub.app.AppContainer
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.config.AppBuildConfig
+import pl.polslhub.demo.DemoModeSupport
 import pl.polslhub.model.MoodleInstance
 import pl.polslhub.model.Plan
 import pl.polslhub.model.PlanKind
@@ -126,6 +129,9 @@ fun SettingsScreen(
     onClearNotesSyncToken: () -> Unit = {},
     onReopenOnboarding: () -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
+    onEnterDemoMode: (() -> Unit)? = null,
+    onExitDemoMode: (() -> Unit)? = null,
+    onSimulateDemoNotification: (() -> Unit)? = null,
 ) {
     val colors = LocalPolslColors.current
     var showApiKeysDialog by remember { mutableStateOf(false) }
@@ -358,6 +364,7 @@ fun SettingsScreen(
                         selectedPreset = state.themePreset,
                         isWide = isWide,
                         onSelectTheme = onSelectTheme,
+                        allowIconSwitch = !state.isDemoMode,
                     )
                     if (PlatformInfo.hasOverlayBlurSetting) {
                         SwitchRow(
@@ -627,6 +634,44 @@ fun SettingsScreen(
                         iconTint = colors.textSecondary,
                         onClick = onReopenOnboarding,
                     )
+                    if (DemoModeSupport.isAvailable && (state.isDemoMode || onEnterDemoMode != null)) {
+                        SettingsDivider()
+                        if (state.isDemoMode) {
+                            SettingsRow(
+                                title = "Tryb demo (dev)",
+                                subtitle = "Aktywny · fikcyjne dane lokalne (brak sieci)",
+                                icon = Icons.Outlined.Science,
+                                iconTint = colors.accentAmber,
+                                trailing = onExitDemoMode?.let { exit ->
+                                    {
+                                        GlassActionButton(
+                                            text = "Wyjdź z trybu demo",
+                                            onClick = exit,
+                                            compact = true,
+                                        )
+                                    }
+                                },
+                            )
+                            if (onSimulateDemoNotification != null) {
+                                SettingsDivider()
+                                SettingsRow(
+                                    title = "Symuluj powiadomienie",
+                                    subtitle = "Wysyła prawdziwe powiadomienie z fikcyjnych danych",
+                                    icon = Icons.Outlined.NotificationsActive,
+                                    iconTint = colors.accent,
+                                    onClick = onSimulateDemoNotification,
+                                )
+                            }
+                        } else if (onEnterDemoMode != null) {
+                            SettingsRow(
+                                title = "Tryb demo (dev)",
+                                subtitle = "Przeglądaj aplikację na fikcyjnych danych bez logowania",
+                                icon = Icons.Outlined.Science,
+                                iconTint = colors.accentAmber,
+                                onClick = onEnterDemoMode,
+                            )
+                        }
+                    }
                     if (state.update.supported) {
                         if (showUpdateCard) {
                             SettingsDivider()
@@ -850,16 +895,28 @@ private fun ProfileCard(
             }
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = displayName,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        color = colors.textPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (state.isDemoMode) {
+                        GlassBadge(
+                            text = "DEMO",
+                            backgroundColor = colors.accentAmber.copy(alpha = if (colors.isLight) 0.18f else 0.28f),
+                            textColor = if (colors.isLight) colors.accentAmber else colors.textPrimary,
+                        )
+                    }
+                }
                 Text(
                     text = status,
                     style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary, fontSize = 13.sp),

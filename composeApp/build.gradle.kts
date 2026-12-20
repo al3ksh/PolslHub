@@ -233,6 +233,10 @@ android {
         }
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -261,6 +265,11 @@ compose.desktop {
         // Touchpad pager diagnostics: env POLSLHUB_TOUCHPAD_LOG=1 (inherited by the forked JVM) or -Ppolslhub.touchpadLog=1.
         if (providers.gradleProperty("polslhub.touchpadLog").orNull == "1") {
             jvmArgs += "-DPOLSLHUB_TOUCHPAD_LOG=1"
+        }
+        // Developer demo mode: env POLSLHUB_DEMO=1 (inherited by the forked JVM) or -Ppolslhub.demo=1.
+        // Packaged desktop builds ignore this flag at runtime (jpackage.app-path check).
+        if (providers.gradleProperty("polslhub.demo").orNull == "1") {
+            jvmArgs += "-DPOLSLHUB_DEMO=1"
         }
         val jpackageJavaHome = providers.gradleProperty("polslhub.jpackage.javaHome")
             .orElse(providers.environmentVariable("JPACKAGE_JAVA_HOME"))

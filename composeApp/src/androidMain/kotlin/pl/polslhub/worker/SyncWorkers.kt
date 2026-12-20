@@ -3,6 +3,7 @@ package pl.polslhub.worker
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import pl.polslhub.demo.DemoModeSession
 import pl.polslhub.platform.BackgroundSyncRegistry
 import pl.polslhub.platform.SyncTrigger
 import pl.polslhub.widget.refreshNextLessonsWidget
@@ -15,6 +16,7 @@ class PolslSyncWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
+        if (DemoModeSession.isDemoActive) return Result.success()
         return try {
             BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_SCHEDULE)
             refreshNextLessonsWidget(applicationContext)
@@ -34,6 +36,7 @@ class DailyGradesAndDeadlinesWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
+        if (DemoModeSession.isDemoActive) return Result.success()
         return try {
             BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_DAILY)
             refreshNextLessonsWidget(applicationContext)
@@ -52,6 +55,7 @@ class GlanceWidgetRefreshWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
+        if (DemoModeSession.isDemoActive) return Result.success()
         return try {
             refreshNextLessonsWidget(applicationContext)
             Result.success()

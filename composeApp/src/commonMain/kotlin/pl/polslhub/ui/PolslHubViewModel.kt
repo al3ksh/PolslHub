@@ -1,6 +1,10 @@
 package pl.polslhub.ui
 
 import pl.polslhub.config.AppBuildConfig
+import pl.polslhub.demo.DemoDataSeeder
+import pl.polslhub.demo.DemoModeSupport
+import pl.polslhub.platform.NotificationBridge
+import pl.polslhub.platform.NotificationChannelKind
 import pl.polslhub.update.UpdateController
 import pl.polslhub.update.UpdateUiState
 import pl.polslhub.platform.NotificationPreferences
@@ -250,6 +254,9 @@ data class PolslHubUiState(
     // First-run setup ("strefa setupu")
     val showOnboarding: Boolean = false,
 
+    // Developer demo mode (isolated fake data, debug/dev runs only)
+    val isDemoMode: Boolean = false,
+
     // In-app updater (GitHub Releases)
     val update: UpdateUiState = UpdateUiState(currentVersion = AppBuildConfig.VERSION),
 )
@@ -287,6 +294,7 @@ class PolslHubViewModel(
             autostartAvailable = DesktopAutostart.isAvailable,
             autostartEnabled = DesktopAutostart.isEnabled(),
             crstestsScopeMissing = container.getCrstestsScopeMissing(),
+            isDemoMode = container.isDemoMode,
         ),
     )
     val uiState: StateFlow<PolslHubUiState> = _uiState.asStateFlow()
@@ -299,6 +307,7 @@ class PolslHubViewModel(
     private var previewJob: Job? = null
     private var pendingNotificationSelectJob: Job? = null
     private var onboardingDecided = false
+    private var demoNotificationIndex = 0
 
     private val updateController = UpdateController(
         scope = scope,
@@ -330,8 +339,17 @@ class PolslHubViewModel(
         scope.launch { updateController.state.collect { u -> _uiState.update { it.copy(update = u) } } }
     }
 
-    fun autoCheckForUpdates() = updateController.autoCheck()
-    fun checkForUpdatesNow() = updateController.checkNow()
+    fun autoCheckForUpdates() {
+        if (container.isDemoMode) return
+        updateController.autoCheck()
+    }
+    fun checkForUpdatesNow() {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: sprawdzanie aktualizacji jest wyłączone.")
+            return
+        }
+        updateController.checkNow()
+    }
     fun setAutoCheckUpdates(enabled: Boolean) = updateController.setAutoCheckEnabled(enabled)
     fun skipUpdateVersion() = updateController.skipVersion()
     fun showUpdateDetails(show: Boolean) = updateController.showDetails(show)
@@ -531,6 +549,7 @@ class PolslHubViewModel(
     }
 
     private suspend fun fetchAndCacheUsosUserName() {
+        if (container.isDemoMode) return
         runCatching {
             val user = container.usosApiClient.getCurrentUser()
             val display = user.fullDisplayName().takeIf { it.isNotBlank() }
@@ -732,6 +751,49 @@ class PolslHubViewModel(
         )
     }
 
+    /**
+     * Developer demo action: records a fake notification into the local history and emits a real
+     * platform notification so tapping behavior and appearance can be tested offline.
+     */
+    fun simulateDemoNotification() {
+        if (!DemoModeSupport.isAvailable || !container.isDemoMode) return
+        val samples = DemoDataSeeder.simulatedNotifications
+        val sample = samples[demoNotificationIndex % samples.size]
+        val notificationId = DemoDataSeeder.SIMULATED_NOTIFICATION_ID_BASE + (demoNotificationIndex % samples.size)
+        demoNotificationIndex++
+        val nowMs = clockMillis()
+        val historyTarget = when (sample.channel) {
+            NotificationChannelKind.PLAN_CHANGES, NotificationChannelKind.LESSONS -> "timetable"
+            NotificationChannelKind.GRADES, NotificationChannelKind.TESTS -> "grades"
+            NotificationChannelKind.DEADLINES -> "deadlines"
+            NotificationChannelKind.MAIL -> "mail"
+        }
+        container.notificationHistory.record(
+            channel = sample.channel,
+            title = sample.title,
+            body = sample.body,
+            timestampMs = nowMs,
+            target = historyTarget,
+        )
+        val nb = container.platformBridge as? NotificationBridge
+        if (nb != null) {
+            nb.showNotification(
+                title = sample.title,
+                body = sample.body,
+                notificationId = notificationId,
+                channel = sample.channel,
+                targetId = sample.targetId,
+            )
+        } else {
+            container.platformBridge.showNotification(
+                title = sample.title,
+                body = sample.body,
+                notificationId = notificationId,
+            )
+        }
+        showBanner("Wysłano symulowane powiadomienie: ${sample.title}")
+    }
+
     /** Navigates to a notification's destination tab and optionally selects/inspects its item. */
     fun openNotificationTarget(
         destination: AppDestination,
@@ -866,6 +928,10 @@ class PolslHubViewModel(
     // -------------------------------------------------------------------------
 
     fun syncAllNow() {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: wszystkie dane są lokalne (brak połączenia z siecią).")
+            return
+        }
         if (_uiState.value.isSyncing) return
         scope.launch {
             _uiState.update { it.copy(isSyncing = true) }
@@ -994,6 +1060,10 @@ class PolslHubViewModel(
     // -------------------------------------------------------------------------
 
     fun startUsosLogin(forcePinMode: Boolean = false) {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: logowanie do USOS jest wyłączone.")
+            return
+        }
         cancelPendingOAuthSession()
         scope.launch {
             if (!container.oauthClient.hasConsumerCredentials()) {
@@ -1212,6 +1282,10 @@ class PolslHubViewModel(
     }
 
     fun refreshGrades() {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: oceny są lokalne (brak połączenia z siecią).")
+            return
+        }
         if (_uiState.value.isSyncing) return
         scope.launch {
             _uiState.update { it.copy(isSyncing = true) }
@@ -1281,6 +1355,10 @@ class PolslHubViewModel(
     }
 
     fun refreshCrstests() {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: sprawdziany są lokalne (brak połączenia z siecią).")
+            return
+        }
         if (_uiState.value.isSyncing) return
         scope.launch {
             _uiState.update { it.copy(isSyncing = true) }
@@ -1403,6 +1481,10 @@ class PolslHubViewModel(
     }
 
     fun searchTeachers() {
+        if (container.isDemoMode) {
+            _uiState.update { it.copy(teacherSearchError = "Tryb demo: wyszukiwanie prowadzących jest wyłączone.") }
+            return
+        }
         val query = _uiState.value.teacherQuery.trim()
         if (query.length < 2) {
             _uiState.update { it.copy(teacherSearchError = "Wpisz co najmniej 2 znaki nazwiska.") }
@@ -1432,6 +1514,10 @@ class PolslHubViewModel(
     }
 
     fun loadBuildings(preferredBuildingName: String? = null) {
+        if (container.isDemoMode) {
+            _uiState.update { it.copy(roomSearchError = "Tryb demo: wyszukiwanie sal jest wyłączone.") }
+            return
+        }
         scope.launch {
             _uiState.update { it.copy(isLoadingBuildings = true, roomSearchError = null) }
             container.usosRepository.getBuildings()
@@ -1475,6 +1561,10 @@ class PolslHubViewModel(
     }
 
     fun selectBuilding(buildingId: String) {
+        if (container.isDemoMode) {
+            _uiState.update { it.copy(roomSearchError = "Tryb demo: wyszukiwanie sal jest wyłączone.") }
+            return
+        }
         _uiState.update { it.copy(selectedBuildingId = buildingId, isLoadingRooms = true, roomSearchError = null) }
         scope.launch {
             container.usosRepository.getBuildingRooms(buildingId)
@@ -1499,6 +1589,10 @@ class PolslHubViewModel(
 
     /** Shows a lecturer's timetable read-only, without adding it to the saved plans. */
     fun previewLecturerPlan(teacher: UsosTeacherSearchItem) {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: podgląd obcych planów wymaga połączenia z USOS.")
+            return
+        }
         previewJob?.cancel()
         _uiState.update {
             it.copy(
@@ -1574,6 +1668,10 @@ class PolslHubViewModel(
     }
 
     fun addGroupPlan(unitId: String, groupNumberText: String, displayName: String) {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: dodawanie planów z USOS jest wyłączone.")
+            return
+        }
         val groupNo = groupNumberText.trim().toIntOrNull()
         if (unitId.isBlank() || groupNo == null || groupNo <= 0) {
             showBanner("Podaj poprawne ID jednostki (unit_id) oraz numer grupy.", isError = true)
@@ -1590,6 +1688,10 @@ class PolslHubViewModel(
     }
 
     private fun syncSinglePlan(planId: String, successPrefix: String) {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: synchronizacja planu jest wyłączona.")
+            return
+        }
         scope.launch {
             _uiState.update { it.copy(isSyncing = true) }
             try {
@@ -1635,6 +1737,10 @@ class PolslHubViewModel(
         username: String,
         password: String,
     ) {
+        if (container.isDemoMode) {
+            _uiState.update { it.copy(moodleLoginError = "Tryb demo: logowanie do Moodle jest wyłączone.") }
+            return
+        }
         if (_uiState.value.isMoodleLoginSubmitting) return
         scope.launch {
             _uiState.update { it.copy(isMoodleLoginSubmitting = true, moodleLoginError = null) }
@@ -1668,6 +1774,10 @@ class PolslHubViewModel(
     }
 
     fun syncMoodleInstance(instanceId: String) {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: dane Moodle są lokalne (brak połączenia z siecią).")
+            return
+        }
         scope.launch {
             _uiState.update { it.copy(isSyncing = true) }
             try {
@@ -1788,6 +1898,10 @@ class PolslHubViewModel(
         courseId: Long,
         silentOnError: Boolean,
     ) {
+        if (container.isDemoMode) {
+            if (!silentOnError) showBanner("Tryb demo: materiały kursu są lokalne.")
+            return
+        }
         val key = courseKey(instanceId, courseId)
         if (key in _uiState.value.loadingCourseKeys) return
         scope.launch {
@@ -1909,7 +2023,11 @@ class PolslHubViewModel(
         val instance = findMoodleInstanceForUrl(url)
         val wsFileUrl = instance?.let { toWebServiceFileUrl(url, it.baseUrl) }
         if (instance == null || wsFileUrl == null) {
-            container.platformBridge.openBrowser(url)
+            if (container.isDemoMode) {
+                showBanner("Tryb demo: link zewnętrzny nie został otwarty.")
+            } else {
+                container.platformBridge.openBrowser(url)
+            }
             return
         }
         val fileName = url.substringBefore('?').substringBefore('#')
@@ -2001,6 +2119,10 @@ class PolslHubViewModel(
     }
 
     fun startOutlookLogin(clientIdInput: String) {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: logowanie do Outlooka jest wyłączone.")
+            return
+        }
         val cleanClientId = clientIdInput.trim()
         if (cleanClientId.isEmpty()) {
             showBanner("Podaj identyfikator Client ID aplikacji Microsoft Entra.", isError = true)
@@ -2122,6 +2244,10 @@ class PolslHubViewModel(
     }
 
     fun refreshMail() {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: skrzynka pocztowa jest lokalna.")
+            return
+        }
         if (_uiState.value.isRefreshingMail) return
         scope.launch {
             _uiState.update { it.copy(isRefreshingMail = true) }
@@ -2166,10 +2292,10 @@ class PolslHubViewModel(
         _uiState.update {
             it.copy(
                 selectedMailMessage = message,
-                isLoadingMailBody = message.bodyText == null,
+                isLoadingMailBody = message.bodyText == null && !container.isDemoMode,
             )
         }
-        if (message.bodyText != null) return
+        if (message.bodyText != null || container.isDemoMode) return
 
         scope.launch {
             container.outlookRepository.fetchMessageBody(message.id)
@@ -2199,7 +2325,9 @@ class PolslHubViewModel(
         cancelPendingOAuth2Session()
         scope.launch {
             container.outlookRepository.logout(clearClientId = false)
-            OutlookWebViewSession.clear()
+            if (!container.isDemoMode) {
+                OutlookWebViewSession.clear()
+            }
             _uiState.update {
                 it.copy(
                     isOutlookLoggedIn = false,
@@ -2217,10 +2345,18 @@ class PolslHubViewModel(
     }
 
     fun openOutlookWeb() {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: Outlook Web jest wyłączony.")
+            return
+        }
         container.platformBridge.openBrowser(OUTLOOK_WEB_URL)
     }
 
     fun openMailInBrowser(webLink: String?) {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: link zewnętrzny nie został otwarty.")
+            return
+        }
         val url = webLink?.trim()?.takeIf {
             it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
         } ?: OUTLOOK_WEB_URL
@@ -2349,6 +2485,10 @@ class PolslHubViewModel(
     }
 
     fun syncNotesNow() {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: notatki są zapisywane tylko lokalnie.")
+            return
+        }
         if (_uiState.value.isNotesSyncing) return
         scope.launch {
             _uiState.update { it.copy(isNotesSyncing = true, lastNotesSyncError = null) }
@@ -2392,6 +2532,10 @@ class PolslHubViewModel(
     }
 
     fun setAutostartEnabled(enabled: Boolean) {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: zmiana autostartu jest wyłączona.")
+            return
+        }
         if (!DesktopAutostart.isAvailable) {
             _uiState.update {
                 it.copy(

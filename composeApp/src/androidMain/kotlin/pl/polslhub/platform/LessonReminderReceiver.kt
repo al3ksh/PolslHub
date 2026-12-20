@@ -5,11 +5,13 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import pl.polslhub.demo.DemoModeSession
 
 /** Fires a lesson reminder scheduled by [AndroidLessonReminderScheduler]. */
 class LessonReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION) return
+        if (DemoModeSession.isDemoActive) return
         val title = intent.getStringExtra(EXTRA_TITLE) ?: return
         val body = intent.getStringExtra(EXTRA_BODY).orEmpty()
         val id = intent.getIntExtra(EXTRA_ID, 0)

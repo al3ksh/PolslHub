@@ -51,6 +51,7 @@ import androidx.compose.material.icons.outlined.Mail
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Login
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,6 +73,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.polslhub.app.ThemePreset
+import pl.polslhub.demo.DemoModeSupport
 import pl.polslhub.platform.NotificationPreferences
 import pl.polslhub.platform.PlatformInfo
 import pl.polslhub.platform.supportsEmbeddedOutlookWebView
@@ -105,6 +107,7 @@ fun OnboardingScreen(
     onSetAutostart: (Boolean) -> Unit,
     onSendTestNotification: () -> Unit,
     onFinish: () -> Unit,
+    onEnterDemoMode: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPolslColors.current
@@ -217,7 +220,9 @@ fun OnboardingScreen(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
                     ) {
                         when (current) {
-                            OnboardingStep.WELCOME -> WelcomeStep()
+                            OnboardingStep.WELCOME -> WelcomeStep(
+                                onEnterDemoMode = if (DemoModeSupport.isAvailable && !state.isDemoMode) onEnterDemoMode else null,
+                            )
                             OnboardingStep.THEME -> ThemeStep(state.themePreset, onSelectTheme)
                             OnboardingStep.USOS -> UsosStep(state, onStartUsosLogin)
                             OnboardingStep.MOODLE -> MoodleStep(state, onOpenMoodleLogin)
@@ -306,7 +311,9 @@ fun OnboardingScreen(
 private val TOTAL_STEPS = OnboardingStep.entries.size
 
 @Composable
-private fun WelcomeStep() {
+private fun WelcomeStep(
+    onEnterDemoMode: (() -> Unit)? = null,
+) {
     StepHeader(
         step = OnboardingStep.WELCOME,
         title = "Witaj w PolslHub",
@@ -317,6 +324,21 @@ private fun WelcomeStep() {
     FeatureRow(3, Icons.Outlined.School, "Oceny i sprawdziany", "Wpisy z USOS w jednym miejscu, z informacją o nowościach.")
     FeatureRow(4, Icons.Outlined.TaskAlt, "Terminy i kursy Moodle", "Zadania z deadline'ami oraz materiały z kursów.")
     FeatureRow(5, Icons.Outlined.Mail, "Poczta i notatki", "Outlook studencki oraz własne notatki powiązane z zajęciami.", hairline = false)
+    if (DemoModeSupport.isAvailable && onEnterDemoMode != null) {
+        ActionSlot(6) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Start,
+            ) {
+                GlassActionButton(
+                    text = "Tryb demo (dev)",
+                    icon = Icons.Outlined.Science,
+                    onClick = onEnterDemoMode,
+                    compact = true,
+                )
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

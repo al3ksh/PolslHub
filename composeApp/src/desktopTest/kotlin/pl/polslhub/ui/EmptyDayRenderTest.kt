@@ -77,6 +77,12 @@ class EmptyDayRenderTest {
     fun rendersAllIllustrations() {
         val dir = File("build/empty-day-qa")
         assertEquals(8, EmptyDayIllustrations.size)
+        for (art in EmptyDayIllustrations) {
+            assertTrue(
+                !art.caption.contains("dziś", ignoreCase = true),
+                "Empty-day caption must be day-neutral (no 'dziś'): ${art.caption}",
+            )
+        }
         for (i in 0 until 8) {
             render(900, 300, i, phone = false, file = File(dir, "wide-${i + 1}.png"))
             render(380, 560, i, phone = true, file = File(dir, "phone-${i + 1}.png"))

@@ -91,6 +91,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import pl.polslhub.app.AppContainer
+import pl.polslhub.demo.DemoModeSupport
 import pl.polslhub.notes.NotesSyncMode
 import pl.polslhub.platform.PlatformBackHandler
 import pl.polslhub.platform.PlatformInfo
@@ -101,6 +102,7 @@ import pl.polslhub.ui.ScheduleViewMode
 import pl.polslhub.ui.UiBannerMessage
 import pl.polslhub.ui.screens.LocalModuleFileSave
 import pl.polslhub.ui.components.CommandPaletteDialog
+import pl.polslhub.ui.components.GlassBadge
 import pl.polslhub.ui.components.LocalOverlayHazeState
 import pl.polslhub.ui.components.supportsMailOverlayBlur
 import pl.polslhub.ui.components.overlaySurfaceColor
@@ -222,6 +224,8 @@ enum class AppDestination(
 fun App(
     container: AppContainer,
     viewModelOverride: PolslHubViewModel? = null,
+    onEnterDemoMode: (() -> Unit)? = null,
+    onExitDemoMode: (() -> Unit)? = null,
 ) {
     val viewModel = remember(container, viewModelOverride) { viewModelOverride ?: container.createViewModel() }
     DisposableEffect(viewModel, viewModelOverride) {
@@ -399,6 +403,8 @@ fun App(
                                     viewModel = viewModel,
                                     container = container,
                                     onSettingsBack = navigateBack,
+                                    onEnterDemoMode = onEnterDemoMode,
+                                    onExitDemoMode = onExitDemoMode,
                                 )
                             }
                         }
@@ -416,6 +422,8 @@ fun App(
                                 viewModel = viewModel,
                                 container = container,
                                 onSettingsBack = navigateBack,
+                                onEnterDemoMode = onEnterDemoMode,
+                                onExitDemoMode = onExitDemoMode,
                             )
                         }
                     }
@@ -598,6 +606,7 @@ fun App(
                     onSetAutostart = viewModel::setAutostartEnabled,
                     onSendTestNotification = viewModel::sendTestNotification,
                     onFinish = viewModel::completeOnboarding,
+                    onEnterDemoMode = if (DemoModeSupport.isAvailable && !state.isDemoMode) onEnterDemoMode else null,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -654,6 +663,8 @@ private fun ScreenContent(
     viewModel: PolslHubViewModel,
     container: AppContainer,
     onSettingsBack: () -> Unit,
+    onEnterDemoMode: (() -> Unit)? = null,
+    onExitDemoMode: (() -> Unit)? = null,
 ) {
     AnimatedContent(
         targetState = state.currentDestination,
@@ -855,6 +866,13 @@ private fun ScreenContent(
                     onClearNotesSyncToken = viewModel::clearNotesSyncToken,
                     onReopenOnboarding = viewModel::reopenOnboarding,
                     onOpenUrl = container.platformBridge::openBrowser,
+                    onEnterDemoMode = if (DemoModeSupport.isAvailable && !state.isDemoMode) onEnterDemoMode else null,
+                    onExitDemoMode = if (DemoModeSupport.isAvailable && state.isDemoMode) onExitDemoMode else null,
+                    onSimulateDemoNotification = if (DemoModeSupport.isAvailable && state.isDemoMode) {
+                        viewModel::simulateDemoNotification
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -1185,15 +1203,27 @@ private fun FlatNavigationSidebar(
             PolslHubGeometricEmblem(size = 26.dp)
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "PolslHub",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        color = colors.textPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    maxLines = 1,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "PolslHub",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = colors.textPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        maxLines = 1,
+                    )
+                    if (state.isDemoMode) {
+                        GlassBadge(
+                            text = "DEMO",
+                            backgroundColor = colors.accentAmber.copy(alpha = if (colors.isLight) 0.18f else 0.28f),
+                            textColor = if (colors.isLight) colors.accentAmber else colors.textPrimary,
+                        )
+                    }
+                }
                 if (brandSubtitle != null) {
                     Text(
                         text = brandSubtitle,

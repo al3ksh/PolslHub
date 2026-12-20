@@ -21,9 +21,9 @@ internal class EmptyDayArt(val caption: String, val image: ImageVector)
 internal val EmptyDayIllustrations: List<EmptyDayArt> by lazy {
     listOf(
         EmptyDayArt("Wolne. Skrzynka sama się nie wypije.", buildSkrzynka()),
-        EmptyDayArt("Dziś zajęcia tylko w klubie.", buildKlub()),
+        EmptyDayArt("Zajęcia tylko w klubie.", buildKlub()),
         EmptyDayArt("Zero zajęć. Pełen serial.", buildKanapa()),
-        EmptyDayArt("Budzik ma dziś wolne.", buildLozko()),
+        EmptyDayArt("Budzik ma wolne.", buildLozko()),
         EmptyDayArt("Czas nadrobić… albo nie.", buildKawa()),
         EmptyDayArt("Wolne. Hamak już rozwieszony.", buildHamak()),
         EmptyDayArt("Zero zajęć. Jeszcze jedna runda.", buildKonsola()),

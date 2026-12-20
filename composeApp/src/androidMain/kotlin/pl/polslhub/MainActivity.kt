@@ -28,6 +28,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,6 +39,8 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import pl.polslhub.app.ThemePreset
+import pl.polslhub.demo.DemoModeSession
+import pl.polslhub.demo.DemoModeSupport
 import pl.polslhub.platform.AndroidOAuthCallbackBus
 import pl.polslhub.platform.NotificationNavTarget
 import pl.polslhub.platform.NotificationTargetMapper
@@ -60,8 +63,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val container = (application as PolslHubApp).container
-        val initialPreset = container.getThemePreset()
+        val app = application as PolslHubApp
+        val initialPreset = app.container.getThemePreset()
         val initialLight = initialPreset.isLight
         applyWindowBackground(initialPreset)
         applySplashTheme(initialLight)
@@ -75,9 +78,25 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            var isDemoMode by remember { mutableStateOf(false) }
+            val container = remember(isDemoMode) {
+                val demoActive = BuildConfig.DEBUG && isDemoMode
+                DemoModeSession.isDemoActive = demoActive
+                if (demoActive) {
+                    app.createDemoContainer()
+                } else {
+                    app.container
+                }
+            }
             val viewModel = remember(container) { container.createViewModel() }
-            DisposableEffect(viewModel) {
-                onDispose { viewModel.close() }
+            DisposableEffect(container, viewModel) {
+                onDispose {
+                    viewModel.close()
+                    if (container.isDemoMode) {
+                        DemoModeSession.isDemoActive = false
+                        container.close()
+                    }
+                }
             }
             val currentNotificationLaunch = pendingNotificationLaunch
             LaunchedEffect(viewModel, currentNotificationLaunch) {
@@ -128,7 +147,22 @@ class MainActivity : ComponentActivity() {
                             scaleY = contentScale
                         },
                 ) {
-                    App(container = container, viewModelOverride = viewModel)
+                    key(container) {
+                        App(
+                            container = container,
+                            viewModelOverride = viewModel,
+                            onEnterDemoMode = if (BuildConfig.DEBUG && DemoModeSupport.isAvailable) {
+                                { isDemoMode = true }
+                            } else {
+                                null
+                            },
+                            onExitDemoMode = if (BuildConfig.DEBUG && DemoModeSupport.isAvailable) {
+                                { isDemoMode = false }
+                            } else {
+                                null
+                            },
+                        )
+                    }
                 }
             }
         }

@@ -1,5 +1,6 @@
 package pl.polslhub.platform
 
+import pl.polslhub.demo.DemoModeSession
 import kotlin.concurrent.Volatile
 import kotlinx.datetime.atTime
 import kotlinx.datetime.plus
@@ -23,6 +24,7 @@ object BackgroundSyncRegistry {
     var onBackgroundSync: (suspend (SyncTrigger) -> Unit)? = null
 
     suspend fun triggerSync(trigger: SyncTrigger) {
+        if (DemoModeSession.isDemoActive) return
         onBackgroundSync?.invoke(trigger)
     }
 

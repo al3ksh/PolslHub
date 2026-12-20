@@ -10,6 +10,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.toArgb
@@ -35,6 +36,11 @@ import kotlinx.coroutines.withContext
 import pl.polslhub.app.AppContainer
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.db.DesktopDatabaseDriverFactory
+import pl.polslhub.demo.DemoDataSeeder
+import pl.polslhub.demo.DemoModeSession
+import pl.polslhub.demo.DemoModeSupport
+import pl.polslhub.demo.DemoPlatformBridge
+import pl.polslhub.demo.InMemorySecretStore
 import pl.polslhub.platform.AppIconPlatform
 import pl.polslhub.platform.AppIconVariant
 import pl.polslhub.platform.applyDesktopWindowIcon
@@ -81,14 +87,35 @@ fun main(args: Array<String>) {
 
 private fun runApp(args: Array<String>) = application {
     val platformBridge = remember { DesktopPlatformBridge() }
-    val container = remember {
-        AppContainer(
-            driverFactory = DesktopDatabaseDriverFactory(),
-            secretStore = DesktopSecretStore(),
-            platformBridge = platformBridge,
-            fileSaver = platformBridge,
-            oauthCallbackProvider = DesktopOAuthCallbackProvider(),
-        )
+    var isDemoMode by remember { mutableStateOf(DemoModeSupport.autoStart) }
+    val container = remember(isDemoMode) {
+        val demoActive = isDemoMode && DemoModeSupport.isAvailable
+        DemoModeSession.isDemoActive = demoActive
+        if (demoActive) {
+            val demoBridge = DemoPlatformBridge(platformBridge)
+            val demoSecrets = InMemorySecretStore()
+            kotlinx.coroutines.runBlocking { DemoDataSeeder.seedCredentials(demoSecrets) }
+            val demoDbPath = DesktopDatabaseDriverFactory.defaultDbPath().resolveSibling("polslhub-demo.db")
+            AppContainer(
+                driverFactory = DesktopDatabaseDriverFactory(demoDbPath),
+                secretStore = demoSecrets,
+                platformBridge = demoBridge,
+                fileSaver = demoBridge,
+                oauthCallbackProvider = DesktopOAuthCallbackProvider(),
+                isDemoMode = true,
+            ).also { demoContainer ->
+                DemoDataSeeder.seedDatabase(demoContainer.database)
+                demoContainer.notificationHistory.reload()
+            }
+        } else {
+            AppContainer(
+                driverFactory = DesktopDatabaseDriverFactory(),
+                secretStore = DesktopSecretStore(),
+                platformBridge = platformBridge,
+                fileSaver = platformBridge,
+                oauthCallbackProvider = DesktopOAuthCallbackProvider(),
+            )
+        }
     }
     val viewModel = remember(container) {
         container.createViewModel().also { vm ->
@@ -103,14 +130,26 @@ private fun runApp(args: Array<String>) = application {
     val iconVariant by AppIconPlatform.selectedState
     val windowIcon = remember(iconVariant) { createDesktopWindowPainter(iconVariant) }
 
+    val toastQueue = remember { mutableStateListOf<InAppNotification>() }
+
     LaunchedEffect(container) {
-        container.scheduleConfiguredBackgroundSync()
+        toastQueue.clear()
+        if (container.isDemoMode) {
+            platformBridge.cancelBackgroundSync()
+            platformBridge.replaceLessonReminders(emptyList())
+        } else {
+            container.scheduleConfiguredBackgroundSync()
+        }
     }
 
-    DisposableEffect(container, platformBridge, viewModel) {
+    DisposableEffect(container, viewModel) {
         onDispose {
             viewModel.close()
             container.close()
+        }
+    }
+    DisposableEffect(platformBridge) {
+        onDispose {
             platformBridge.dispose()
         }
     }
@@ -198,9 +237,8 @@ private fun runApp(args: Array<String>) = application {
         }
     }
     var mainWindowFocused by remember { mutableStateOf(!startMinimized) }
-    val toastQueue = remember { mutableStateListOf<InAppNotification>() }
 
-    LaunchedEffect(themePreset, iconVariant) {
+    LaunchedEffect(viewModel, themePreset, iconVariant) {
         WindowsTitleBarStyler.applyNativeMenuTheme(isLight = themePreset.isLight)
         platformBridge.installTray(
             image = loadDesktopTrayIconImage(iconVariant),
@@ -251,11 +289,13 @@ private fun runApp(args: Array<String>) = application {
         toastQueue.removeAll { it.id == toast.id && it !== toastQueue.firstOrNull() }
         if (toastQueue.size < 5) toastQueue.add(toast)
     }
-    LaunchedEffect(platformBridge, useLinuxNativeNotifications, isWindows) {
+    LaunchedEffect(platformBridge, viewModel, useLinuxNativeNotifications, isWindows) {
         platformBridge.toasts.collect { toast ->
+            val forceDeliverWhenFocused = toast.id == TEST_NOTIFICATION_ID ||
+                DemoDataSeeder.isSimulatedNotificationId(toast.id)
             when {
                 useLinuxNativeNotifications -> {
-                    if (toast.id == TEST_NOTIFICATION_ID || !windowVisible || !mainWindowFocused) {
+                    if (forceDeliverWhenFocused || !windowVisible || !mainWindowFocused) {
                         platformBridge.sendLinuxSystemNotification(toast)
                     }
                 }
@@ -279,7 +319,7 @@ private fun runApp(args: Array<String>) = application {
                     }
                 }
                 else -> {
-                    if (toast.id == TEST_NOTIFICATION_ID || !windowVisible || !mainWindowFocused) {
+                    if (forceDeliverWhenFocused || !windowVisible || !mainWindowFocused) {
                         enqueueInAppToast(toast)
                     }
                 }
@@ -474,7 +514,14 @@ private fun runApp(args: Array<String>) = application {
             LaunchedEffect(window) { DesktopPerf.logRenderInfo(window) }
             FpsLogger()
         }
-        App(container = container, viewModelOverride = viewModel)
+        key(container) {
+            App(
+                container = container,
+                viewModelOverride = viewModel,
+                onEnterDemoMode = if (DemoModeSupport.isAvailable) ({ isDemoMode = true }) else null,
+                onExitDemoMode = if (DemoModeSupport.isAvailable) ({ isDemoMode = false }) else null,
+            )
+        }
     }
 }
 
