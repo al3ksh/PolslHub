@@ -193,7 +193,7 @@ fun SettingsScreen(
                     // Phone: back is the floating glass button hosted by App; keep the title row clear of it.
                     modifier = Modifier
                         .padding(horizontal = 4.dp)
-                        .padding(end = if (!isWide && onBack != null) 40.dp else 0.dp),
+                        ,
                     trailing = {
                         if (showUpdateCard) {
                             UpdateHeaderPill(update = state.update, compact = !isWide, onClick = onShowUpdateDetails)

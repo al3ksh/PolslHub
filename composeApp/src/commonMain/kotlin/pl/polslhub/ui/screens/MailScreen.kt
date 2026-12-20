@@ -82,6 +82,7 @@ import pl.polslhub.ui.components.SubtleSearchField
 import pl.polslhub.ui.components.GlassGroupCard
 import pl.polslhub.ui.components.GlassHeader
 import pl.polslhub.ui.components.GlassIconButton
+import pl.polslhub.ui.theme.LocalChromeHazeState
 import pl.polslhub.ui.components.GlassPill
 import pl.polslhub.ui.components.GlassTextField
 import pl.polslhub.ui.components.HairlineDivider
@@ -506,62 +507,13 @@ private fun MailNotConnectedView(
                     .padding(end = LocalCompactTopEndReserve.current),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                GlassPill(
+                GlassIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Wróć do poczty",
                     onClick = onBackToWebView,
-                    tint = colors.surfaceElevated,
-                    strongBorder = true,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = null,
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Wróć do poczty",
-                        style = MaterialTheme.typography.labelLarge.copy(color = colors.textPrimary),
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-        } else if (!isWide) {
-            GlassHeader(
-                eyebrow = "MICROSOFT 365",
-                title = "Poczta",
-                subtitle = "@student.polsl.pl",
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-        } else {
-            Spacer(modifier = Modifier.height(18.dp))
-        }
-
-        GlassGroupCard(
-            modifier = Modifier
-                .widthIn(max = 640.dp)
-                .fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            contentPadding = PaddingValues(24.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(colors.accent.copy(alpha = if (colors.isLight) 0.14f else 0.22f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Mail,
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
+                    size = 34.dp,
+                    hazeState = LocalChromeHazeState.current,
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Poczta studencka",

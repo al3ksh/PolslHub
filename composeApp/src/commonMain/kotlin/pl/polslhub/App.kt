@@ -286,6 +286,13 @@ fun App(
                 state.currentDestination != AppDestination.SETTINGS &&
                 state.currentDestination != AppDestination.CHANGES
 
+            // Pushed sub-screens (phone): floating back button top-left, no bottom nav.
+            val isPushedScreen = !isWide && (
+                state.currentDestination == AppDestination.SETTINGS ||
+                    state.currentDestination == AppDestination.CHANGES ||
+                    (state.currentDestination == AppDestination.COURSES && state.selectedCourseKey != null)
+                )
+
             // Navigation history (phone back gesture). COURSES <-> DEADLINES switching replaces, not pushes.
             val navHistory = remember { mutableStateListOf<AppDestination>() }
             var lastDestination by remember { mutableStateOf(state.currentDestination) }
@@ -367,13 +374,14 @@ fun App(
                 !PerfFlags.noBlur
             // Pill (~60dp) + bottom margin (10dp) + breathing gap (22dp) + system nav/gesture bar inset.
             val phoneBottomChromePadding = if (!isWide) {
-                92.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                (if (isPushedScreen) 16.dp else 92.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             } else {
                 0.dp
             }
 
             CompositionLocalProvider(
                 LocalChromeHazeState provides if (useChromeHaze) chromeHazeState else null,
+                pl.polslhub.ui.theme.LocalCompactTopStartReserve provides (if (isPushedScreen) 44.dp else 0.dp),
                 LocalBottomChromePadding provides phoneBottomChromePadding,
                 pl.polslhub.ui.util.LocalSectionStateStore provides container.sectionStateStore,
             ) {
@@ -481,16 +489,15 @@ fun App(
                     }
 
                     // Settings / open course: back is a floating live-blur glass button (content scrolls under it).
-                    val showFloatingBack = state.currentDestination == AppDestination.SETTINGS ||
-                        (state.currentDestination == AppDestination.COURSES && state.selectedCourseKey != null)
+                    val showFloatingBack = isPushedScreen
                     AnimatedVisibility(
                         visible = showFloatingBack,
                         enter = fadeIn(tween(160)),
                         exit = fadeOut(tween(120)),
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
+                            .align(Alignment.TopStart)
                             .statusBarsPadding()
-                            .padding(top = 12.dp, end = 12.dp),
+                            .padding(top = 12.dp, start = 12.dp),
                     ) {
                         val backHaze = LocalChromeHazeState.current
                         GlassIconButton(
@@ -548,11 +555,17 @@ fun App(
                         }
                     }
 
-                    PhoneFloatingBottomNav(
-                        state = state,
-                        onSelectDestination = onNavSelect,
+                    AnimatedVisibility(
+                        visible = !isPushedScreen,
+                        enter = fadeIn(tween(160)),
+                        exit = fadeOut(tween(120)),
                         modifier = Modifier.align(Alignment.BottomCenter),
-                    )
+                    ) {
+                        PhoneFloatingBottomNav(
+                            state = state,
+                            onSelectDestination = onNavSelect,
+                        )
+                    }
                 }
             }
 

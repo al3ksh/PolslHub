@@ -82,6 +82,7 @@ import pl.polslhub.ui.components.SubtleSearchField
 import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.platform.PlatformInfo
 import pl.polslhub.ui.theme.LocalChromeHazeState
+import pl.polslhub.ui.components.GlassIconButton
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.theme.PerfFlags
 import pl.polslhub.ui.components.GlassPill
@@ -201,24 +202,13 @@ fun NotesScreen(
             if (!isWide && onBack != null) {
                 item {
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        GlassPill(
+                        GlassIconButton(
+                            icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = "Wróć",
                             onClick = onBack,
-                            tint = colors.surfaceElevated,
-                            strongBorder = true,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "Wróć",
-                                tint = colors.textPrimary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Wróć",
-                                style = MaterialTheme.typography.labelLarge.copy(color = colors.textPrimary),
-                            )
-                        }
+                            size = 34.dp,
+                            hazeState = LocalChromeHazeState.current,
+                        )
                     }
                 }
             }
