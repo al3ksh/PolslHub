@@ -297,6 +297,7 @@ class PolslHubViewModel(
     private var localOAuth2Server: LocalOAuth2ServerHandle? = null
     private var courseObserverJob: Job? = null
     private var previewJob: Job? = null
+    private var pendingNotificationSelectJob: Job? = null
     private var onboardingDecided = false
 
     private val updateController = UpdateController(
@@ -736,16 +737,26 @@ class PolslHubViewModel(
         destination: AppDestination,
         itemId: String? = null,
         channel: NotificationChannelKind? = null,
+        markSeen: Boolean = true,
     ) {
-        markNotificationTargetSeen(destination, channel)
+        pendingNotificationSelectJob?.cancel()
+        pendingNotificationSelectJob = null
+        if (markSeen) {
+            markNotificationTargetSeen(destination, channel)
+        }
+        // Clear any previously open modal inspection sheets so they don't stay stuck over the new target.
+        _uiState.update { it.copy(inspectedLesson = null, inspectedAssignment = null) }
+        if (destination == AppDestination.TIMETABLE && _uiState.value.previewPlan != null) {
+            closePlanPreview()
+        }
         selectDestination(destination)
         if (destination == AppDestination.GRADES) {
             resolveGradesTab(itemId, channel)?.let(::selectGradesTab)
         }
         if (itemId.isNullOrBlank()) return
         if (!trySelectNotificationItem(_uiState.value, destination, itemId)) {
-            scope.launch {
-                withTimeoutOrNull(2_000L) {
+            pendingNotificationSelectJob = scope.launch {
+                withTimeoutOrNull(5_000L) {
                     _uiState.first { trySelectNotificationItem(it, destination, itemId) }
                 }
             }
@@ -770,9 +781,10 @@ class PolslHubViewModel(
                 container.notificationHistory.markTargetSeen(targetKey)
             }
         }
+        // Mark unconditionally (do not gate on _uiState.value.unseenChangesCount > 0) so cold-start
+        // launches also clear unseen plan changes before the DB flow emits its first snapshot.
         if (destination == AppDestination.TIMETABLE &&
-            (channel == null || channel == NotificationChannelKind.PLAN_CHANGES) &&
-            _uiState.value.unseenChangesCount > 0
+            (channel == null || channel == NotificationChannelKind.PLAN_CHANGES)
         ) {
             container.usosRepository.markAllChangesSeen()
         }

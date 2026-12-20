@@ -107,6 +107,30 @@ class NotificationTargetMapperTest {
             NotificationNavTarget(AppDestination.COURSES, "rau:12", null),
             NotificationTargetMapper.fromExtras("COURSES", null, "rau:12"),
         )
+
+        // Widget tap parses destination + date without marking unseen notifications seen
+        assertEquals(
+            NotificationNavTarget(AppDestination.TIMETABLE, "date:2026-12-21", null, markSeen = false),
+            NotificationTargetMapper.fromExtras("TIMETABLE", null, "date:2026-12-21", markSeen = false),
+        )
+    }
+
+    @Test
+    fun formatEmptyDayDateLinePlacesRelativeDayInDateLine() {
+        val today = LocalDate(2026, 12, 20)
+        assertEquals("dziś · niedziela, 20 grudnia", DateTimeFormatters.formatEmptyDayDateLine(today, today))
+        assertEquals(
+            "jutro · poniedziałek, 21 grudnia",
+            DateTimeFormatters.formatEmptyDayDateLine(LocalDate(2026, 12, 21), today),
+        )
+        assertEquals(
+            "wczoraj · sobota, 19 grudnia",
+            DateTimeFormatters.formatEmptyDayDateLine(LocalDate(2026, 12, 19), today),
+        )
+        assertEquals(
+            "piątek, 18 grudnia",
+            DateTimeFormatters.formatEmptyDayDateLine(LocalDate(2026, 12, 18), today),
+        )
     }
 
     @Test
@@ -271,10 +295,11 @@ class NotificationTargetMapperTest {
                 )
                 assertEquals(3, vm.uiState.value.unseenNotificationsCount)
 
-                // 2. Crstests notification opens GRADES on GradesTab.TESTS
+                // 2. Crstests notification opens GRADES on GradesTab.TESTS and clears stale assignment sheet
                 vm.openNotificationTarget(AppDestination.GRADES, "tests", NotificationChannelKind.TESTS)
                 assertEquals(AppDestination.GRADES, vm.uiState.value.currentDestination)
                 assertEquals(GradesTab.TESTS, vm.uiState.value.gradesTab)
+                assertNull(vm.uiState.value.inspectedAssignment)
                 assertTrue(
                     container.notificationHistory.entries.value
                         .first { it.channel == NotificationChannelKind.TESTS.name }.seen,
@@ -284,25 +309,100 @@ class NotificationTargetMapperTest {
                 vm.openNotificationTarget(AppDestination.GRADES, "usos", NotificationChannelKind.GRADES)
                 assertEquals(GradesTab.USOS, vm.uiState.value.gradesTab)
 
-                // 4. Lesson reminder opens TIMETABLE on that lesson's date and inspects the lesson
+                // 4. Widget tap switches to TIMETABLE + target date without marking unseen plan changes seen
+                val widgetDate = LocalDate(2026, 12, 23)
+                vm.openNotificationTarget(
+                    destination = AppDestination.TIMETABLE,
+                    itemId = "date:$widgetDate",
+                    channel = null,
+                    markSeen = false,
+                )
+                assertEquals(AppDestination.TIMETABLE, vm.uiState.value.currentDestination)
+                assertEquals(widgetDate, vm.uiState.value.selectedDate)
+                assertNull(vm.uiState.value.inspectedLesson)
+                assertEquals(1, vm.uiState.value.unseenChangesCount)
+                assertTrue(
+                    !container.notificationHistory.entries.value
+                        .first { it.channel == NotificationChannelKind.PLAN_CHANGES.name }.seen,
+                )
+
+                // 5. Lesson reminder opens TIMETABLE on that lesson's date and inspects the lesson
                 vm.openNotificationTarget(AppDestination.TIMETABLE, "lesson-target", NotificationChannelKind.LESSONS)
                 assertEquals(AppDestination.TIMETABLE, vm.uiState.value.currentDestination)
                 assertEquals(expectedLessonDate, vm.uiState.value.selectedDate)
                 assertEquals("lesson-target", vm.uiState.value.inspectedLesson?.id)
 
-                // 5. Plan change date target selects the day, clears inspected lesson, marks plan changes seen
+                // 6. Switching to Mail clears stale inspectedLesson and selects the message
+                vm.openNotificationTarget(AppDestination.MAIL, "mail-55", NotificationChannelKind.MAIL)
+                assertEquals(AppDestination.MAIL, vm.uiState.value.currentDestination)
+                assertNull(vm.uiState.value.inspectedLesson)
+                assertNotNull(vm.uiState.value.selectedMailMessage)
+                assertEquals("mail-55", vm.uiState.value.selectedMailMessage?.id)
+
+                // 7. Plan change date target selects the day, clears inspected lesson, marks plan changes seen
                 val dateTarget = LocalDate(2026, 12, 24)
                 vm.openNotificationTarget(AppDestination.TIMETABLE, "date:$dateTarget", NotificationChannelKind.PLAN_CHANGES)
                 assertEquals(dateTarget, vm.uiState.value.selectedDate)
                 assertNull(vm.uiState.value.inspectedLesson)
-                assertEquals(0, vm.uiState.value.unseenChangesCount)
-
-                // 6. Mail notification opens MAIL and selects the message
-                vm.openNotificationTarget(AppDestination.MAIL, "mail-55", NotificationChannelKind.MAIL)
-                assertEquals(AppDestination.MAIL, vm.uiState.value.currentDestination)
-                assertNotNull(vm.uiState.value.selectedMailMessage)
-                assertEquals("mail-55", vm.uiState.value.selectedMailMessage?.id)
+                assertEquals(0, container.usosRepository.getAllChanges().count { !it.seen })
+                withTimeout(2_000L) {
+                    vm.uiState.first { it.unseenChangesCount == 0 }
+                }
                 assertEquals(0, vm.uiState.value.unseenNotificationsCount)
+            } finally {
+                vm.close()
+                vmScope.cancel()
+            }
+        } finally {
+            container.close()
+        }
+    }
+
+    @Test
+    fun coldStartPlanChangeNotificationMarksUnseenChangesSeenBeforeFlowEmits() = runBlocking {
+        val http = HttpClient(MockEngine) {
+            expectSuccess = false
+            engine { addHandler { respond("{}", HttpStatusCode.OK) } }
+        }
+        val container = AppContainer(
+            driverFactory = InMemoryDatabaseDriverFactory(),
+            secretStore = NtSecretStore(),
+            platformBridge = NtPlatformBridge(),
+            fileSaver = NtPlatformBridge(),
+            oauthCallbackProvider = NtOAuthCallbackProvider(),
+            customHttpClient = http,
+        )
+        val nowMs = 1_797_850_000_000L
+        val db = container.database
+        try {
+            db.planQueries.upsertPlan(
+                id = "me",
+                name = "Mój plan",
+                kind = PlanKind.ME.dbValue,
+                source = "me",
+                is_active = 1L,
+                last_synced_at = nowMs,
+            )
+            db.planQueries.insertPlanChange(
+                plan_id = "me",
+                kind = ChangeKind.MOVED.dbValue,
+                summary = "Fizyka: przeniesiono",
+                before_json = null,
+                after_json = null,
+                detected_at = nowMs,
+                seen = 0L,
+            )
+            val vmScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val vm = PolslHubViewModel(container = container, clockMillis = { nowMs }, externalScope = vmScope)
+            try {
+                // Invoke immediately on cold start before DB flows populate uiState
+                vm.openNotificationTarget(
+                    destination = AppDestination.TIMETABLE,
+                    itemId = "date:2026-12-24",
+                    channel = NotificationChannelKind.PLAN_CHANGES,
+                )
+                assertEquals(0, container.usosRepository.getAllChanges().count { !it.seen })
+                assertEquals(LocalDate(2026, 12, 24), vm.uiState.value.selectedDate)
             } finally {
                 vm.close()
                 vmScope.cancel()

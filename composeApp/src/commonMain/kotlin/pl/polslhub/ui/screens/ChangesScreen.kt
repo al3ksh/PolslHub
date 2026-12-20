@@ -208,6 +208,7 @@ fun ChangesScreen(
                             options = availableFilters.map { it to it.label },
                             selected = filter,
                             onSelect = { selected = it },
+                            itemHorizontalPadding = if (!isWide && availableFilters.size >= 5) 9.dp else 14.dp,
                         )
                     }
                 }

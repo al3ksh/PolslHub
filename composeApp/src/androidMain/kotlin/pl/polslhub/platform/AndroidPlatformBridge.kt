@@ -214,16 +214,23 @@ class AndroidPlatformBridge(
             return
         }
 
+        val isTestNotification = notificationId == NotificationTargetMapper.TEST_NOTIFICATION_ID
         val target = NotificationTargetMapper.targetForNotification(channel, targetId)
-        val requestCode = NotificationTargetMapper.requestCodeFor(notificationId, channel, target.itemId)
+        val requestCode = NotificationTargetMapper.requestCodeFor(
+            notificationId,
+            channel,
+            if (isTestNotification) null else target.itemId,
+        )
         val launchIntent = Intent(appContext, MainActivity::class.java).apply {
             action = "${NotificationTargetMapper.ACTION_OPEN_NOTIFICATION}.${channel.channelId}"
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra(NotificationTargetMapper.EXTRA_DESTINATION, target.destination.name)
-            putExtra(NotificationTargetMapper.EXTRA_CHANNEL, channel.name)
-            target.itemId?.let { putExtra(NotificationTargetMapper.EXTRA_ITEM_ID, it) }
+            if (!isTestNotification) {
+                putExtra(NotificationTargetMapper.EXTRA_DESTINATION, target.destination.name)
+                putExtra(NotificationTargetMapper.EXTRA_CHANNEL, channel.name)
+                target.itemId?.let { putExtra(NotificationTargetMapper.EXTRA_ITEM_ID, it) }
+            }
         }
         val pendingIntent = PendingIntent.getActivity(
             appContext,

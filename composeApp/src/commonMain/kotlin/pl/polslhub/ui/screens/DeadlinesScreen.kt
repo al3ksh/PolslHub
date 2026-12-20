@@ -263,7 +263,7 @@ fun DeadlinesScreen(
                         icon = Icons.Outlined.CheckCircle,
                         title = "Brak terminów w tym filtrze",
                         message = "Wszystko nadrobione lub brak zadań spełniających wybrane kryterium.",
-                        modifier = Modifier.padding(vertical = 32.dp),
+                        modifier = Modifier.fillParentMaxHeight(if (nextUpcoming == null) 0.55f else 0.35f),
                     )
                 }
             } else {

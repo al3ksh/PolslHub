@@ -18,11 +18,13 @@ import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import pl.polslhub.AppDestination
 import pl.polslhub.MainActivity
 import pl.polslhub.R
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.db.AndroidDatabaseDriverFactory
 import pl.polslhub.db.PolslHubDatabase
+import pl.polslhub.platform.NotificationTargetMapper
 import pl.polslhub.ui.components.lessonStyleFor
 import pl.polslhub.ui.theme.polslPalette
 import pl.polslhub.ui.theme.presetBackgroundColor
@@ -277,7 +279,10 @@ object NextLessonsWidget {
         paint.background(android.R.id.background) { it.glass }
         paint.text(R.id.empty_title) { it.textPrimary }
         paint.text(R.id.empty_subtitle) { it.textSecondary }
-        v.setOnClickPendingIntent(android.R.id.background, openAppIntent(context))
+        val firstLessonDate = data.lessons.firstOrNull()?.let {
+            Instant.ofEpochMilli(it.startMs).atZone(zone).toLocalDate()
+        }
+        v.setOnClickPendingIntent(android.R.id.background, openAppIntent(context, firstLessonDate))
 
         if (variant.header) {
             v.setViewVisibility(R.id.header, View.VISIBLE)
@@ -358,7 +363,10 @@ object NextLessonsWidget {
         paint.background(android.R.id.background) { it.glass }
         paint.text(R.id.empty_title) { it.textPrimary }
         paint.text(R.id.empty_subtitle) { it.textSecondary }
-        v.setOnClickPendingIntent(android.R.id.background, openAppIntent(context))
+        val firstLessonDate = data.lessons.firstOrNull()?.let {
+            Instant.ofEpochMilli(it.startMs).atZone(zone).toLocalDate()
+        }
+        v.setOnClickPendingIntent(android.R.id.background, openAppIntent(context, firstLessonDate))
 
         val first = data.lessons.firstOrNull()
         if (first == null) {
@@ -486,11 +494,23 @@ object NextLessonsWidget {
     private fun refreshIntent(context: Context): Intent =
         Intent(context, NextLessonsWidgetReceiver::class.java).setAction(ACTION_REFRESH)
 
-    private fun openAppIntent(context: Context): PendingIntent = PendingIntent.getActivity(
-        context, 2,
-        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-    )
+    private fun openAppIntent(context: Context, targetDate: LocalDate? = null): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = "${NotificationTargetMapper.ACTION_OPEN_NOTIFICATION}.widget"
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(NotificationTargetMapper.EXTRA_DESTINATION, AppDestination.TIMETABLE.name)
+            putExtra(NotificationTargetMapper.EXTRA_MARK_SEEN, false)
+            targetDate?.let { putExtra(NotificationTargetMapper.EXTRA_ITEM_ID, "date:$it") }
+        }
+        return PendingIntent.getActivity(
+            context,
+            2,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
 }
 
 /**

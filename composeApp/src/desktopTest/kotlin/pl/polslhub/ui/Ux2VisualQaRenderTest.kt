@@ -186,6 +186,25 @@ class Ux2VisualQaRenderTest {
                 render("notifications_segmented_phone.png", 412, 915, 2f) {
                     vm.selectDestination(AppDestination.CHANGES)
                 }
+                render("notifications_segmented_narrow_phone.png", 360, 800, 2f) {
+                    vm.selectDestination(AppDestination.CHANGES)
+                }
+                render("empty_schedule_wide_light.png", 1220, 820, 1.5f) {
+                    vm.setThemePreset(ThemePreset.LIGHT)
+                    vm.selectDestination(AppDestination.TIMETABLE)
+                    vm.selectScheduleMode(ScheduleViewMode.DAY, persist = false)
+                    vm.selectDate(yesterday)
+                }
+                render("empty_notes_phone_light.png", 412, 915, 2f) {
+                    vm.selectDestination(AppDestination.NOTES)
+                    vm.selectNote(null)
+                }
+                render("empty_deadlines_phone_light.png", 412, 915, 2f) {
+                    vm.selectDestination(AppDestination.DEADLINES)
+                }
+                render("notifications_segmented_narrow_phone_light.png", 360, 800, 2f) {
+                    vm.selectDestination(AppDestination.CHANGES)
+                }
             } finally {
                 vm.close()
                 vmScope.cancel()

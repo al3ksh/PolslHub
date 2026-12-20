@@ -16,6 +16,7 @@ data class NotificationNavTarget(
     val destination: AppDestination,
     val itemId: String? = null,
     val channel: NotificationChannelKind? = null,
+    val markSeen: Boolean = true,
 )
 
 /**
@@ -26,6 +27,8 @@ object NotificationTargetMapper {
     const val EXTRA_DESTINATION = "polslhub_notif_destination"
     const val EXTRA_CHANNEL = "polslhub_notif_channel"
     const val EXTRA_ITEM_ID = "polslhub_notif_item_id"
+    const val EXTRA_MARK_SEEN = "polslhub_notif_mark_seen"
+    const val TEST_NOTIFICATION_ID = 1999
 
     fun destinationForChannel(channel: NotificationChannelKind): AppDestination = when (channel) {
         NotificationChannelKind.PLAN_CHANGES, NotificationChannelKind.LESSONS -> AppDestination.TIMETABLE
@@ -50,6 +53,7 @@ object NotificationTargetMapper {
         destination = destinationForChannel(channel),
         itemId = defaultItemIdForChannel(channel, explicitTargetId),
         channel = channel,
+        markSeen = true,
     )
 
     /**
@@ -60,6 +64,7 @@ object NotificationTargetMapper {
         destinationName: String?,
         channelName: String?,
         itemId: String?,
+        markSeen: Boolean = true,
     ): NotificationNavTarget? {
         val channel = channelName
             ?.trim()
@@ -80,6 +85,7 @@ object NotificationTargetMapper {
             destination = destination,
             itemId = resolvedItemId,
             channel = channel,
+            markSeen = markSeen,
         )
     }
 
