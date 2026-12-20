@@ -60,7 +60,7 @@ import pl.polslhub.model.MoodleGrade
 import pl.polslhub.model.UsosGrade
 import pl.polslhub.ui.GradesTab
 import pl.polslhub.ui.PolslHubUiState
-import pl.polslhub.ui.components.GlassEmptyState
+import pl.polslhub.ui.components.EmptyState
 import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.components.LongPressAction
 import pl.polslhub.ui.components.LongPressMenuBox
@@ -212,20 +212,22 @@ internal fun GradesPhoneContent(
                         if (state.isUsosLoggedIn && state.isSyncing) {
                             SkeletonCardList(count = 4)
                         } else if (!state.isUsosLoggedIn) {
-                            GlassEmptyState(
+                            EmptyState(
                                 icon = Icons.AutoMirrored.Outlined.Login,
                                 title = "Połącz z kontem USOS",
                                 message = "Zaloguj się do USOS, aby pobrać swoje oceny i otrzymywać powiadomienia o nowych wpisach.",
                                 actionLabel = "Zaloguj do USOS",
                                 onAction = onStartUsosLogin,
+                                modifier = Modifier.fillParentMaxHeight(0.60f),
                             )
                         } else {
-                            GlassEmptyState(
+                            EmptyState(
                                 icon = Icons.Outlined.School,
                                 title = "Brak ocen w USOS",
                                 message = "Nie znaleziono jeszcze ocen dla ostatnich semestrów. Odśwież dane, aby sprawdzić ponownie.",
                                 actionLabel = "Odśwież teraz",
                                 onAction = onRefresh,
+                                modifier = Modifier.fillParentMaxHeight(0.60f),
                             )
                         }
                     }
@@ -251,22 +253,24 @@ internal fun GradesPhoneContent(
             GradesTab.TESTS -> {
                 if (!state.isUsosLoggedIn) {
                     item(key = "tests_login") {
-                        GlassEmptyState(
+                        EmptyState(
                             icon = Icons.AutoMirrored.Outlined.Login,
                             title = "Połącz z kontem USOS",
                             message = "Zaloguj się do USOS, aby pobierać punkty z kolokwiów, laboratoriów i sprawdzianów.",
                             actionLabel = "Zaloguj do USOS",
                             onAction = onStartUsosLogin,
+                            modifier = Modifier.fillParentMaxHeight(0.60f),
                         )
                     }
                 } else if (state.crstestsScopeMissing) {
                     item(key = "tests_scope") {
-                        GlassEmptyState(
+                        EmptyState(
                             icon = Icons.Outlined.LockOpen,
                             title = "Wymagana zgoda na Sprawdziany USOS",
                             message = "Aby wyświetlać punkty ze sprawdzianów i kolokwiów, odśwież jednorazowo zgodę USOS dla zakresu „crstests”. Twoje lokalne dane zostaną zachowane.",
                             actionLabel = "Odśwież zgodę USOS",
                             onAction = onReauthorizeUsosForCrstests,
+                            modifier = Modifier.fillParentMaxHeight(0.60f),
                         )
                     }
                 } else if (testRootGroups.isEmpty()) {
@@ -274,12 +278,13 @@ internal fun GradesPhoneContent(
                         if (state.isSyncing) {
                             SkeletonCardList(count = 4)
                         } else {
-                            GlassEmptyState(
+                            EmptyState(
                                 icon = Icons.AutoMirrored.Outlined.Assignment,
                                 title = "Brak sprawdzianów w USOS",
                                 message = "Twoje przedmioty nie mają jeszcze wpisów w module Sprawdziany USOS. Odśwież, aby sprawdzić ponownie.",
                                 actionLabel = "Odśwież teraz",
                                 onAction = onRefresh,
+                                modifier = Modifier.fillParentMaxHeight(0.60f),
                             )
                         }
                     }
@@ -300,20 +305,22 @@ internal fun GradesPhoneContent(
                         if (state.moodleInstances.isNotEmpty() && state.isSyncing) {
                             SkeletonCardList(count = 4)
                         } else if (state.moodleInstances.isEmpty()) {
-                            GlassEmptyState(
+                            EmptyState(
                                 icon = Icons.Outlined.School,
                                 title = "Brak połączonego Moodle",
                                 message = "Dodaj swój wydział (np. platforma.polsl.pl/rau), aby przeglądać oceny z kursów Moodle.",
                                 actionLabel = "Dodaj wydział Moodle",
                                 onAction = onOpenMoodleLogin,
+                                modifier = Modifier.fillParentMaxHeight(0.60f),
                             )
                         } else {
-                            GlassEmptyState(
+                            EmptyState(
                                 icon = Icons.Outlined.School,
                                 title = "Brak ocen na Moodle",
                                 message = "Połączone wydziały nie mają jeszcze opublikowanych ocen w dzienniku.",
                                 actionLabel = "Odśwież",
                                 onAction = onRefresh,
+                                modifier = Modifier.fillParentMaxHeight(0.60f),
                             )
                         }
                     }

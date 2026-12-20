@@ -63,7 +63,7 @@ import pl.polslhub.moodle.MoodleRepository
 import pl.polslhub.ui.PolslHubUiState
 import pl.polslhub.ui.PolslHubViewModel
 import pl.polslhub.ui.components.ActiveTextFieldTracker
-import pl.polslhub.ui.components.GlassEmptyState
+import pl.polslhub.ui.components.EmptyState
 import pl.polslhub.ui.components.HairlineDivider
 import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.components.LongPressAction
@@ -164,7 +164,7 @@ internal fun WideCoursesMasterDetail(
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(28.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    GlassEmptyState(
+                    EmptyState(
                         icon = Icons.Outlined.School,
                         title = "Połącz wydział Moodle",
                         message = "Zaloguj się do swojego wydziału na platforma.polsl.pl, aby przeglądać kursy, sekcje oraz pobierać wykłady i zadania.",
@@ -196,7 +196,7 @@ internal fun WideCoursesMasterDetail(
                                 modifier = Modifier.weight(1f).fillMaxWidth().padding(20.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                GlassEmptyState(
+                                EmptyState(
                                     icon = Icons.Outlined.Book,
                                     title = "Brak pasujących kursów",
                                     message = "Spróbuj innej frazy wyszukiwania lub odśwież listę kursów.",
@@ -234,7 +234,7 @@ internal fun WideCoursesMasterDetail(
                                 modifier = Modifier.fillMaxSize().padding(28.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                GlassEmptyState(
+                                EmptyState(
                                     icon = Icons.Outlined.Book,
                                     title = "Wybierz kurs",
                                     message = "Kliknij kurs na liście po lewej, aby zobaczyć sekcje i materiały.",
@@ -483,12 +483,13 @@ private fun WideCourseDetailPane(
                     if (phase == 0) {
                         SkeletonCardList(count = 4)
                     } else {
-                        GlassEmptyState(
+                        EmptyState(
                             icon = Icons.Outlined.FolderOpen,
                             title = "Brak zapisanych materiałów",
                             message = "Kliknij przycisk poniżej, aby pobrać sekcje i pliki z platformy Moodle.",
                             actionLabel = "Pobierz materiały",
                             onAction = onRefresh,
+                            modifier = Modifier.fillParentMaxHeight(0.65f),
                         )
                     }
                 }

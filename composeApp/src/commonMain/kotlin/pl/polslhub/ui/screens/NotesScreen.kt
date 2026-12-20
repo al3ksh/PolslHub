@@ -72,7 +72,7 @@ import pl.polslhub.ui.PolslHubUiState
 import pl.polslhub.ui.PolslHubViewModel
 import pl.polslhub.ui.components.GlassActionButton
 import pl.polslhub.ui.components.GlassDialog
-import pl.polslhub.ui.components.GlassEmptyState
+import pl.polslhub.ui.components.EmptyState
 import pl.polslhub.ui.components.GlassFinderField
 import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
@@ -294,15 +294,16 @@ fun NotesScreen(
             if (filteredNotes.isEmpty()) {
                 item {
                     if (state.notes.isEmpty()) {
-                        GlassEmptyState(
+                        EmptyState(
                             icon = Icons.Outlined.StickyNote2,
                             title = "Brak notatek",
                             message = "Zapisuj ważne terminy kolokwiów, wymagania prowadzących i notatki z wykładów. Działa offline.",
                             actionLabel = "Dodaj pierwszą notatkę",
                             onAction = { onSelectNote(PolslHubViewModel.NEW_NOTE_ID) },
+                            modifier = Modifier.fillParentMaxHeight(0.62f),
                         )
                     } else {
-                        GlassEmptyState(
+                        EmptyState(
                             icon = Icons.Outlined.StickyNote2,
                             title = "Brak pasujących notatek",
                             message = "Zmień wyszukiwanie lub wyczyść wybrane filtry.",
@@ -312,6 +313,7 @@ fun NotesScreen(
                                 quickFilter = NotesQuickFilter.ALL
                                 courseFilter = null
                             },
+                            modifier = Modifier.fillParentMaxHeight(0.55f),
                         )
                     }
                 }

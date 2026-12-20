@@ -75,7 +75,7 @@ import pl.polslhub.ui.PolslHubUiState
 import pl.polslhub.ui.components.GlassActionButton
 import pl.polslhub.ui.components.GlassBadge
 import pl.polslhub.ui.components.GlassDialog
-import pl.polslhub.ui.components.GlassEmptyState
+import pl.polslhub.ui.components.EmptyState
 import pl.polslhub.ui.components.GlassFinderField
 import pl.polslhub.ui.components.GlassGroupCard
 import pl.polslhub.ui.components.GlassHeader
@@ -258,9 +258,10 @@ fun MailScreen(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
+                        contentAlignment = Alignment.Center,
                     ) {
                         if (activeMessage == null) {
-                            GlassEmptyState(
+                            EmptyState(
                                 icon = Icons.Outlined.Mail,
                                 title = "Wybierz wiadomość",
                                 message = "Kliknij dowolną wiadomość z listy po lewej, aby przeczytać jej treść.",
@@ -290,6 +291,7 @@ fun MailScreen(
                             .weight(1f)
                             .fillMaxWidth()
                             .padding(bottom = contentBottomPadding.calculateBottomPadding() + 16.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
                         MailEmptyInboxNotice(
                             hasAnyMessages = state.mailMessages.isNotEmpty(),
@@ -1120,7 +1122,7 @@ private fun MailEmptyInboxNotice(
     unreadOnly: Boolean,
     onRefreshMail: () -> Unit,
 ) {
-    GlassEmptyState(
+    EmptyState(
         icon = if (unreadOnly) Icons.Outlined.MarkEmailRead else Icons.Outlined.Mail,
         title = when {
             unreadOnly && hasAnyMessages -> "Brak nieprzeczytanych wiadomości"

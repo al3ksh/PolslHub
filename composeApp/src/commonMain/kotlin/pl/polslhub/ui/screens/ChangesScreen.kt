@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,9 +48,9 @@ import pl.polslhub.model.Lesson
 import pl.polslhub.model.PlanChange
 import pl.polslhub.platform.NotificationChannelKind
 import pl.polslhub.ui.PolslHubUiState
+import pl.polslhub.ui.components.EmptyState
 import pl.polslhub.ui.components.GlassActionButton
 import pl.polslhub.ui.components.GlassDialog
-import pl.polslhub.ui.components.GlassEmptyState
 import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.components.LongPressAction
 import pl.polslhub.ui.components.LongPressMenuBox
@@ -177,7 +178,7 @@ fun ChangesScreen(
 
         if (isEmpty) {
             item {
-                GlassEmptyState(
+                EmptyState(
                     icon = Icons.Outlined.NotificationsActive,
                     title = "Brak powiadomień",
                     message = "Zmiany w planie, nowe oceny, zbliżające się terminy i wiadomości pojawią się tutaj.",
@@ -190,6 +191,7 @@ fun ChangesScreen(
                             "Sprawdzono o ${DateTimeFormatters.formatTime(state.lastManualSyncAtEpochMs)}, bez nowych zmian"
                         else -> null
                     },
+                    modifier = Modifier.fillParentMaxHeight(0.65f),
                 )
             }
         } else {
@@ -233,10 +235,11 @@ fun ChangesScreen(
 
             if (filtered.isEmpty() && !showPlanDetails) {
                 item {
-                    Text(
-                        text = "Brak powiadomień w tej kategorii.",
-                        style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-                        modifier = Modifier.padding(4.dp),
+                    EmptyState(
+                        icon = Icons.Outlined.NotificationsNone,
+                        title = "Brak powiadomień w tej kategorii",
+                        message = "Wybierz inną kategorię powyżej, aby zobaczyć wcześniejsze zdarzenia.",
+                        modifier = Modifier.fillParentMaxHeight(0.55f),
                     )
                 }
             }
