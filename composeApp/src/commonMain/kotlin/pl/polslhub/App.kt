@@ -37,10 +37,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -104,6 +106,8 @@ import pl.polslhub.ui.screens.LocalModuleFileSave
 import pl.polslhub.ui.components.CommandPaletteDialog
 import pl.polslhub.ui.components.GlassBadge
 import pl.polslhub.ui.components.LocalOverlayHazeState
+import pl.polslhub.ui.components.LocalOverlayWindowInsets
+import pl.polslhub.ui.components.rememberOverlayWindowInsets
 import pl.polslhub.ui.components.supportsMailOverlayBlur
 import pl.polslhub.ui.components.overlaySurfaceColor
 import pl.polslhub.ui.components.swipeUpToDismiss
@@ -378,11 +382,14 @@ fun App(
 
                     // Layer 1: Main Screen Content
                     if (isWide) {
+                        val wideBottomInsets = LocalOverlayWindowInsets.current?.let {
+                            WindowInsets(bottom = it.bottomClearance)
+                        } ?: WindowInsets.navigationBars.union(WindowInsets.ime)
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .statusBarsPadding()
-                                .navigationBarsPadding(),
+                                .windowInsetsPadding(wideBottomInsets),
                         ) {
                             FlatNavigationSidebar(
                                 state = state,
@@ -413,16 +420,20 @@ fun App(
                             }
                         }
                     } else {
+                        val overlayInsets = rememberOverlayWindowInsets()
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .statusBarsPadding(),
+                                .statusBarsPadding()
+                                .padding(bottom = overlayInsets.imeBottom),
                         ) {
                             ScreenContent(
                                 state = effectiveState,
                                 isWide = false,
                                 useDockedLessonInspector = false,
-                                contentBottomPadding = PaddingValues(bottom = phoneBottomChromePadding),
+                                contentBottomPadding = PaddingValues(
+                                    bottom = (phoneBottomChromePadding - overlayInsets.imeBottom).coerceAtLeast(16.dp),
+                                ),
                                 viewModel = viewModel,
                                 container = container,
                                 onSettingsBack = navigateBack,

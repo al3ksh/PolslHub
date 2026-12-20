@@ -5,9 +5,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.BottomSheetDefaults
@@ -15,6 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -30,7 +36,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -178,31 +186,76 @@ fun rememberOverlayFade(expanded: Boolean, durationMillis: Int = 160): OverlayFa
 }
 
 /**
+ * System bar and soft keyboard (IME) insets used by dialogs, sheets, and IME-aware layouts.
+ * Override via [LocalOverlayWindowInsets] in tests to simulate system bars and an open keyboard.
+ */
+@Immutable
+data class OverlayWindowInsets(
+    val statusTop: Dp = 0.dp,
+    val navBottom: Dp = 0.dp,
+    val imeBottom: Dp = 0.dp,
+) {
+    val bottomClearance: Dp get() = maxOf(navBottom, imeBottom)
+    val isImeVisible: Boolean get() = imeBottom > 0.dp
+}
+
+val LocalOverlayWindowInsets = compositionLocalOf<OverlayWindowInsets?> { null }
+
+@Composable
+fun rememberOverlayWindowInsets(): OverlayWindowInsets {
+    LocalOverlayWindowInsets.current?.let { return it }
+    return OverlayWindowInsets(
+        statusTop = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding(),
+        navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+        imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding(),
+    )
+}
+
+/**
  * Body of a ModalBottomSheet (pass `containerColor = overlayContainerColor()`, `dragHandle = null` and
  * `windowInsets = overlaySheetWindowInsets()`; or just use [OverlayModalBottomSheet]):
  * the frosted card is painted here, inside the sheet, so it follows the sheet's drag/offset animation.
  * The card background extends to the physical bottom edge (behind the navigation bar); only the content
- * is padded by the navigation bar inset.
+ * is padded by the navigation bar / IME inset.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OverlaySheetBody(
-    bottomInsets: WindowInsets = WindowInsets.navigationBars,
+    bottomInsets: WindowInsets? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val resolvedBottomInsets = bottomInsets ?: overlaySheetBottomWindowInsets()
     Column(modifier = Modifier.fillMaxWidth().overlayCard(BottomSheetDefaults.ExpandedShape)) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             BottomSheetDefaults.DragHandle()
         }
-        Column(modifier = Modifier.fillMaxWidth().windowInsetsPadding(bottomInsets), content = content)
+        Column(modifier = Modifier.fillMaxWidth().windowInsetsPadding(resolvedBottomInsets), content = content)
     }
 }
 
-/** Window insets for sheets: only the status bar (keeps the top clear); the bottom inset is applied by [OverlaySheetBody]. */
+/** Window insets for sheets: only the status bar / display cutout (keeps the top clear); the bottom inset is applied by [OverlaySheetBody]. */
 @Composable
-fun overlaySheetWindowInsets(): WindowInsets = WindowInsets.statusBars
+fun overlaySheetWindowInsets(): WindowInsets {
+    val override = LocalOverlayWindowInsets.current
+    return if (override != null) {
+        WindowInsets(top = override.statusTop)
+    } else {
+        WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
+    }
+}
 
-/** Shared bottom sheet: frosted/opaque card reaching the screen bottom, content above the navigation bar. */
+/** Bottom window insets for sheets: navigation bar + soft keyboard (IME) so content stays above the keyboard. */
+@Composable
+fun overlaySheetBottomWindowInsets(): WindowInsets {
+    val override = LocalOverlayWindowInsets.current
+    return if (override != null) {
+        WindowInsets(bottom = override.bottomClearance)
+    } else {
+        WindowInsets.navigationBars.union(WindowInsets.ime)
+    }
+}
+
+/** Shared bottom sheet: frosted/opaque card reaching the screen bottom, content above the navigation bar and IME. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OverlayModalBottomSheet(onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
@@ -218,6 +271,13 @@ fun OverlayModalBottomSheet(onDismissRequest: () -> Unit, content: @Composable C
 
 /** True when overlays over the Mail destination can blur through [LocalOverlayHazeState]. */
 expect val supportsMailOverlayBlur: Boolean
+
+/** Platform-specific [DialogProperties] so Android dialogs opt out of decor fitting and receive IME insets. */
+expect fun platformOverlayDialogProperties(): DialogProperties
+
+/** Ensures the host Dialog window supports edge-to-edge and resize-on-IME on Android. No-op on desktop. */
+@Composable
+expect fun ConfigureOverlayDialogWindow()
 
 /** Lightens the window dim of a Dialog window while the card itself is blurred. No-op on desktop. */
 @Composable

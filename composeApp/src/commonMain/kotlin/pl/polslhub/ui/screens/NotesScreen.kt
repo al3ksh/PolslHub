@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.PushPin
@@ -61,9 +64,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import pl.polslhub.model.StudentNote
@@ -514,6 +519,7 @@ private fun NoteEditorDialog(
     var selectedCourseName by remember { mutableStateOf(note?.courseName) }
     var pinned by remember { mutableStateOf(note?.pinned ?: false) }
     var courseDropdownExpanded by remember { mutableStateOf(false) }
+    val bodyFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(visible, note?.id) {
         if (visible) {
@@ -533,12 +539,55 @@ private fun NoteEditorDialog(
         onDismissRequest = onDismiss,
         title = if (note == null) "Nowa notatka" else "Edytuj notatkę",
         subtitle = note?.let { "Ostatnia zmiana: ${DateTimeFormatters.formatRelativeSync(it.updatedAtEpochMs)}" },
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (onDelete != null) {
+                    GlassActionButton(
+                        text = "Usuń",
+                        icon = Icons.Outlined.DeleteOutline,
+                        onClick = {
+                            if (!visible) return@GlassActionButton
+                            focusManager.clearFocus(force = true)
+                            onDelete()
+                        },
+                        modifier = Modifier.focusProperties { canFocus = false },
+                    )
+                }
+                GlassActionButton(
+                    text = "Anuluj",
+                    onClick = {
+                        if (!visible) return@GlassActionButton
+                        focusManager.clearFocus(force = true)
+                        onDismiss()
+                    },
+                    modifier = Modifier.focusProperties { canFocus = false },
+                )
+                GlassActionButton(
+                    text = "Zapisz",
+                    enabled = title.isNotBlank() || body.isNotBlank(),
+                    accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.45f),
+                    onClick = {
+                        if (!visible) return@GlassActionButton
+                        focusManager.clearFocus(force = true)
+                        onSave(title, body, selectedCourseId, selectedCourseName, pinned)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusProperties { canFocus = false },
+                )
+            }
+        },
     ) {
         GlassTextField(
             value = title,
             onValueChange = { title = it },
             label = "Tytuł",
             placeholder = "np. Kolokwium z Algorytmów",
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = { bodyFocusRequester.requestFocus() }),
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -599,6 +648,7 @@ private fun NoteEditorDialog(
             singleLine = false,
             minLines = 5,
             maxLines = 12,
+            focusRequester = bodyFocusRequester,
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -639,48 +689,6 @@ private fun NoteEditorDialog(
                     uncheckedTrackColor = colors.glassSubtleTint,
                     uncheckedBorderColor = colors.borderTop,
                 ),
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (onDelete != null) {
-                GlassActionButton(
-                    text = "Usuń",
-                    icon = Icons.Outlined.DeleteOutline,
-                    onClick = {
-                        if (!visible) return@GlassActionButton
-                        focusManager.clearFocus(force = true)
-                        onDelete()
-                    },
-                    modifier = Modifier.focusProperties { canFocus = false },
-                )
-            }
-            GlassActionButton(
-                text = "Anuluj",
-                onClick = {
-                    if (!visible) return@GlassActionButton
-                    focusManager.clearFocus(force = true)
-                    onDismiss()
-                },
-                modifier = Modifier.focusProperties { canFocus = false },
-            )
-            GlassActionButton(
-                text = "Zapisz",
-                enabled = title.isNotBlank() || body.isNotBlank(),
-                accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.45f),
-                onClick = {
-                    if (!visible) return@GlassActionButton
-                    focusManager.clearFocus(force = true)
-                    onSave(title, body, selectedCourseId, selectedCourseName, pinned)
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .focusProperties { canFocus = false },
             )
         }
     }
@@ -748,7 +756,7 @@ private fun CoursePickerSheet(
             options = options,
             selectedCourseId = selectedCourseId,
             onPick = onPick,
-            modifier = Modifier.fillMaxHeight(0.85f).padding(horizontal = 8.dp),
+            modifier = Modifier.weight(1f, fill = false).heightIn(max = 520.dp).padding(horizontal = 8.dp),
         )
     }
 }

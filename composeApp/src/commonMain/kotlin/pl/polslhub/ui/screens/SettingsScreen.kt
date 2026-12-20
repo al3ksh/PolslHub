@@ -23,6 +23,8 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Login
@@ -54,11 +56,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -530,11 +535,20 @@ fun SettingsScreen(
                         )
 
                         if (selectedMode != NotesSyncMode.DISABLED) {
+                            val tokenFocusRequester = remember { FocusRequester() }
                             GlassTextField(
                                 value = urlInput,
                                 onValueChange = { urlInput = it },
                                 label = "Adres serwera (URL)",
                                 placeholder = "https://notes.twoja-domena.pl/notes lub http://malinka.local:8080/notes",
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Uri,
+                                    autoCorrectEnabled = false,
+                                    imeAction = ImeAction.Next,
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onNext = { tokenFocusRequester.requestFocus() },
+                                ),
                             )
 
                             GlassTextField(
@@ -543,6 +557,15 @@ fun SettingsScreen(
                                 label = "Token autoryzacji (opcjonalny)",
                                 placeholder = "Bearer token lub user:hasło dla WebDAV",
                                 visualTransformation = PasswordVisualTransformation(),
+                                focusRequester = tokenFocusRequester,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    autoCorrectEnabled = false,
+                                    imeAction = ImeAction.Done,
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = { focusManager.clearFocus(force = true) },
+                                ),
                             )
 
                             if (state.notesSyncConfig.hasToken) {

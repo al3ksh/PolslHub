@@ -35,6 +35,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -80,6 +82,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -239,6 +242,7 @@ fun CommandPaletteDialog(
             )
         }
 
+        val overlayInsets = rememberOverlayWindowInsets()
         AnimatedVisibility(
             visible = visible,
             enter = fadeIn(tween(durationMillis = 180, easing = FastOutSlowInEasing)) +
@@ -261,7 +265,12 @@ fun CommandPaletteDialog(
                 ),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 64.dp, start = 20.dp, end = 20.dp, bottom = 28.dp),
+                .padding(
+                    top = maxOf(64.dp, overlayInsets.statusTop + 16.dp),
+                    start = 20.dp,
+                    end = 20.dp,
+                    bottom = maxOf(28.dp, overlayInsets.bottomClearance + 12.dp),
+                ),
         ) {
             Column(
                 modifier = Modifier
@@ -345,6 +354,16 @@ fun CommandPaletteDialog(
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.textPrimary),
                         cursorBrush = SolidColor(colors.accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                if (selectedIndex in items.indices) {
+                                    executeAt(selectedIndex)
+                                } else {
+                                    focusManager.clearFocus(force = true)
+                                }
+                            },
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(focusRequester)
