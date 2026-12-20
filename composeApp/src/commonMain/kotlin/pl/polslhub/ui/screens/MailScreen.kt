@@ -355,14 +355,6 @@ private fun MailEmbeddedWebViewPane(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (isWide) 8.dp else 6.dp),
         ) {
-            if (canGoBack) {
-                GlassIconButton(
-                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = "Wstecz",
-                    onClick = { backTrigger++ },
-                    size = 34.dp,
-                )
-            }
             Text(
                 text = "Poczta (@student.polsl.pl)",
                 style = MaterialTheme.typography.titleMedium.copy(
@@ -397,6 +389,15 @@ private fun MailEmbeddedWebViewPane(
                     icon = Icons.AutoMirrored.Outlined.Logout,
                     contentDescription = "Wyloguj z Outlooka",
                     onClick = { showLogoutConfirm = true },
+                    size = 34.dp,
+                )
+            }
+            // Back is always the rightmost action, next to the global bell/gear cluster.
+            if (canGoBack) {
+                GlassIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Wstecz",
+                    onClick = { backTrigger++ },
                     size = 34.dp,
                 )
             }
@@ -507,13 +508,6 @@ private fun MailNotConnectedView(
                     .padding(end = LocalCompactTopEndReserve.current),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                GlassIconButton(
-                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = "Wróć do poczty",
-                    onClick = onBackToWebView,
-                    size = 34.dp,
-                    hazeState = LocalChromeHazeState.current,
-                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Poczta studencka",
@@ -525,6 +519,13 @@ private fun MailNotConnectedView(
                         style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
                     )
                 }
+                GlassIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Wróć do poczty",
+                    onClick = onBackToWebView,
+                    size = 34.dp,
+                    hazeState = LocalChromeHazeState.current,
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))

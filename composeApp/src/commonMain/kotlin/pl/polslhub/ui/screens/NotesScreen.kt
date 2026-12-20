@@ -199,20 +199,6 @@ fun NotesScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (!isWide && onBack != null) {
-                item {
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        GlassIconButton(
-                            icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Wróć",
-                            onClick = onBack,
-                            size = 34.dp,
-                            hazeState = LocalChromeHazeState.current,
-                        )
-                    }
-                }
-            }
-
             item {
                 val syncLabel = when (state.notesSyncConfig.mode) {
                     NotesSyncMode.DISABLED -> "Zapis lokalny offline"
