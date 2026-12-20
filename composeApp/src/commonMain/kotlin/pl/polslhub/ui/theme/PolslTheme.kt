@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Color
@@ -583,6 +584,8 @@ fun Modifier.frostedGlass(
     enableLiveBlur: Boolean = false,
     backgroundColor: Color = Color.Transparent,
     noiseFactor: Float = 0.03f,
+    /** Non-live fallback only: false = clean flat fill (no gradient sheen), for chips/buttons inside sheets and cards. */
+    sheen: Boolean = true,
 ): Modifier {
     val clipped = this.clip(shape)
     val surface = if (enableLiveBlur && hazeState != null && !PerfFlags.noBlur) {
@@ -598,14 +601,18 @@ fun Modifier.frostedGlass(
     } else {
         val isBrightSurface = (tint.red + tint.green + tint.blue) > 1.8f
         val topSheen = Color.White.copy(alpha = if (isBrightSurface) 0.22f else 0.065f)
-        clipped
-            .background(tint, shape)
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(topSheen, Color.Transparent),
-                ),
-                shape = shape,
-            )
+        if (sheen) {
+            clipped
+                .background(tint, shape)
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(topSheen, Color.Transparent),
+                    ),
+                    shape = shape,
+                )
+        } else {
+            clipped.background(tint, shape)
+        }
     }
     return surface.border(width = borderWidth, brush = bevelBrush, shape = shape)
 }
@@ -664,9 +671,10 @@ fun Modifier.floatingGlassSurface(
             hazeState = null,
             shape = shape,
             tint = fallbackTint,
-            bevelBrush = colors.bevelBrush,
+            bevelBrush = SolidColor(colors.textPrimary.copy(alpha = 0.12f)),
             blurRadius = 20.dp,
             enableLiveBlur = false,
+            sheen = false,
         )
     }
 }

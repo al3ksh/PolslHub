@@ -344,8 +344,9 @@ fun <T> SegmentedPillBar(
                 hazeState = LocalBackdropHazeState.current,
                 shape = CircleShape,
                 tint = colors.glassPillTint,
-                bevelBrush = colors.bevelBrush,
+                bevelBrush = SolidColor(colors.textPrimary.copy(alpha = 0.10f)),
                 blurRadius = 20.dp,
+                sheen = false,
             )
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -475,9 +476,15 @@ fun GlassPill(
                 hazeState = hazeState,
                 shape = PolslShapes.Pill,
                 tint = resolvedTint,
-                bevelBrush = if (strongBorder) colors.strongBevelBrush else colors.bevelBrush,
+                bevelBrush = if (enableLiveBlur) {
+                    if (strongBorder) colors.strongBevelBrush else colors.bevelBrush
+                } else {
+                    // Non-live (inside sheets/cards): clean flat hairline instead of a gradient bevel.
+                    SolidColor(colors.textPrimary.copy(alpha = if (strongBorder) 0.16f else 0.10f))
+                },
                 blurRadius = blurRadius,
                 enableLiveBlur = enableLiveBlur,
+                sheen = false,
             )
             .interactiveClick(enabled = onClick != null, onClick = onClick)
             .padding(contentPadding),
@@ -555,7 +562,7 @@ fun GlassBadge(
         modifier = modifier
             .clip(CircleShape)
             .background(bg, CircleShape)
-            .border(0.75.dp, colors.bevelBrush, CircleShape)
+            .border(0.75.dp, colors.textPrimary.copy(alpha = 0.10f), CircleShape)
             .padding(horizontal = 9.dp, vertical = 3.5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -971,7 +978,6 @@ fun GlassActionButton(
 ) {
     val colors = LocalPolslColors.current
     val isPrimary = enabled && accent != null
-    val isTranslucentAccent = isPrimary && accent!!.alpha < 0.99f
     val cardBackdrop = remember(colors.preset, colors.surfaceCard) {
         colors.surfaceCard.compositeOver(presetBackgroundColor(colors.preset))
     }
@@ -986,35 +992,16 @@ fun GlassActionButton(
         accent != null -> readableOn(accent, backdrop = cardBackdrop)
         else -> colors.textPrimary
     }
-    val glassBevel = remember(colors.isLight, colors.textPrimary) { floatingGlassBevel(colors) }
-    val primaryTopSheen = if (isPrimary) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = if (isTranslucentAccent) 0.14f else 0.18f),
-                Color.Transparent,
-            ),
-        )
-    } else {
-        null
-    }
-    val borderBrush = when {
-        isTranslucentAccent -> glassBevel
-        isPrimary -> remember(fg) {
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = if (fg == Color.White) 0.24f else 0.45f),
-                    Color.Black.copy(alpha = if (fg == Color.White) 0.08f else 0.12f),
-                ),
-            )
-        }
-        else -> colors.bevelBrush
+    // Flat style: solid/translucent fill + clean hairline (no gradient sheen or bevel).
+    val borderColor = when {
+        isPrimary -> if (fg == Color.White) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
+        else -> colors.textPrimary.copy(alpha = 0.10f)
     }
     Row(
         modifier = modifier
             .clip(CircleShape)
             .background(fill, CircleShape)
-            .then(if (primaryTopSheen != null) Modifier.background(primaryTopSheen, CircleShape) else Modifier)
-            .border(0.85.dp, borderBrush, CircleShape)
+            .border(0.85.dp, borderColor, CircleShape)
             .interactiveClick(enabled = enabled && !isLoading, onClick = onClick)
             .padding(
                 horizontal = if (compact) 14.dp else 17.dp,

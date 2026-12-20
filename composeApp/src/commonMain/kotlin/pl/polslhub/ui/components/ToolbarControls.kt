@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -76,8 +77,9 @@ fun ToolbarGroup(
                 hazeState = LocalBackdropHazeState.current,
                 shape = PolslShapes.Pill,
                 tint = colors.glassPillTint,
-                bevelBrush = colors.bevelBrush,
+                bevelBrush = SolidColor(colors.textPrimary.copy(alpha = 0.10f)),
                 blurRadius = 20.dp,
+                sheen = false,
             )
             .padding(horizontal = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -218,8 +220,9 @@ fun PlanSwitcherPill(
                 hazeState = LocalBackdropHazeState.current,
                 shape = PolslShapes.Pill,
                 tint = colors.glassPillTint,
-                bevelBrush = colors.bevelBrush,
+                bevelBrush = SolidColor(colors.textPrimary.copy(alpha = 0.10f)),
                 blurRadius = 20.dp,
+                sheen = false,
             )
             .interactiveClick(onClick = onClick)
             .padding(start = 4.dp, end = 12.dp),
