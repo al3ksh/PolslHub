@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -106,6 +107,7 @@ import pl.polslhub.ui.UiBannerMessage
 import pl.polslhub.ui.screens.LocalModuleFileSave
 import pl.polslhub.ui.components.CommandPaletteDialog
 import pl.polslhub.ui.components.GlassBadge
+import pl.polslhub.ui.components.GlassPill
 import pl.polslhub.ui.components.LocalOverlayHazeState
 import pl.polslhub.ui.components.LocalOverlayWindowInsets
 import pl.polslhub.ui.components.rememberOverlayWindowInsets
@@ -494,6 +496,47 @@ fun App(
                             enableLiveBlur = state.overlayBlurEnabled && backHaze != null &&
                                 PlatformInfo.supportsOverlayBlur && !PerfFlags.noBlur,
                         )
+                    }
+
+                    // Notes "+ Nowa": hosted here (outside the hazeSource content) so it blurs the list like the nav pill.
+                    AnimatedVisibility(
+                        visible = state.currentDestination == AppDestination.NOTES && state.selectedNoteId == null,
+                        enter = fadeIn(tween(160)),
+                        exit = fadeOut(tween(120)),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 16.dp, bottom = phoneBottomChromePadding + 8.dp),
+                    ) {
+                        val fabColors = LocalPolslColors.current
+                        val fabHaze = LocalChromeHazeState.current
+                        val fabLive = state.overlayBlurEnabled && fabHaze != null &&
+                            PlatformInfo.supportsOverlayBlur && !PerfFlags.noBlur
+                        val fabTint = if (fabColors.isLight) fabColors.accent else fabColors.accent.copy(alpha = 0.55f)
+                        GlassPill(
+                            onClick = { viewModel.selectNote(PolslHubViewModel.NEW_NOTE_ID) },
+                            tint = if (fabLive) fabTint.copy(alpha = if (fabColors.isLight) 0.50f else 0.34f) else fabTint,
+                            hazeState = fabHaze,
+                            enableLiveBlur = fabLive,
+                            blurRadius = 28.dp,
+                            backgroundColor = if (fabLive) presetBackgroundColor(fabColors.preset) else Color.Transparent,
+                            strongBorder = true,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Add,
+                                contentDescription = "Nowa notatka",
+                                tint = if (fabColors.isLight) fabColors.onAccent else fabColors.textPrimary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Nowa",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    color = if (fabColors.isLight) fabColors.onAccent else fabColors.textPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                            )
+                        }
                     }
 
                     PhoneFloatingBottomNav(

@@ -464,6 +464,7 @@ fun GlassPill(
     hazeState: HazeState? = LocalBackdropHazeState.current,
     blurRadius: Dp = 22.dp,
     enableLiveBlur: Boolean = false,
+    backgroundColor: Color = Color.Transparent,
     contentPadding: PaddingValues = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
@@ -484,6 +485,7 @@ fun GlassPill(
                 },
                 blurRadius = blurRadius,
                 enableLiveBlur = enableLiveBlur,
+                backgroundColor = backgroundColor,
                 sheen = false,
             )
             .interactiveClick(enabled = onClick != null, onClick = onClick)

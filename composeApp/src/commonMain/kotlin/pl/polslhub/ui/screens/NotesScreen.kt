@@ -375,7 +375,7 @@ fun NotesScreen(
         }
 
         // Floating "new note" button, bottom-right on phone and desktop.
-        if (state.selectedNoteId == null) {
+        if (isWide && state.selectedNoteId == null) {
             val expanded = isWide || !listState.isScrollInProgress
             Box(
                 modifier = Modifier
