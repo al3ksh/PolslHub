@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.7.0 — 2026-12-20
+
+- **Prawdziwe rozmycie:** dolny pasek nawigacji, dzwonek, ustawienia, przycisk „Nowa” i przyciski wstecz rozmywają przewijaną pod nimi treść; lista przewija się pod paskiem aż do krawędzi ekranu.
+- **Spójny wygląd przycisków:** pigułki, chipy i przyciski bez udawanego połysku i gradientu; płaskie akcje tekstowe („Edytuj”, „Otwórz w Notatkach”) podświetlają się po najechaniu.
+- **Przycisk wstecz:** na telefonie podstrony (Ustawienia, Zmiany, kurs, wiadomość w poczcie) mają ten sam pływający przycisk w prawym górnym rogu, w rzędzie z pozostałymi akcjami; na podstronach nie ma dolnego paska.
+- **Powiadomienia:** kliknięcie powiadomienia na telefonie otwiera właściwy ekran. Filtry historii zmian to przełącznik jak w Ocenach, a kosz jest okrągłym przyciskiem obok ustawień.
+- **Plan:** zwarty widok tygodnia na telefonie mieści cały tydzień bez przewijania; cyfry dni pozostają czytelne podczas przesuwania między dniami.
+- **Puste stany:** bez kart i pigułek, z neutralnymi podpisami; nowy pad w ilustracji „Konsola”.
+- **Notatki:** wyszukiwarka w nowym, płaskim stylu (także w Kursach i Poczcie); filtr „Wszystkie | Przypięte | Przedmiot” z listą przedmiotów. W szczegółach zajęć notatkę można rozwinąć i otworzyć w Notatkach.
+- **Oceny i Kursy:** zwinięte semestry i sekcje są zapamiętywane po ponownym uruchomieniu; odstęp przy „Oznacz jako przeczytane” i wyrównane wiersze nowych ocen.
+- **Poczta (telefon):** wyszukiwarka w osobnym wierszu, „W przeglądarce” w wierszu filtrów zamiast w górnym pasku.
+- **Klawiatura:** pola w oknach i arkuszach (logowanie do Moodle, notatki, klucze API, wyszukiwanie sal) pozostają widoczne nad klawiaturą; przy dłuższej notatce linia z kursorem nie chowa się pod klawiaturą. Po wyborze wydziału Moodle lista wydziałów zwija się („Zmień wydział”).
+- **Aktualizacje:** jeden wiersz w Ustawieniach, który pokazuje sprawdzanie, dostępną wersję, pobieranie i instalację.
+
 ## 1.6.1 — 2026-12-13
 
 - **Przycisk aktualizacji:** „Pobierz”/„Zainstaluj” był nieczytelny w motywie Grafit (jasnoszara wypełniona akcja z białym tekstem). Kolor tekstu na przyciskach akcentu dobierany jest teraz według kontrastu (co najmniej 4,5:1) we wszystkich motywach.
