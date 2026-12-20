@@ -644,15 +644,13 @@ fun InlineLessonNoteCard(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    NoteTextAction("Edytuj", Icons.Outlined.Edit) { editing = true }
+                    FlatTextAction("Edytuj", { editing = true }, icon = Icons.Outlined.Edit)
                     if (openNote != null) {
-                        NoteTextAction("Otwórz w Notatkach", Icons.AutoMirrored.Outlined.OpenInNew) {
-                            openNote(linkedNote.id)
-                        }
+                        FlatTextAction("Otwórz w Notatkach", { openNote(linkedNote.id) }, icon = Icons.AutoMirrored.Outlined.OpenInNew)
                     }
                 }
             } else {
-                NoteTextAction("Dodaj notatkę", Icons.Outlined.Add) { editing = true }
+                FlatTextAction("Dodaj notatkę", { editing = true }, icon = Icons.Outlined.Add)
             }
         } else {
             val bodyFocusRequester = remember { FocusRequester() }
@@ -714,34 +712,6 @@ fun InlineLessonNoteCard(
                 )
             }
         }
-    }
-}
-
-/** Small flat accent text action (icon + label), no filled background. */
-@Composable
-private fun NoteTextAction(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    val colors = LocalPolslColors.current
-    Row(
-        modifier = Modifier
-            .pointerHoverIcon(PointerIcon.Hand)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(14.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge.copy(
-                color = colors.accent,
-                fontWeight = FontWeight.SemiBold,
-            ),
-            maxLines = 1,
-        )
     }
 }
 

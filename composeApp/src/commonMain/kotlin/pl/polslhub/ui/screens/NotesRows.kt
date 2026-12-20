@@ -110,7 +110,7 @@ internal fun noteActions(
 }
 
 @Composable
-private fun courseColor(name: String?): Color {
+internal fun courseColor(name: String?): Color {
     val c = LocalPolslColors.current
     if (name.isNullOrBlank()) return c.textTertiary
     val palette = listOf(c.accent, c.accentAmber, c.accentEmerald, c.accentBlue, c.accentRose)

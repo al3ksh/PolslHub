@@ -1,5 +1,21 @@
 package pl.polslhub.ui.screens
 
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.unit.DpOffset
+import pl.polslhub.ui.components.overlayCard
+import pl.polslhub.ui.components.rememberOverlayFade
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -238,6 +254,7 @@ fun NotesScreen(
             if (state.notes.isNotEmpty()) {
                 item {
                     NotesFilterSwitch(
+                        isWide = isWide,
                         pinnedOnly = quickFilter == NotesQuickFilter.PINNED,
                         courseFilter = courseFilter,
                         courseTags = availableCourseTags,
@@ -817,6 +834,7 @@ private enum class NotesFilterSegment { ALL, PINNED, COURSE }
 /** Notes filters as the same quiet segmented track used in Grades: Wszystkie | Przypięte | Przedmiot ▾. */
 @Composable
 private fun NotesFilterSwitch(
+    isWide: Boolean,
     pinnedOnly: Boolean,
     courseFilter: String?,
     courseTags: List<String>,
@@ -836,6 +854,10 @@ private fun NotesFilterSwitch(
         add(NotesFilterSegment.PINNED to "Przypięte")
         if (courseTags.isNotEmpty()) add(NotesFilterSegment.COURSE to courseLabel)
     }
+    val pick: (String?) -> Unit = {
+        menuOpen = false
+        onCourse(it)
+    }
     Box {
         SubtleSegmentSwitch(
             options = options,
@@ -850,16 +872,127 @@ private fun NotesFilterSwitch(
             onReselect = { if (it == NotesFilterSegment.COURSE) menuOpen = true },
             itemHorizontalPadding = 12.dp,
         )
-        androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            courseTags.forEach { tag ->
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(tag) },
-                    onClick = {
-                        menuOpen = false
-                        onCourse(tag)
+        if (isWide) {
+            val fade = rememberOverlayFade(menuOpen)
+            val shape = RoundedCornerShape(18.dp)
+            androidx.compose.material3.DropdownMenu(
+                expanded = fade.expanded,
+                onDismissRequest = { menuOpen = false },
+                containerColor = overlayContainerColor(),
+                shadowElevation = 0.dp,
+                tonalElevation = 0.dp,
+                shape = shape,
+                modifier = Modifier
+                    .overlayCard(shape, fade.alpha)
+                    .onPreviewKeyEvent {
+                        if (it.key == Key.Escape && it.type == KeyEventType.KeyDown) {
+                            menuOpen = false
+                            true
+                        } else false
                     },
+                offset = DpOffset(0.dp, 6.dp),
+            ) {
+                CourseFilterList(
+                    courseTags = courseTags,
+                    selectedCourse = courseFilter,
+                    onPick = pick,
+                    rowHeight = 38.dp,
+                    modifier = Modifier
+                        .widthIn(min = 220.dp, max = 320.dp)
+                        .heightIn(max = 340.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
+        } else if (menuOpen) {
+            OverlayModalBottomSheet(onDismissRequest = { menuOpen = false }) {
+                Text(
+                    "Filtruj po przedmiocie",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                )
+                CourseFilterList(
+                    courseTags = courseTags,
+                    selectedCourse = courseFilter,
+                    onPick = pick,
+                    rowHeight = 48.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CourseFilterList(
+    courseTags: List<String>,
+    selectedCourse: String?,
+    onPick: (String?) -> Unit,
+    rowHeight: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.verticalScroll(rememberScrollState())) {
+        CourseFilterRow("Wszystkie przedmioty", null, selectedCourse == null, rowHeight) { onPick(null) }
+        Box(
+            Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp)
+                .background(LocalPolslColors.current.divider),
+        )
+        courseTags.forEach { tag ->
+            CourseFilterRow(tag, courseColor(tag), tag == selectedCourse, rowHeight) { onPick(tag) }
+        }
+    }
+}
+
+@Composable
+private fun CourseFilterRow(
+    label: String,
+    dot: Color?,
+    selected: Boolean,
+    rowHeight: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+) {
+    val colors = LocalPolslColors.current
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val bg = when {
+        pressed -> colors.accent.copy(alpha = if (colors.isLight) 0.20f else 0.28f)
+        hovered -> colors.accent.copy(alpha = if (colors.isLight) 0.12f else 0.18f)
+        selected -> colors.accent.copy(alpha = if (colors.isLight) 0.07f else 0.10f)
+        else -> Color.Transparent
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(rowHeight)
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(8.dp).clip(CircleShape)
+                .background(dot ?: Color.Transparent)
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                color = colors.textPrimary,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.Outlined.Check, null, tint = colors.accent, modifier = Modifier.size(16.dp))
         }
     }
 }
