@@ -792,6 +792,14 @@ class AppContainer(
         database.settingQueries.selectSetting(KEY_OVERLAY_BLUR).executeAsOneOrNull()
     }.getOrNull()?.toBooleanStrictOrNull() ?: true
 
+    fun getDevOptionsUnlocked(): Boolean = runCatching {
+        database.settingQueries.selectSetting(KEY_DEV_OPTIONS).executeAsOneOrNull()
+    }.getOrNull()?.toBooleanStrictOrNull() ?: false
+
+    fun setDevOptionsUnlocked(unlocked: Boolean) {
+        runCatching { database.settingQueries.upsertSetting(KEY_DEV_OPTIONS, unlocked.toString()) }
+    }
+
     fun setOverlayBlurEnabled(enabled: Boolean) {
         runCatching { database.settingQueries.upsertSetting(KEY_OVERLAY_BLUR, enabled.toString()) }
     }
@@ -866,6 +874,7 @@ class AppContainer(
         const val KEY_NOTIFICATION_PREFS = "notification_prefs"
         const val KEY_CLOSE_TO_TRAY = "close_to_tray"
         const val KEY_OVERLAY_BLUR = "overlay_blur"
+        const val KEY_DEV_OPTIONS = "dev_options_unlocked"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         const val KEY_CRSTESTS_SCOPE_MISSING = "crstests_scope_missing"
         const val KEY_LAST_LIGHT_SYNC_AT = "last_light_sync_at"

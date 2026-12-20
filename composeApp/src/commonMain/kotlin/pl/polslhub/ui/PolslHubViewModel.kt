@@ -143,6 +143,8 @@ data class PolslHubUiState(
     val notificationPreferences: NotificationPreferences = NotificationPreferences(),
     val closeToTray: Boolean = true,
     val overlayBlurEnabled: Boolean = true,
+    /** Hidden developer options (demo mode) unlocked by tapping the app emblem 7 times in About. */
+    val devOptionsUnlocked: Boolean = false,
     val isSyncing: Boolean = false,
     /** When the last manual "sync everything" finished (success or not), for "checked at HH:mm" feedback. */
     val lastManualSyncAtEpochMs: Long? = null,
@@ -289,6 +291,7 @@ class PolslHubViewModel(
             notificationPreferences = container.getNotificationPreferences(),
             closeToTray = container.getCloseToTray(),
             overlayBlurEnabled = container.getOverlayBlurEnabled(),
+            devOptionsUnlocked = container.getDevOptionsUnlocked(),
             autostartSupported = DesktopAutostart.isSupported,
             autostartAvailable = DesktopAutostart.isAvailable,
             autostartEnabled = DesktopAutostart.isEnabled(),
@@ -683,6 +686,13 @@ class PolslHubViewModel(
     fun jumpToToday() {
         val today = DateTimeFormatters.today(clockMillis())
         _uiState.update { it.copy(selectedDate = today, todayDate = today, scrollToNowTick = it.scrollToNowTick + 1) }
+    }
+
+    fun unlockDevOptions() {
+        if (_uiState.value.devOptionsUnlocked) return
+        container.setDevOptionsUnlocked(true)
+        _uiState.update { it.copy(devOptionsUnlocked = true) }
+        showBanner("Opcje deweloperskie włączone")
     }
 
     fun setOverlayBlurEnabled(enabled: Boolean) {

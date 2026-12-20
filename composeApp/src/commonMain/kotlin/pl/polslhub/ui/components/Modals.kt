@@ -1640,9 +1640,12 @@ private const val POLSLHUB_REPO_URL = "https://github.com/al3ksh/PolslHub"
 fun AboutAppDialog(
     visible: Boolean,
     onOpenUrl: (String) -> Unit = {},
+    /** Hidden: tapping the emblem 7 times fires this (developer-options unlock). */
+    onEmblemTap: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalPolslColors.current
+    var emblemTaps by remember { mutableStateOf(0) }
     GlassDialog(
         visible = visible,
         onDismissRequest = onDismiss,
@@ -1650,6 +1653,17 @@ fun AboutAppDialog(
         subtitle = "Wersja ${pl.polslhub.config.AppBuildConfig.VERSION} · Made by al3ksh",
     ) {
         Row(
+            modifier = Modifier.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                enabled = onEmblemTap != null,
+            ) {
+                emblemTaps += 1
+                if (emblemTaps >= 7) {
+                    emblemTaps = 0
+                    onEmblemTap?.invoke()
+                }
+            },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {

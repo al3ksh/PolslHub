@@ -137,6 +137,7 @@ fun SettingsScreen(
     onEnterDemoMode: (() -> Unit)? = null,
     onExitDemoMode: (() -> Unit)? = null,
     onSimulateDemoNotification: (() -> Unit)? = null,
+    onUnlockDevOptions: () -> Unit = {},
 ) {
     val colors = LocalPolslColors.current
     var showApiKeysDialog by remember { mutableStateOf(false) }
@@ -638,7 +639,7 @@ fun SettingsScreen(
                         iconTint = colors.textSecondary,
                         onClick = onReopenOnboarding,
                     )
-                    if (DemoModeSupport.isAvailable && (state.isDemoMode || onEnterDemoMode != null)) {
+                    if (DemoModeSupport.isAvailable && (state.isDemoMode || (state.devOptionsUnlocked && onEnterDemoMode != null))) {
                         SettingsDivider()
                         if (state.isDemoMode) {
                             SettingsRow(
@@ -718,6 +719,7 @@ fun SettingsScreen(
     AboutAppDialog(
         visible = showAboutDialog,
         onOpenUrl = onOpenUrl,
+        onEmblemTap = if (DemoModeSupport.isAvailable && !state.devOptionsUnlocked) onUnlockDevOptions else null,
         onDismiss = { showAboutDialog = false },
     )
 

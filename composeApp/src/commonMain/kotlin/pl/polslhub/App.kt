@@ -878,6 +878,7 @@ private fun ScreenContent(
                     onBack = if (!isWide) onSettingsBack else null,
                     scrollTarget = state.settingsScrollTarget,
                     onScrollTargetConsumed = viewModel::consumeSettingsScrollTarget,
+                    onUnlockDevOptions = viewModel::unlockDevOptions,
                     onCheckUpdates = viewModel::checkForUpdatesNow,
                     onShowUpdateDetails = { viewModel.showUpdateDetails(true) },
                     onDownloadUpdate = viewModel::startUpdateDownload,

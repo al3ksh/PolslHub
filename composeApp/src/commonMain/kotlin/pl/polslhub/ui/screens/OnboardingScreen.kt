@@ -221,7 +221,7 @@ fun OnboardingScreen(
                     ) {
                         when (current) {
                             OnboardingStep.WELCOME -> WelcomeStep(
-                                onEnterDemoMode = if (DemoModeSupport.isAvailable && !state.isDemoMode) onEnterDemoMode else null,
+                                onEnterDemoMode = if (DemoModeSupport.isAvailable && !state.isDemoMode && state.devOptionsUnlocked) onEnterDemoMode else null,
                             )
                             OnboardingStep.THEME -> ThemeStep(state.themePreset, onSelectTheme)
                             OnboardingStep.USOS -> UsosStep(state, onStartUsosLogin)

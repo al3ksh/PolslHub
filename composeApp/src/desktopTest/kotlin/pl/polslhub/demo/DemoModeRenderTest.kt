@@ -162,6 +162,7 @@ class DemoModeRenderTest {
                 customHttpClient = nonDemoHttp,
                 isDemoMode = false,
             )
+            nonDemoContainer.setDevOptionsUnlocked(true)
             val nonDemoScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
             val nonDemoVm = PolslHubViewModel(container = nonDemoContainer, externalScope = nonDemoScope)
             try {
