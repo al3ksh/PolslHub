@@ -23,7 +23,6 @@ internal object DesktopOs {
 actual object PlatformInfo {
     actual val hasOverlayBlurSetting: Boolean = true
     actual val supportsOverlayBlur: Boolean = true
-    actual val supportsProgressiveBlur: Boolean = true
     actual val supportsAutostart: Boolean = DesktopOs.isWindows
     actual val supportsNotificationStyle: Boolean = DesktopOs.isWindows
     actual val supportsTray: Boolean by lazy {

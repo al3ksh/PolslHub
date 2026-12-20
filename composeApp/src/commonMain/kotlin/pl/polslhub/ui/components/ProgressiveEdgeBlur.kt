@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeEffectScope
 import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
@@ -41,7 +42,7 @@ enum class ProgressiveBlurEdge {
 private val BlurFadeEasing: Easing = CubicBezierEasing(0.38f, 0.0f, 0.35f, 1.0f)
 
 /**
- * Smooth S-curve (zero slope at both ends) for the background tint gradient and Android 12 mask.
+ * Smooth S-curve (zero slope at both ends) for the background tint gradient.
  */
 private val TintFadeEasing: Easing = CubicBezierEasing(0.42f, 0.0f, 0.58f, 1.0f)
 
@@ -49,15 +50,19 @@ private val TintFadeEasing: Easing = CubicBezierEasing(0.42f, 0.0f, 0.58f, 1.0f)
  * Full-width progressive blur + soft background-color gradient band for floating phone chrome
  * (such as the bottom navigation pill).
  *
- * When [hazeState] is non-null and live blur is allowed, a single `hazeEffect` layer applies a
- * vertical progressive blur (0 at the inner edge -> [blurRadius] at the outer screen edge). On
- * platforms without native variable-radius blur (Android 12 / API 31–32, where Haze uses a
- * uniform RenderEffect blur), a smooth [mask] fades the uniform blur so there is never a hard
- * seam. Over the blur, a vertical background-color gradient eases from transparent to
+ * When [hazeState] is non-null and live blur is allowed (Android 12+ / Desktop, not suppressed
+ * by [PerfFlags.noBlur]), a single `hazeEffect` layer applies a vertical progressive blur
+ * (`0` at the inner edge -> [blurRadius] at the outer screen edge) with `preferPerformance = true`:
+ *  - Android 13+ (API 33+) and Desktop run a single-pass variable-radius RuntimeShader blur,
+ *    feathered over the leading 14% via [buildLeadingEdgeFeatherMask] so the 0.5x-scaled Haze
+ *    layer blends into native 1.0x content without a resolution seam.
+ *  - Android 12 (API 31–32) runs a single-pass uniform RenderEffect blur masked by Haze's
+ *    20-stop eased gradient instead of allocating multiple per-frame GraphicsLayers.
+ * Over the blur, a vertical background-color gradient eases from transparent to
  * [maxTintAlphaLight] / [maxTintAlphaDark].
  *
- * When [hazeState] is null or live blur is disabled, renders a smooth gradient-only scrim with
- * slightly higher alpha so scrolled content fades cleanly without a hard rectangle.
+ * When [hazeState] is null, Android is below API 31, or live blur is disabled, renders a smooth
+ * gradient-only scrim with higher alpha so scrolled content fades cleanly without a hard edge.
  *
  * The band draws behind [systemInsets] so it always reaches the physical screen edge.
  */
@@ -77,8 +82,7 @@ fun ProgressiveEdgeBlur(
 ) {
     val colors = LocalPolslColors.current
     val baseColor = tintColor ?: presetBackgroundColor(colors.preset)
-    val liveBlur = hazeState != null && !PerfFlags.noBlur
-    val needsAlphaMaskFallback = liveBlur && !PlatformInfo.supportsProgressiveBlur
+    val liveBlur = hazeState != null && PlatformInfo.supportsOverlayBlur && !PerfFlags.noBlur
 
     val maxAlpha = if (liveBlur) {
         if (colors.isLight) maxTintAlphaLight else maxTintAlphaDark
@@ -95,9 +99,11 @@ fun ProgressiveEdgeBlur(
     }
 
     val progressiveModifier = if (liveBlur) {
-        val style = remember(blurRadius) {
+        // Fill the offscreen blur layer backdrop with baseColor so RenderEffect padding outside
+        // the screen edge on Android 12 never samples transparent black into light themes.
+        val style = remember(blurRadius, baseColor) {
             HazeStyle(
-                backgroundColor = Color.Transparent,
+                backgroundColor = baseColor,
                 tints = emptyList(),
                 blurRadius = blurRadius,
                 noiseFactor = 0f,
@@ -112,6 +118,7 @@ fun ProgressiveEdgeBlur(
                     startIntensity = 0f,
                     endY = Float.POSITIVE_INFINITY,
                     endIntensity = 1f,
+                    preferPerformance = true,
                 )
                 ProgressiveBlurEdge.Top -> HazeProgressive.verticalGradient(
                     easing = BlurFadeEasing,
@@ -119,28 +126,23 @@ fun ProgressiveEdgeBlur(
                     startIntensity = 1f,
                     endY = Float.POSITIVE_INFINITY,
                     endIntensity = 0f,
+                    preferPerformance = true,
                 )
             }
         }
-        val alphaMask = if (needsAlphaMaskFallback) {
-            remember(edge) {
-                buildEdgeGradientBrush(
-                    color = Color.Black,
-                    maxAlpha = 1f,
-                    edge = edge,
-                )
+        val edgeFeatherMask = remember(edge) { buildLeadingEdgeFeatherMask(edge) }
+        val hazeBlock = remember<HazeEffectScope.() -> Unit>(progressive, edgeFeatherMask) {
+            {
+                this.progressive = progressive
+                this.mask = edgeFeatherMask
+                this.inputScale = HazeInputScale.Auto
             }
-        } else {
-            null
         }
         Modifier.hazeEffect(
             state = hazeState,
             style = style,
-        ) {
-            this.progressive = progressive
-            this.mask = alphaMask
-            this.inputScale = HazeInputScale.Auto
-        }
+            block = hazeBlock,
+        )
     } else {
         Modifier
     }
@@ -157,6 +159,34 @@ fun ProgressiveEdgeBlur(
                 .height(contentHeight),
         )
     }
+}
+
+/**
+ * Short leading-edge alpha feather over the inner [featherFraction] of the band so the
+ * 0.5x-downscaled Haze layer crossfades smoothly from native 1.0x content at the inner edge.
+ */
+internal fun buildLeadingEdgeFeatherMask(
+    edge: ProgressiveBlurEdge,
+    featherFraction: Float = 0.14f,
+): Brush {
+    val f = featherFraction.coerceIn(0.01f, 0.5f)
+    val stops = when (edge) {
+        ProgressiveBlurEdge.Bottom -> arrayOf(
+            0.0f to Color.Transparent,
+            f * 0.35f to Color.Black.copy(alpha = 0.25f),
+            f * 0.70f to Color.Black.copy(alpha = 0.75f),
+            f to Color.Black,
+            1.0f to Color.Black,
+        )
+        ProgressiveBlurEdge.Top -> arrayOf(
+            0.0f to Color.Black,
+            1.0f - f to Color.Black,
+            1.0f - f * 0.70f to Color.Black.copy(alpha = 0.75f),
+            1.0f - f * 0.35f to Color.Black.copy(alpha = 0.25f),
+            1.0f to Color.Transparent,
+        )
+    }
+    return Brush.verticalGradient(colorStops = stops)
 }
 
 /**
