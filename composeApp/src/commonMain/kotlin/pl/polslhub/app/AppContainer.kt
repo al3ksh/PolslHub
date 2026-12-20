@@ -556,6 +556,8 @@ class AppContainer(
     customHttpClient: HttpClient? = null,
     /** Called after the theme preset changes (Android: redraw the home-screen widget in the new colours). */
     private val onThemeChanged: () -> Unit = {},
+    /** True when running on isolated fake data (no network calls, no background sync, no updater). */
+    val isDemoMode: Boolean = false,
 ) : AutoCloseable {
 
     val database: PolslHubDatabase = createPolslHubDatabase(driverFactory)
@@ -675,12 +677,14 @@ class AppContainer(
 
     init {
         usosRepository.ensureDefaultPlan()
-        BackgroundSyncRegistry.deviceJitterMs = loadOrCreateDeviceJitterMs()
-        BackgroundSyncRegistry.throttleBackoffUntilMs = runCatching {
-            database.settingQueries.selectSetting(KEY_BACKOFF_UNTIL_MS).executeAsOneOrNull()
-        }.getOrNull()?.toLongOrNull() ?: 0L
-        usosApiClient.onThrottled = { status, detail -> enterThrottleBackoff(status, detail) }
-        BackgroundSyncRegistry.onBackgroundSync = backgroundSyncHandler
+        if (!isDemoMode) {
+            BackgroundSyncRegistry.deviceJitterMs = loadOrCreateDeviceJitterMs()
+            BackgroundSyncRegistry.throttleBackoffUntilMs = runCatching {
+                database.settingQueries.selectSetting(KEY_BACKOFF_UNTIL_MS).executeAsOneOrNull()
+            }.getOrNull()?.toLongOrNull() ?: 0L
+            usosApiClient.onThrottled = { status, detail -> enterThrottleBackoff(status, detail) }
+            BackgroundSyncRegistry.onBackgroundSync = backgroundSyncHandler
+        }
     }
 
     fun getThemePreset(): ThemePreset {
@@ -720,6 +724,7 @@ class AppContainer(
      * after every sync, and when the active plan or notification preferences change.
      */
     fun rescheduleLessonReminders() {
+        if (isDemoMode) return
         val scheduler = platformBridge as? LessonReminderScheduler ?: return
         runCatching {
             val prefs = getNotificationPreferences()
@@ -740,8 +745,8 @@ class AppContainer(
         }
     }
 
-    /** Platform self-updater, when the bridge provides one (null in tests / unsupported platforms). */
-    val updateInstaller: UpdateInstaller? get() = platformBridge as? UpdateInstaller
+    /** Platform self-updater, when the bridge provides one (null in tests, demo mode, or unsupported platforms). */
+    val updateInstaller: UpdateInstaller? get() = if (isDemoMode) null else platformBridge as? UpdateInstaller
 
     val updateSettings: UpdateSettingsStore = object : UpdateSettingsStore {
         override fun get(key: String): String? = runCatching {
@@ -802,10 +807,13 @@ class AppContainer(
     fun setSyncIntervalDays(days: Int) {
         val safeDays = if (days in ALLOWED_SYNC_INTERVAL_DAYS) days else DEFAULT_SYNC_INTERVAL_DAYS
         database.settingQueries.upsertSetting(KEY_SYNC_INTERVAL_DAYS, safeDays.toString())
-        platformBridge.scheduleBackgroundSync(safeDays * 24L)
+        if (!isDemoMode) {
+            platformBridge.scheduleBackgroundSync(safeDays * 24L)
+        }
     }
 
     fun scheduleConfiguredBackgroundSync() {
+        if (isDemoMode) return
         val days = getSyncIntervalDays()
         platformBridge.scheduleBackgroundSync(days * 24L)
         rescheduleLessonReminders()

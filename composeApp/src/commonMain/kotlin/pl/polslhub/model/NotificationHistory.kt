@@ -65,6 +65,11 @@ class NotificationHistoryStore(
         persist()
     }
 
+    /** Re-reads history entries from the database (e.g. after demo database seeding). */
+    fun reload() {
+        _entries.value = load()
+    }
+
     private fun load(): List<AppNotification> {
         val raw = runCatching { database.settingQueries.selectSetting(KEY).executeAsOneOrNull() }.getOrNull()
         if (raw.isNullOrBlank()) return emptyList()

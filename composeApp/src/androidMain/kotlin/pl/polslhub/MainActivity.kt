@@ -38,6 +38,8 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import pl.polslhub.app.ThemePreset
+import pl.polslhub.demo.DemoModeSession
+import pl.polslhub.demo.DemoModeSupport
 import pl.polslhub.platform.AndroidOAuthCallbackBus
 import pl.polslhub.ui.theme.presetBackgroundColor
 
@@ -50,8 +52,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val container = (application as PolslHubApp).container
-        val initialPreset = container.getThemePreset()
+        val app = application as PolslHubApp
+        val initialPreset = app.container.getThemePreset()
         val initialLight = initialPreset.isLight
         applyWindowBackground(initialPreset)
         applySplashTheme(initialLight)
@@ -62,6 +64,23 @@ class MainActivity : ComponentActivity() {
         handleOAuthIntent(intent)
 
         setContent {
+            var isDemoMode by remember { mutableStateOf(false) }
+            val container = remember(isDemoMode) {
+                DemoModeSession.isDemoActive = isDemoMode
+                if (BuildConfig.DEBUG && isDemoMode) {
+                    app.createDemoContainer()
+                } else {
+                    app.container
+                }
+            }
+            DisposableEffect(container) {
+                onDispose {
+                    if (container.isDemoMode) {
+                        DemoModeSession.isDemoActive = false
+                        container.close()
+                    }
+                }
+            }
             val viewModel = remember(container) { container.createViewModel() }
             DisposableEffect(viewModel) {
                 onDispose { viewModel.close() }
@@ -104,7 +123,20 @@ class MainActivity : ComponentActivity() {
                             scaleY = contentScale
                         },
                 ) {
-                    App(container = container, viewModelOverride = viewModel)
+                    App(
+                        container = container,
+                        viewModelOverride = viewModel,
+                        onEnterDemoMode = if (BuildConfig.DEBUG && DemoModeSupport.isAvailable) {
+                            { isDemoMode = true }
+                        } else {
+                            null
+                        },
+                        onExitDemoMode = if (BuildConfig.DEBUG && DemoModeSupport.isAvailable) {
+                            { isDemoMode = false }
+                        } else {
+                            null
+                        },
+                    )
                 }
             }
         }
