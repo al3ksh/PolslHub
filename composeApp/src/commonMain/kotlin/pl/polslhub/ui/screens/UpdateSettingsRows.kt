@@ -18,9 +18,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import pl.polslhub.ui.components.GlassActionButton
@@ -157,38 +160,62 @@ fun UpdateHeaderPill(update: UpdateUiState, compact: Boolean, onClick: () -> Uni
     }
 }
 
-/** Update rows for the settings "ZAAWANSOWANE I INFORMACJE" group: version, manual check, auto-check toggle. */
+/** Update rows for the settings "ZAAWANSOWANE I INFORMACJE" group: ONE state-driven update row + auto-check toggle. */
 @Composable
 fun UpdateSettingsRows(
     update: UpdateUiState,
     onCheck: () -> Unit,
     onAutoCheckChange: (Boolean) -> Unit,
+    onDownload: () -> Unit = {},
+    onInstall: () -> Unit = {},
+    onShowDetails: () -> Unit = {},
 ) {
     if (!update.supported) return
     val colors = LocalPolslColors.current
-    SettingsRow(
-        title = "Sprawdź aktualizacje",
-        subtitle = "Wersja ${update.currentVersion}",
-        icon = Icons.Filled.Refresh,
-        onClick = onCheck,
-        enabled = !update.isChecking,
-        trailing = {
-            if (update.isChecking) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    color = colors.accent,
-                    strokeWidth = 2.dp,
-                )
-            } else {
-                GlassActionButton(text = "Sprawdź", compact = true, onClick = onCheck)
-            }
-        },
-    )
+    val isDevBuild = pl.polslhub.config.AppBuildConfig.VERSION == "1.0.0"
+    if (isDevBuild) {
+        SettingsRow(
+            title = "Aktualizacje",
+            subtitle = "Wyłączone w wersji deweloperskiej",
+            icon = Icons.Filled.Refresh,
+        )
+        return
+    }
+    var checkedOnce by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(update.isChecking) {
+        if (update.isChecking) checkedOnce = true
+    }
+    if (update.showsUpdateCard()) {
+        UpdateStatusCard(update = update, onDownload = onDownload, onInstall = onInstall, onShowDetails = onShowDetails)
+    } else {
+        SettingsRow(
+            title = "Sprawdź aktualizacje",
+            subtitle = when {
+                update.isChecking -> "Sprawdzanie…"
+                checkedOnce -> "Masz najnowszą wersję · ${update.currentVersion}"
+                else -> "Wersja ${update.currentVersion}"
+            },
+            icon = Icons.Filled.Refresh,
+            onClick = onCheck,
+            enabled = !update.isChecking,
+            trailing = {
+                if (update.isChecking) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = colors.accent,
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    GlassActionButton(text = "Sprawdź", compact = true, onClick = onCheck)
+                }
+            },
+        )
+    }
     SettingsDivider()
     SwitchRow(
         title = "Automatycznie sprawdzaj aktualizacje",
         subtitle = "Raz na dobę po uruchomieniu aplikacji (GitHub Releases)",
-        icon = Icons.Filled.Refresh,
+        icon = Icons.Outlined.Schedule,
         checked = update.autoCheckEnabled,
         onCheckedChange = onAutoCheckChange,
     )

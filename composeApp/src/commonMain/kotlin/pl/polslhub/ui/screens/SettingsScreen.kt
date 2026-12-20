@@ -641,20 +641,14 @@ fun SettingsScreen(
                         onClick = onReopenOnboarding,
                     )
                     if (state.update.supported) {
-                        if (showUpdateCard) {
-                            SettingsDivider()
-                            UpdateStatusCard(
-                                update = state.update,
-                                onDownload = onDownloadUpdate,
-                                onInstall = onInstallUpdate,
-                                onShowDetails = onShowUpdateDetails,
-                            )
-                        }
                         SettingsDivider()
                         UpdateSettingsRows(
                             update = state.update,
                             onCheck = onCheckUpdates,
                             onAutoCheckChange = onSetAutoCheckUpdates,
+                            onDownload = onDownloadUpdate,
+                            onInstall = onInstallUpdate,
+                            onShowDetails = onShowUpdateDetails,
                         )
                     }
                     SettingsDivider()
