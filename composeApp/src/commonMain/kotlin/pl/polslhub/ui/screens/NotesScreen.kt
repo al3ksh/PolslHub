@@ -78,7 +78,7 @@ import pl.polslhub.ui.PolslHubViewModel
 import pl.polslhub.ui.components.GlassActionButton
 import pl.polslhub.ui.components.GlassDialog
 import pl.polslhub.ui.components.EmptyState
-import pl.polslhub.ui.components.GlassFinderField
+import pl.polslhub.ui.components.SubtleSearchField
 import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.components.GlassPill
@@ -248,7 +248,7 @@ fun NotesScreen(
             }
 
             item {
-                GlassFinderField(
+                SubtleSearchField(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
                     placeholder = "Szukaj notatek po tytule, treści lub przedmiocie...",
@@ -776,7 +776,7 @@ private fun CoursePickerContent(
         if (q.isEmpty()) unique else unique.filter { normalizeForSearch(it.courseName).contains(q) }
     }
     Column(modifier = modifier.fillMaxWidth()) {
-        GlassFinderField(
+        SubtleSearchField(
             query = query,
             onQueryChange = { query = it },
             placeholder = "Szukaj przedmiotu",

@@ -103,7 +103,7 @@ import pl.polslhub.ui.PolslHubViewModel
 import pl.polslhub.ui.components.GlassBadge
 import pl.polslhub.ui.components.GlassCard
 import pl.polslhub.ui.components.EmptyState
-import pl.polslhub.ui.components.GlassFinderField
+import pl.polslhub.ui.components.SubtleSearchField
 import pl.polslhub.ui.components.GlassGroupCard
 import pl.polslhub.ui.components.GlassHeader
 import pl.polslhub.ui.components.SegmentedPillBar
@@ -349,7 +349,7 @@ private fun CoursesListView(
                 }
             } else {
                 item {
-                    GlassFinderField(
+                    SubtleSearchField(
                         query = state.courseSearchQuery,
                         onQueryChange = onSearchQueryChange,
                         placeholder = "Szukaj kursu lub wydziału...",
