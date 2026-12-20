@@ -1,24 +1,51 @@
 package pl.polslhub.ui.components
 
 import android.view.View
+import android.view.Window
+import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 
 actual val supportsMailOverlayBlur: Boolean = false
+
+@OptIn(ExperimentalComposeUiApi::class)
+actual fun platformOverlayDialogProperties(): DialogProperties = DialogProperties(
+    usePlatformDefaultWidth = false,
+    decorFitsSystemWindows = false,
+)
+
+private fun findDialogWindow(view: View): Window? {
+    var node: Any? = view
+    while (node != null) {
+        if (node is DialogWindowProvider) {
+            return node.window
+        }
+        node = (node as? View)?.parent
+    }
+    return null
+}
+
+@Composable
+actual fun ConfigureOverlayDialogWindow() {
+    val view = LocalView.current
+    SideEffect {
+        findDialogWindow(view)?.let { window ->
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            @Suppress("DEPRECATION")
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+    }
+}
 
 @Composable
 actual fun OverlayWindowDim(amount: Float) {
     val view = LocalView.current
     SideEffect {
-        var node: Any? = view
-        while (node != null) {
-            if (node is DialogWindowProvider) {
-                node.window.setDimAmount(amount)
-                return@SideEffect
-            }
-            node = (node as? View)?.parent
-        }
+        findDialogWindow(view)?.setDimAmount(amount)
     }
 }

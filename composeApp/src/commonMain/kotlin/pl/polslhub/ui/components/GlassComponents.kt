@@ -9,10 +9,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -24,12 +26,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,11 +56,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -78,10 +89,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -104,14 +117,47 @@ object ActiveTextFieldTracker {
 }
 
 @Composable
-private fun Modifier.trackTextFieldFocus(): Modifier {
+private fun Modifier.trackTextFieldFocus(onFocusChange: (Boolean) -> Unit = {}): Modifier {
     val fieldId = remember { Any().hashCode() }
     DisposableEffect(fieldId) {
-        onDispose { ActiveTextFieldTracker.setFocused(fieldId, false) }
+        onDispose {
+            ActiveTextFieldTracker.setFocused(fieldId, false)
+            onFocusChange(false)
+        }
     }
     return this.onFocusChanged { state ->
         ActiveTextFieldTracker.setFocused(fieldId, state.isFocused)
+        onFocusChange(state.isFocused)
     }
+}
+
+/**
+ * Scrolls the enclosing scrollable container so the whole input (including its label and a small
+ * bottom margin) stays visible above the software keyboard both on initial focus and while the IME
+ * inset changes.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun Modifier.bringIntoViewOnFocusAndIme(isFocused: Boolean): Modifier {
+    val requester = remember { BringIntoViewRequester() }
+    var fieldSize by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val imeBottomPx = with(density) { rememberOverlayWindowInsets().imeBottom.roundToPx() }
+    val bottomBufferPx = with(density) { 12.dp.toPx() }
+    LaunchedEffect(isFocused, imeBottomPx) {
+        if (isFocused) {
+            withFrameNanos { }
+            val targetRect = if (fieldSize.width > 0 && fieldSize.height > 0) {
+                Rect(0f, 0f, fieldSize.width.toFloat(), fieldSize.height.toFloat() + bottomBufferPx)
+            } else {
+                null
+            }
+            requester.bringIntoView(targetRect)
+        }
+    }
+    return this
+        .onSizeChanged { fieldSize = it }
+        .bringIntoViewRequester(requester)
 }
 
 data class LessonTypeStyle(
@@ -590,11 +636,21 @@ fun GlassFinderField(
     onQueryChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+    keyboardActions: KeyboardActions? = null,
 ) {
     val colors = LocalPolslColors.current
+    val focusManager = LocalFocusManager.current
+    var isFocused by remember { mutableStateOf(false) }
+    val resolvedActions = keyboardActions ?: KeyboardActions(
+        onSearch = { focusManager.clearFocus(force = true) },
+        onDone = { focusManager.clearFocus(force = true) },
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .bringIntoViewOnFocusAndIme(isFocused)
             .frostedGlass(
                 hazeState = LocalBackdropHazeState.current,
                 shape = CircleShape,
@@ -627,7 +683,12 @@ fun GlassFinderField(
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.textPrimary),
                 cursorBrush = SolidColor(colors.accent),
-                modifier = Modifier.fillMaxWidth().trackTextFieldFocus(),
+                keyboardOptions = keyboardOptions,
+                keyboardActions = resolvedActions,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                    .trackTextFieldFocus { isFocused = it },
             )
         }
         if (query.isNotEmpty()) {
@@ -639,6 +700,7 @@ fun GlassFinderField(
                 modifier = Modifier
                     .size(20.dp)
                     .clip(CircleShape)
+                    .focusProperties { canFocus = false }
                     .interactiveClick { onQueryChange("") },
             )
         }
@@ -658,9 +720,11 @@ fun GlassTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    focusRequester: FocusRequester? = null,
 ) {
     val colors = LocalPolslColors.current
-    Column(modifier = modifier.fillMaxWidth()) {
+    var isFocused by remember { mutableStateOf(false) }
+    Column(modifier = modifier.fillMaxWidth().bringIntoViewOnFocusAndIme(isFocused)) {
         if (label.isNotBlank()) {
             Text(
                 text = label,
@@ -693,7 +757,10 @@ fun GlassTextField(
                 visualTransformation = visualTransformation,
                 keyboardOptions = keyboardOptions,
                 keyboardActions = keyboardActions,
-                modifier = Modifier.fillMaxWidth().trackTextFieldFocus(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                    .trackTextFieldFocus { isFocused = it },
             )
         }
     }
@@ -704,12 +771,14 @@ fun GlassDialog(
     onDismissRequest: () -> Unit,
     title: String,
     subtitle: String? = null,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) = GlassDialog(
     visible = true,
     onDismissRequest = onDismissRequest,
     title = title,
     subtitle = subtitle,
+    footer = footer,
     content = content,
 )
 
@@ -717,6 +786,9 @@ fun GlassDialog(
  * Frosted dialog window with fade and subtle scale transitions on both open and close.
  * Pass [visible] instead of conditionally omitting the call so the exit animation can finish
  * before the dialog leaves composition.
+ *
+ * The card respects status bar and IME insets (shrinking to fit above the soft keyboard), keeps
+ * its header (and optional [footer]) pinned, and scrolls [content] vertically when constrained.
  */
 @Composable
 fun GlassDialog(
@@ -724,6 +796,7 @@ fun GlassDialog(
     onDismissRequest: () -> Unit,
     title: String,
     subtitle: String? = null,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalPolslColors.current
@@ -749,66 +822,109 @@ fun GlassDialog(
         }
     }
     val blurActive = rememberOverlayBlur()
+    val overlayInsets = rememberOverlayWindowInsets()
+    val verticalMargin = if (overlayInsets.isImeVisible) 12.dp else 24.dp
+    val bodyScrollState = rememberScrollState()
     Dialog(
         onDismissRequest = dismissSafely,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = platformOverlayDialogProperties(),
     ) {
+        ConfigureOverlayDialogWindow()
         AnimatedOverlayWindowDim(blurActive = blurActive, alpha = { anim.value })
-        Column(
+        Box(
             modifier = Modifier
-                .padding(horizontal = 20.dp, vertical = 24.dp)
-                .widthIn(max = 520.dp)
-                .fillMaxWidth()
-                .graphicsLayer {
-                    val progress = anim.value
-                    val s = 0.95f + 0.05f * progress
-                    scaleX = s
-                    scaleY = s
-                }
-                .overlayCard(PolslShapes.Dialog, alpha = { anim.value })
-                .border(1.dp, colors.strongBevelBrush, PolslShapes.Dialog)
-                .padding(22.dp)
-                .verticalScroll(rememberScrollState()),
+                .fillMaxSize()
+                .pointerInput(Unit) { detectTapGestures { dismissSafely() } }
+                .padding(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = overlayInsets.statusTop + verticalMargin,
+                    bottom = overlayInsets.bottomClearance + verticalMargin,
+                ),
+            contentAlignment = Alignment.Center,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        val progress = anim.value
+                        val s = 0.95f + 0.05f * progress
+                        scaleX = s
+                        scaleY = s
+                    }
+                    .overlayCard(PolslShapes.Dialog, alpha = { anim.value })
+                    .border(1.dp, colors.strongBevelBrush, PolslShapes.Dialog)
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .padding(horizontal = 22.dp, vertical = 20.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.headlineMedium.copy(color = colors.textPrimary),
-                    )
-                    if (!subtitle.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+                            text = title,
+                            style = MaterialTheme.typography.headlineMedium.copy(color = colors.textPrimary),
+                        )
+                        if (!subtitle.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(colors.glassSubtleTint)
+                            .border(0.75.dp, colors.borderTop, CircleShape)
+                            .focusProperties { canFocus = false }
+                            .interactiveClick(onClick = dismissSafely),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "Zamknij",
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(17.dp),
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(colors.glassSubtleTint)
-                        .border(0.75.dp, colors.borderTop, CircleShape)
-                        .focusProperties { canFocus = false }
-                        .interactiveClick(onClick = dismissSafely),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "Zamknij",
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(17.dp),
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(if (bodyScrollState.canScrollBackward) colors.borderTop else Color.Transparent),
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(bodyScrollState),
+                    content = content,
+                )
+                if (footer != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(if (bodyScrollState.canScrollForward) colors.borderTop else Color.Transparent),
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        content = footer,
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            content()
         }
     }
 }

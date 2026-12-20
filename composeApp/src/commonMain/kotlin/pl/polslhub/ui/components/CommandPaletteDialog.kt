@@ -239,6 +239,7 @@ fun CommandPaletteDialog(
             )
         }
 
+        val overlayInsets = rememberOverlayWindowInsets()
         AnimatedVisibility(
             visible = visible,
             enter = fadeIn(tween(durationMillis = 180, easing = FastOutSlowInEasing)) +
@@ -261,7 +262,12 @@ fun CommandPaletteDialog(
                 ),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 64.dp, start = 20.dp, end = 20.dp, bottom = 28.dp),
+                .padding(
+                    top = maxOf(64.dp, overlayInsets.statusTop + 16.dp),
+                    start = 20.dp,
+                    end = 20.dp,
+                    bottom = maxOf(28.dp, overlayInsets.bottomClearance + 12.dp),
+                ),
         ) {
             Column(
                 modifier = Modifier

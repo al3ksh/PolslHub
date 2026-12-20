@@ -411,13 +411,14 @@ private fun LessonSheetDialog(
             } else {
                 RoundedCornerShape(28.dp)
             }
-            val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-            val imeOpen = imeBottom > 0.dp
+            val overlayInsets = rememberOverlayWindowInsets()
+            val statusTop = overlayInsets.statusTop
+            val navBottom = overlayInsets.navBottom
+            val imeBottom = overlayInsets.imeBottom
+            val imeOpen = overlayInsets.isImeVisible
             val sheetBottomPad = if (imeOpen) 14.dp else maxOf(navBottom + 6.dp, 24.dp)
             val maxSheetHeight = minOf(maxHeight * 0.92f, maxHeight - statusTop - imeBottom - 8.dp)
-                .coerceAtLeast(200.dp)
+                .coerceAtLeast(160.dp)
             val scrollState = rememberScrollState()
 
             val frac = if (sheetHeightPx > 0f) (dragPx / sheetHeightPx).coerceIn(0f, 1f) else 0f
@@ -655,11 +656,14 @@ fun InlineLessonNoteCard(
                 )
             }
         } else {
+            val bodyFocusRequester = remember { FocusRequester() }
             GlassTextField(
                 value = draftTitle,
                 onValueChange = { draftTitle = it },
                 label = "Tytuł",
                 placeholder = lesson.courseName,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(onNext = { bodyFocusRequester.requestFocus() }),
             )
             GlassTextField(
                 value = draftBody,
@@ -669,6 +673,7 @@ fun InlineLessonNoteCard(
                 singleLine = false,
                 minLines = 3,
                 maxLines = 6,
+                focusRequester = bodyFocusRequester,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -822,9 +827,11 @@ fun UsosOAuthDialog(
         subtitle = "Logowanie odbywa się przez stronę CAS Politechniki Śląskiej. Aplikacja nie poznaje Twojego hasła.",
     ) {
         val colors = LocalPolslColors.current
+        val focusManager = LocalFocusManager.current
         var pinInput by remember { mutableStateOf("") }
         var consumerKeyInput by remember { mutableStateOf("") }
         var consumerSecretInput by remember { mutableStateOf("") }
+        val consumerSecretFocusRequester = remember { FocusRequester() }
         var showKeysForm by remember(hasConsumerCredentials) { mutableStateOf(!hasConsumerCredentials) }
         LaunchedEffect(visible) {
             if (visible) {
@@ -881,9 +888,15 @@ fun UsosOAuthDialog(
                         placeholder = "np. 12345678",
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Number,
+                            autoCorrectEnabled = false,
                             imeAction = ImeAction.Done,
                         ),
-                        keyboardActions = KeyboardActions(onDone = { onSubmitPin(pinInput) }),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                focusManager.clearFocus(force = true)
+                                if (pinInput.isNotBlank()) onSubmitPin(pinInput)
+                            },
+                        ),
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(
@@ -948,6 +961,14 @@ fun UsosOAuthDialog(
                         onValueChange = { consumerKeyInput = it },
                         label = "USOS Consumer Key (z usosapi.polsl.pl/developers/)",
                         placeholder = "Wklej Consumer Key",
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Ascii,
+                            autoCorrectEnabled = false,
+                            imeAction = ImeAction.Next,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = { consumerSecretFocusRequester.requestFocus() },
+                        ),
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     GlassTextField(
@@ -956,6 +977,21 @@ fun UsosOAuthDialog(
                         label = "USOS Consumer Secret",
                         placeholder = "Wklej Consumer Secret",
                         visualTransformation = PasswordVisualTransformation(),
+                        focusRequester = consumerSecretFocusRequester,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            autoCorrectEnabled = false,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                focusManager.clearFocus(force = true)
+                                if (consumerKeyInput.isNotBlank() && consumerSecretInput.isNotBlank()) {
+                                    onSaveConsumerKeys(consumerKeyInput, consumerSecretInput)
+                                    onStartLogin(false)
+                                }
+                            },
+                        ),
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     GlassActionButton(
@@ -1046,7 +1082,11 @@ fun AddPlanDialog(
                     onValueChange = onTeacherQueryChange,
                     label = "Nazwisko lub imię prowadzącego",
                     placeholder = "np. Kowalski",
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Text,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Search,
+                    ),
                     keyboardActions = KeyboardActions(onSearch = {
                         focusManager.clearFocus(force = true)
                         onSearchTeachers()
@@ -1218,12 +1258,21 @@ fun AddPlanDialog(
             }
 
             AddPlanTab.GROUP -> {
+                val groupNumberFocusRequester = remember { FocusRequester() }
+                val groupNameFocusRequester = remember { FocusRequester() }
                 GlassTextField(
                     value = unitIdInput,
                     onValueChange = { unitIdInput = it },
                     label = "ID jednostki zajęć (unit_id z USOS)",
                     placeholder = "np. 123456",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Text,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Next,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { groupNumberFocusRequester.requestFocus() },
+                    ),
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 GlassTextField(
@@ -1231,7 +1280,15 @@ fun AddPlanDialog(
                     onValueChange = { groupNumberInput = it },
                     label = "Numer grupy",
                     placeholder = "np. 1",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    focusRequester = groupNumberFocusRequester,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Next,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { groupNameFocusRequester.requestFocus() },
+                    ),
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 GlassTextField(
@@ -1239,6 +1296,19 @@ fun AddPlanDialog(
                     onValueChange = { groupNameInput = it },
                     label = "Nazwa planu (opcjonalnie)",
                     placeholder = "np. Algorytmy - gr. 1",
+                    focusRequester = groupNameFocusRequester,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Text,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            focusManager.clearFocus(force = true)
+                            if (unitIdInput.isNotBlank() && groupNumberInput.toIntOrNull() != null) {
+                                onAddGroup(unitIdInput, groupNumberInput, groupNameInput)
+                            }
+                        },
+                    ),
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 GlassActionButton(
@@ -1266,35 +1336,60 @@ fun MoodleLoginDialog(
     onDismiss: () -> Unit,
     onLogin: (slugOrUrl: String, displayName: String, username: String, password: String) -> Unit,
 ) {
+    val colors = LocalPolslColors.current
+    val focusManager = LocalFocusManager.current
+    val defaultPreset = remember(preselectedSlug) {
+        preselectedSlug?.let { PolslMoodleCatalog.findBySlug(it) }
+            ?: PolslMoodleCatalog.presets.firstOrNull { it.slug == "rau" }
+            ?: PolslMoodleCatalog.presets.first()
+    }
+    var filter by remember { mutableStateOf("") }
+    var selectedPreset by remember(preselectedSlug) { mutableStateOf(defaultPreset) }
+    var customSlug by remember(preselectedSlug) { mutableStateOf(preselectedSlug ?: defaultPreset.slug) }
+    var useCustom by remember { mutableStateOf(false) }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    val usernameFocusRequester = remember { FocusRequester() }
+    val passwordFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(visible) {
+        if (visible) {
+            filter = ""
+            selectedPreset = defaultPreset
+            customSlug = preselectedSlug ?: defaultPreset.slug
+            useCustom = false
+            username = ""
+            password = ""
+        }
+    }
+    val canSubmit = username.isNotBlank() && password.isNotBlank() && (!useCustom || customSlug.isNotBlank())
+    val submitLogin = {
+        focusManager.clearFocus(force = true)
+        if (canSubmit && !isSubmitting) {
+            val targetSlug = if (useCustom) customSlug else selectedPreset.slug
+            val display = if (useCustom) "" else selectedPreset.displayName
+            onLogin(targetSlug, display, username, password)
+        }
+    }
+
     GlassDialog(
         visible = visible,
         onDismissRequest = onDismiss,
         title = "Połącz wydział Moodle",
         subtitle = "platforma.polsl.pl · Zapisywany jest wyłącznie token mobilny (bez hasła).",
+        footer = {
+            GlassActionButton(
+                text = "Zaloguj i połącz",
+                icon = Icons.Outlined.Check,
+                isLoading = isSubmitting,
+                enabled = canSubmit,
+                accent = if (colors.isLight) colors.accentCoral else colors.accentCoral.copy(alpha = 0.48f),
+                onClick = submitLogin,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusProperties { canFocus = false },
+            )
+        },
     ) {
-        val colors = LocalPolslColors.current
-        val defaultPreset = remember(preselectedSlug) {
-            preselectedSlug?.let { PolslMoodleCatalog.findBySlug(it) }
-                ?: PolslMoodleCatalog.presets.firstOrNull { it.slug == "rau" }
-                ?: PolslMoodleCatalog.presets.first()
-        }
-        var filter by remember { mutableStateOf("") }
-        var selectedPreset by remember(preselectedSlug) { mutableStateOf(defaultPreset) }
-        var customSlug by remember(preselectedSlug) { mutableStateOf(preselectedSlug ?: defaultPreset.slug) }
-        var useCustom by remember { mutableStateOf(false) }
-        var username by remember { mutableStateOf("") }
-        var password by remember { mutableStateOf("") }
-        LaunchedEffect(visible) {
-            if (visible) {
-                filter = ""
-                selectedPreset = defaultPreset
-                customSlug = preselectedSlug ?: defaultPreset.slug
-                useCustom = false
-                username = ""
-                password = ""
-            }
-        }
-
         val filteredPresets = remember(filter) {
             val q = filter.trim().lowercase()
             if (q.isEmpty()) {
@@ -1382,6 +1477,14 @@ fun MoodleLoginDialog(
                 onValueChange = { customSlug = it },
                 label = "Slug lub URL na platforma.polsl.pl",
                 placeholder = "np. rau lub https://platforma.polsl.pl/rau",
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Next,
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = { usernameFocusRequester.requestFocus() },
+                ),
             )
         }
 
@@ -1391,7 +1494,15 @@ fun MoodleLoginDialog(
             onValueChange = { username = it },
             label = "Login Moodle (PŚ)",
             placeholder = "np. jkowalski",
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            focusRequester = usernameFocusRequester,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Text,
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Next,
+            ),
+            keyboardActions = KeyboardActions(
+                onNext = { passwordFocusRequester.requestFocus() },
+            ),
         )
         Spacer(modifier = Modifier.height(10.dp))
         GlassTextField(
@@ -1400,17 +1511,13 @@ fun MoodleLoginDialog(
             label = "Hasło Moodle",
             placeholder = "Hasło nie jest zapisywane",
             visualTransformation = PasswordVisualTransformation(),
+            focusRequester = passwordFocusRequester,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password,
+                autoCorrectEnabled = false,
                 imeAction = ImeAction.Done,
             ),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    val targetSlug = if (useCustom) customSlug else selectedPreset.slug
-                    val display = if (useCustom) "" else selectedPreset.displayName
-                    onLogin(targetSlug, display, username, password)
-                },
-            ),
+            keyboardActions = KeyboardActions(onDone = { submitLogin() }),
         )
 
         if (!errorMessage.isNullOrBlank()) {
@@ -1426,21 +1533,6 @@ fun MoodleLoginDialog(
                 Text(text = errorMessage, style = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary))
             }
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
-        GlassActionButton(
-            text = "Zaloguj i połącz",
-            icon = Icons.Outlined.Check,
-            isLoading = isSubmitting,
-            enabled = username.isNotBlank() && password.isNotBlank() && (!useCustom || customSlug.isNotBlank()),
-            accent = if (colors.isLight) colors.accentCoral else colors.accentCoral.copy(alpha = 0.48f),
-            onClick = {
-                val targetSlug = if (useCustom) customSlug else selectedPreset.slug
-                val display = if (useCustom) "" else selectedPreset.displayName
-                onLogin(targetSlug, display, username, password)
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 
@@ -1454,6 +1546,16 @@ fun ApiKeysDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = LocalPolslColors.current
+    val focusManager = LocalFocusManager.current
+    var keyInput by remember { mutableStateOf("") }
+    var secretInput by remember { mutableStateOf("") }
+    val secretFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(visible) {
+        if (visible) {
+            keyInput = ""
+            secretInput = ""
+        }
+    }
     GlassDialog(
         visible = visible,
         onDismissRequest = onDismiss,
@@ -1463,20 +1565,52 @@ fun ApiKeysDialog(
             hasConsumerCredentials -> "Domyślne klucze aplikacji są skonfigurowane."
             else -> "Wygeneruj parę Consumer Key / Secret na usosapi.polsl.pl/developers/."
         },
-    ) {
-        var keyInput by remember { mutableStateOf("") }
-        var secretInput by remember { mutableStateOf("") }
-        LaunchedEffect(visible) {
-            if (visible) {
-                keyInput = ""
-                secretInput = ""
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                GlassActionButton(
+                    text = "Zapisz klucze",
+                    icon = Icons.Outlined.Check,
+                    enabled = keyInput.isNotBlank() && secretInput.isNotBlank(),
+                    accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.45f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusProperties { canFocus = false },
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        onSaveConsumerKeys(keyInput, secretInput)
+                        onDismiss()
+                    },
+                )
+                if (hasConsumerOverride) {
+                    GlassActionButton(
+                        text = "Przywróć domyślne",
+                        modifier = Modifier.focusProperties { canFocus = false },
+                        onClick = {
+                            focusManager.clearFocus(force = true)
+                            onClearConsumerOverride()
+                            onDismiss()
+                        },
+                    )
+                }
             }
-        }
+        },
+    ) {
         GlassTextField(
             value = keyInput,
             onValueChange = { keyInput = it },
             label = "Nowy Consumer Key",
             placeholder = "Wpisz Consumer Key",
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Ascii,
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Next,
+            ),
+            keyboardActions = KeyboardActions(
+                onNext = { secretFocusRequester.requestFocus() },
+            ),
         )
         Spacer(modifier = Modifier.height(10.dp))
         GlassTextField(
@@ -1485,33 +1619,22 @@ fun ApiKeysDialog(
             label = "Nowy Consumer Secret",
             placeholder = "Wpisz Consumer Secret",
             visualTransformation = PasswordVisualTransformation(),
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            GlassActionButton(
-                text = "Zapisz klucze",
-                icon = Icons.Outlined.Check,
-                enabled = keyInput.isNotBlank() && secretInput.isNotBlank(),
-                accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.45f),
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    onSaveConsumerKeys(keyInput, secretInput)
-                    onDismiss()
-                },
-            )
-            if (hasConsumerOverride) {
-                GlassActionButton(
-                    text = "Przywróć domyślne",
-                    onClick = {
-                        onClearConsumerOverride()
+            focusRequester = secretFocusRequester,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    focusManager.clearFocus(force = true)
+                    if (keyInput.isNotBlank() && secretInput.isNotBlank()) {
+                        onSaveConsumerKeys(keyInput, secretInput)
                         onDismiss()
-                    },
-                )
-            }
-        }
+                    }
+                },
+            ),
+        )
     }
 }
 

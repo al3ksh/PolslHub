@@ -97,6 +97,7 @@ import pl.polslhub.ui.UiBannerMessage
 import pl.polslhub.ui.screens.LocalModuleFileSave
 import pl.polslhub.ui.components.CommandPaletteDialog
 import pl.polslhub.ui.components.LocalOverlayHazeState
+import pl.polslhub.ui.components.rememberOverlayWindowInsets
 import pl.polslhub.ui.components.supportsMailOverlayBlur
 import pl.polslhub.ui.components.overlaySurfaceColor
 import pl.polslhub.ui.components.swipeUpToDismiss
@@ -384,16 +385,22 @@ fun App(
                             }
                         }
                     } else {
+                        val overlayInsets = rememberOverlayWindowInsets()
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .statusBarsPadding(),
+                                .statusBarsPadding()
+                                .padding(bottom = overlayInsets.imeBottom),
                         ) {
                             ScreenContent(
                                 state = effectiveState,
                                 isWide = false,
                                 useDockedLessonInspector = false,
-                                contentBottomPadding = PaddingValues(bottom = 92.dp),
+                                contentBottomPadding = if (overlayInsets.isImeVisible) {
+                                    PaddingValues(bottom = 16.dp)
+                                } else {
+                                    PaddingValues(bottom = 92.dp)
+                                },
                                 viewModel = viewModel,
                                 container = container,
                                 onSettingsBack = navigateBack,
