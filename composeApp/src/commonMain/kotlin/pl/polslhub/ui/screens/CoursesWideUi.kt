@@ -72,6 +72,7 @@ import pl.polslhub.ui.components.SkeletonCardList
 import pl.polslhub.ui.components.TypeTag
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.components.lightRow
+import pl.polslhub.ui.util.rememberPersistedSections
 import pl.polslhub.ui.theme.LocalPolslColors
 
 /**
@@ -430,7 +431,8 @@ private fun WideCourseDetailPane(
         !settledEmpty -> 0
         else -> 1
     }
-    var collapsedSectionKeys by remember(course.id) { mutableStateOf(emptySet<String>()) }
+    val courseSections = rememberPersistedSections("course_sections_${course.id}")
+    var collapsedSectionKeys by courseSections.collapsedSet()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

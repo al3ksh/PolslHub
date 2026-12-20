@@ -368,6 +368,7 @@ fun App(
             CompositionLocalProvider(
                 LocalChromeHazeState provides if (useChromeHaze) chromeHazeState else null,
                 LocalBottomChromePadding provides phoneBottomChromePadding,
+                pl.polslhub.ui.util.LocalSectionStateStore provides container.sectionStateStore,
             ) {
                 // Layer 0: Frosted organic backdrop (Haze capture enabled only on compact phone layout)
                 Box(

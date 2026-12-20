@@ -1135,7 +1135,7 @@ fun AddPlanDialog(
                 var roomFilter by remember(activeState.showAddPlanDialog, activeState.initialRoomSearchQuery) {
                     mutableStateOf(activeState.initialRoomSearchQuery.orEmpty())
                 }
-                GlassFinderField(
+                SubtleSearchField(
                     query = roomFilter,
                     onQueryChange = { roomFilter = it },
                     placeholder = "Szukaj numeru sali (np. 102, 412)...",
@@ -1396,7 +1396,7 @@ fun MoodleLoginDialog(
                 }
             }
         }
-        GlassFinderField(
+        SubtleSearchField(
             query = filter,
             onQueryChange = { filter = it },
             placeholder = "Szukaj wydziału (np. rau, rm, sjo...)",

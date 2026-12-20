@@ -429,29 +429,30 @@ internal fun PhoneWeekStrip(
                             )
                         }
                         Box(modifier = Modifier.padding(top = 4.dp).size(36.dp), contentAlignment = Alignment.Center) {
-                            val fg by animateColorAsState(
-                                when {
-                                    isSelected -> colors.onAccent
-                                    isToday -> colors.accent
-                                    else -> colors.textPrimary
-                                },
-                                tween(140),
-                                label = "phoneStripDay",
+                            val dayStyle = MaterialTheme.typography.titleMedium.copy(
+                                lineHeight = 16.sp,
+                                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
+                                fontFeatureSettings = "tnum",
+                                lineHeightStyle = LineHeightStyle(
+                                    alignment = LineHeightStyle.Alignment.Center,
+                                    trim = LineHeightStyle.Trim.Both,
+                                ),
+                            )
+                            // Two stacked labels cross-faded by how much the sliding circle actually covers
+                            // this day (draw phase only), so digits stay readable mid-swipe.
+                            Text(
+                                text = date.dayOfMonth.toString(),
+                                style = dayStyle.copy(color = if (isToday) colors.accent else colors.textPrimary),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.offset(y = (-0.75).dp)
+                                    .graphicsLayer { alpha = 1f - pillOverlap(pillPos(mon), i) },
                             )
                             Text(
                                 text = date.dayOfMonth.toString(),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    color = fg,
-                                    lineHeight = 16.sp,
-                                    fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
-                                    fontFeatureSettings = "tnum",
-                                    lineHeightStyle = LineHeightStyle(
-                                        alignment = LineHeightStyle.Alignment.Center,
-                                        trim = LineHeightStyle.Trim.Both,
-                                    ),
-                                ),
+                                style = dayStyle.copy(color = colors.onAccent),
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.offset(y = (-0.75).dp),
+                                modifier = Modifier.offset(y = (-0.75).dp)
+                                    .graphicsLayer { alpha = pillOverlap(pillPos(mon), i) },
                             )
                         }
                         Box(
@@ -479,3 +480,7 @@ internal fun PhoneWeekStrip(
         }
     }
 }
+
+/** Fraction (0..1) of day slot [index] covered by the sliding circle at fractional position [pos]. */
+internal fun pillOverlap(pos: Float, index: Int): Float =
+    (1f - kotlin.math.abs(pos.coerceIn(0f, 6f) - index)).coerceIn(0f, 1f)

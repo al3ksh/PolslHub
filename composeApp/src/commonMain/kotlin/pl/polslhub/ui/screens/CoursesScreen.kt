@@ -103,7 +103,7 @@ import pl.polslhub.ui.PolslHubViewModel
 import pl.polslhub.ui.components.GlassBadge
 import pl.polslhub.ui.components.GlassCard
 import pl.polslhub.ui.components.EmptyState
-import pl.polslhub.ui.components.GlassFinderField
+import pl.polslhub.ui.components.SubtleSearchField
 import pl.polslhub.ui.components.GlassGroupCard
 import pl.polslhub.ui.components.GlassHeader
 import pl.polslhub.ui.components.SegmentedPillBar
@@ -122,6 +122,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
+import pl.polslhub.ui.util.rememberPersistedSections
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.theme.PolslColors
@@ -348,7 +349,7 @@ private fun CoursesListView(
                 }
             } else {
                 item {
-                    GlassFinderField(
+                    SubtleSearchField(
                         query = state.courseSearchQuery,
                         onQueryChange = onSearchQueryChange,
                         placeholder = "Szukaj kursu lub wydziału...",
@@ -649,7 +650,8 @@ private fun CourseDetailView(
     )
     val sectionAlpha = if (startedWithContent) 1f else fadeAlpha
 
-    var collapsedSectionKeys by remember(course.id) { mutableStateOf(emptySet<String>()) }
+    val courseSections = rememberPersistedSections("course_sections_${course.id}")
+    var collapsedSectionKeys by courseSections.collapsedSet()
     var switcherExpanded by remember(course.id) { mutableStateOf(false) }
 
     val courseWebUrl = remember(instanceBaseUrl, course.courseId) {

@@ -82,6 +82,7 @@ import pl.polslhub.ui.components.SubtleSegmentSwitch
 import pl.polslhub.ui.components.SkeletonCardList
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.components.lightRow
+import pl.polslhub.ui.util.rememberPersistedSections
 import pl.polslhub.ui.theme.LocalPolslColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -186,34 +187,36 @@ fun GradesScreen(
             }
     }
 
+    // Expanded/collapsed choices are persisted; untouched groups fall back to the defaults below.
+    val usosSections = rememberPersistedSections("grades_sections_usos")
+    val testSections = rememberPersistedSections("grades_sections_tests")
+    val moodleSections = rememberPersistedSections("grades_sections_moodle")
+
     val usosKeysSignature = remember(usosTermGroups) { usosTermGroups.map { it.key } }
-    var expandedUsosTerms by remember(usosKeysSignature) {
-        mutableStateOf(
-            usosTermGroups.firstOrNull()?.let { setOf(it.key) } ?: emptySet(),
-        )
-    }
+    var expandedUsosTerms by usosSections.expandedSet(
+        usosKeysSignature,
+        usosTermGroups.firstOrNull()?.let { setOf(it.key) } ?: emptySet(),
+    )
 
     val testKeysSignature = remember(testRootGroups) { testRootGroups.map { it.rootId } }
-    var expandedTestRoots by remember(testKeysSignature) {
-        mutableStateOf(
-            if (testRootGroups.size <= 2) {
-                testRootGroups.map { it.rootId }.toSet()
-            } else {
-                testRootGroups.firstOrNull()?.let { setOf(it.rootId) } ?: emptySet()
-            },
-        )
-    }
+    var expandedTestRoots by testSections.expandedSet(
+        testKeysSignature,
+        if (testRootGroups.size <= 2) {
+            testKeysSignature.toSet()
+        } else {
+            testRootGroups.firstOrNull()?.let { setOf(it.rootId) } ?: emptySet()
+        },
+    )
 
     val moodleKeysSignature = remember(moodleCourseGroups) { moodleCourseGroups.map { it.key } }
-    var expandedMoodleCourses by remember(moodleKeysSignature) {
-        mutableStateOf(
-            if (moodleCourseGroups.size <= 2) {
-                moodleCourseGroups.firstOrNull()?.let { setOf(it.key) } ?: emptySet()
-            } else {
-                emptySet()
-            },
-        )
-    }
+    var expandedMoodleCourses by moodleSections.expandedSet(
+        moodleKeysSignature,
+        if (moodleCourseGroups.size <= 2) {
+            moodleCourseGroups.firstOrNull()?.let { setOf(it.key) } ?: emptySet()
+        } else {
+            emptySet()
+        },
+    )
 
     // "Collapse" whenever anything is open: expanding groups below the fold looked like a no-op.
     val activeAllExpanded = when (state.gradesTab) {

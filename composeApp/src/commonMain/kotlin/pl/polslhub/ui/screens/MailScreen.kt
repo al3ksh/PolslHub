@@ -78,7 +78,7 @@ import pl.polslhub.ui.components.GlassActionButton
 import pl.polslhub.ui.components.GlassBadge
 import pl.polslhub.ui.components.GlassDialog
 import pl.polslhub.ui.components.EmptyState
-import pl.polslhub.ui.components.GlassFinderField
+import pl.polslhub.ui.components.SubtleSearchField
 import pl.polslhub.ui.components.GlassGroupCard
 import pl.polslhub.ui.components.GlassHeader
 import pl.polslhub.ui.components.GlassIconButton
@@ -859,14 +859,6 @@ private fun MailConnectedTopBar(
                 modifier = Modifier
                     .padding(horizontal = 4.dp)
                     .padding(end = LocalCompactTopEndReserve.current),
-                trailing = {
-                    GlassIconButton(
-                        icon = Icons.AutoMirrored.Outlined.OpenInNew,
-                        contentDescription = "Otwórz w przeglądarce",
-                        onClick = onOpenOutlookWeb,
-                        size = 34.dp,
-                    )
-                },
             )
         } else {
             LargeTitleHeader(
@@ -901,28 +893,48 @@ private fun MailConnectedTopBar(
         }
 
         if (isWide) {
-            GlassFinderField(
+            SubtleSearchField(
                 query = searchQuery,
                 onQueryChange = onSearchQueryChange,
                 placeholder = "Szukaj w skrzynce (nadawca, temat, treść)...",
             )
         } else {
+            SubtleSearchField(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                placeholder = "Szukaj w poczcie...",
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                GlassFinderField(
-                    query = searchQuery,
-                    onQueryChange = onSearchQueryChange,
-                    placeholder = "Szukaj w poczcie...",
-                    modifier = Modifier.weight(1f),
-                )
                 SubtleSegmentSwitch(
                     options = listOf(false to "Wszystkie", true to "Nowe"),
                     selected = unreadOnly,
                     onSelect = onUnreadOnlyChange,
                 )
+                val colors = LocalPolslColors.current
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .interactiveClick(onClick = onOpenOutlookWeb)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                        contentDescription = "Otwórz w przeglądarce",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "W przeglądarce",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textSecondary,
+                    )
+                }
             }
         }
     }
