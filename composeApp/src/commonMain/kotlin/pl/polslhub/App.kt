@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -464,6 +465,33 @@ fun App(
                             liveBlurEnabled = state.overlayBlurEnabled,
                             onOpenNotifications = { viewModel.selectDestination(AppDestination.CHANGES) },
                             onOpenSettings = { viewModel.selectDestination(AppDestination.SETTINGS) },
+                        )
+                    }
+
+                    // Settings / open course: back is a floating live-blur glass button (content scrolls under it).
+                    val showFloatingBack = state.currentDestination == AppDestination.SETTINGS ||
+                        (state.currentDestination == AppDestination.COURSES && state.selectedCourseKey != null)
+                    AnimatedVisibility(
+                        visible = showFloatingBack,
+                        enter = fadeIn(tween(160)),
+                        exit = fadeOut(tween(120)),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .statusBarsPadding()
+                            .padding(top = 12.dp, end = 12.dp),
+                    ) {
+                        val backHaze = LocalChromeHazeState.current
+                        GlassIconButton(
+                            icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = "Wróć",
+                            onClick = {
+                                if (state.currentDestination == AppDestination.COURSES) viewModel.selectCourse(null)
+                                else navigateBack()
+                            },
+                            size = 34.dp,
+                            hazeState = backHaze,
+                            enableLiveBlur = state.overlayBlurEnabled && backHaze != null &&
+                                PlatformInfo.supportsOverlayBlur && !PerfFlags.noBlur,
                         )
                     }
 

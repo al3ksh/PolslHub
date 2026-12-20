@@ -845,24 +845,8 @@ private fun CourseDetailView(
                     }
                 }
             }
-            GlassPill(
-                onClick = onBack,
-                tint = colors.surfaceElevated,
-                strongBorder = true,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = null,
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Wróć",
-                    style = MaterialTheme.typography.labelLarge.copy(color = colors.textPrimary),
-                )
-            }
+            // Phone: back is the floating glass button hosted by App (keeps the title clear of it).
+            Spacer(modifier = Modifier.width(40.dp))
             }
         }
 
