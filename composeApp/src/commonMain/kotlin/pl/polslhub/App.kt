@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.EventNote
@@ -71,6 +72,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -134,6 +136,7 @@ import pl.polslhub.ui.theme.PolslFrostedBackdrop
 import pl.polslhub.ui.theme.PolslHubTheme
 import pl.polslhub.ui.theme.PolslShapes
 import pl.polslhub.ui.theme.frostedGlass
+import pl.polslhub.ui.theme.presetBackgroundColor
 
 enum class AppDestination(
     val label: String,
@@ -337,10 +340,6 @@ fun App(
             // Disable Haze capture on the Android Mail WebView screen so hardware-accelerated
             // native WebView is never recorded into an offscreen RenderNode.
             val useChromeHaze = !isWide && state.currentDestination != AppDestination.MAIL
-            val useProgressiveNavBlur = useChromeHaze &&
-                state.overlayBlurEnabled &&
-                PlatformInfo.supportsOverlayBlur &&
-                !PerfFlags.noBlur
 
             CompositionLocalProvider(
                 LocalChromeHazeState provides if (useChromeHaze) chromeHazeState else null,
@@ -466,27 +465,10 @@ fun App(
                         }
                     }
 
-                    if (useChromeHaze) {
-                        ProgressiveEdgeBlur(
-                            hazeState = if (useProgressiveNavBlur) chromeHazeState else null,
-                            edge = ProgressiveBlurEdge.Bottom,
-                            contentHeight = 116.dp,
-                            systemInsets = WindowInsets.navigationBars,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth(),
-                        )
-                    }
-
-                    FloatingGlassPillBottomBar(
+                    PhoneFloatingBottomNav(
                         state = state,
                         onSelectDestination = onNavSelect,
-                        blurScrimActive = useProgressiveNavBlur,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                            .fillMaxWidth(),
+                        modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
             }
@@ -901,15 +883,66 @@ private fun ScreenContent(
     }
 }
 
+/**
+ * Phone floating bottom navigation container.
+ *
+ * When live blur is active, blurs the pill itself via [FloatingGlassPillBottomBar] and places a
+ * [ProgressiveEdgeBlur] backing strictly from the pill's top edge down to the physical screen
+ * bottom (covering side margins, rounded corner gaps, and the navigation/gesture bar inset) so
+ * content above the pill stays completely sharp. In fallback mode (Android < 12, blur disabled,
+ * or Mail), renders only the opaque pill with no background band.
+ */
+@Composable
+internal fun PhoneFloatingBottomNav(
+    state: PolslHubUiState,
+    onSelectDestination: (AppDestination) -> Unit,
+    modifier: Modifier = Modifier,
+    liveBlurEnabled: Boolean = state.overlayBlurEnabled,
+    navigationBarsInsets: WindowInsets = WindowInsets.navigationBars,
+) {
+    val chromeHaze = LocalChromeHazeState.current
+    val liveBlur = liveBlurEnabled &&
+        chromeHaze != null &&
+        PlatformInfo.supportsOverlayBlur &&
+        !PerfFlags.noBlur
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        if (liveBlur) {
+            ProgressiveEdgeBlur(
+                hazeState = chromeHaze,
+                edge = ProgressiveBlurEdge.Bottom,
+                contentHeight = null,
+                blurRadius = 24.dp,
+                maxTintAlphaLight = 0.50f,
+                maxTintAlphaDark = 0.54f,
+                featherFraction = 0.08f,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+
+        FloatingGlassPillBottomBar(
+            state = state,
+            onSelectDestination = onSelectDestination,
+            liveBlur = liveBlur,
+            modifier = Modifier
+                .windowInsetsPadding(navigationBarsInsets)
+                .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+                .fillMaxWidth(),
+        )
+    }
+}
+
 @Composable
 internal fun FloatingGlassPillBottomBar(
     state: PolslHubUiState,
     onSelectDestination: (AppDestination) -> Unit,
     modifier: Modifier = Modifier,
-    blurScrimActive: Boolean = false,
+    liveBlur: Boolean = false,
 ) {
     val colors = LocalPolslColors.current
+    val chromeHaze = LocalChromeHazeState.current
     val haptics = LocalHapticFeedback.current
+    val useLiveGlass = liveBlur && chromeHaze != null && PlatformInfo.supportsOverlayBlur && !PerfFlags.noBlur
 
     val tabs = AppDestination.primaryTabs
     val selectedIndex = tabs.indexOfFirst { it.isNavSelected(state.currentDestination) }
@@ -923,32 +956,53 @@ internal fun FloatingGlassPillBottomBar(
         label = "navIndicatorAlpha",
     )
 
-    // When the progressive blur scrim sits behind the bar, keep a single hazeEffect layer in that
-    // scrim and layer a translucent frosted glass pill (tint + sheen + bevel) directly on top.
-    // Otherwise (fallback / Mail) keep the opaque flat surface so unblurred content never bleeds through.
-    val barSurfaceModifier = if (blurScrimActive) {
-        Modifier
-            .shadow(
-                elevation = if (colors.isLight) 6.dp else 0.dp,
-                shape = barShape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = 0.08f),
-                spotColor = Color.Black.copy(alpha = 0.08f),
+    // When live blur is active, the pill itself is strongly blurred translucent glass with a low
+    // tint alpha so scrolled content colours bleed through softly while labels stay crisp.
+    // Otherwise (Android < 12 / no blur / Mail), keep the opaque elevated pill surface.
+    val glassBevel = remember(colors.isLight, colors.textPrimary) {
+        if (colors.isLight) {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.72f),
+                    colors.textPrimary.copy(alpha = 0.09f),
+                    colors.textPrimary.copy(alpha = 0.14f),
+                ),
             )
-            .frostedGlass(
-                hazeState = null,
-                shape = barShape,
-                tint = colors.glassPillTint.copy(alpha = if (colors.isLight) 0.76f else 0.68f),
-                bevelBrush = colors.bevelBrush,
-                borderWidth = 0.75.dp,
-                enableLiveBlur = false,
+        } else {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.24f),
+                    Color.White.copy(alpha = 0.08f),
+                    Color.White.copy(alpha = 0.14f),
+                ),
             )
+        }
+    }
+
+    val barSurfaceModifier = if (useLiveGlass) {
+        val pillTintAlpha = if (colors.isLight) 0.48f else 0.40f
+        Modifier.frostedGlass(
+            hazeState = chromeHaze,
+            shape = barShape,
+            tint = colors.glassPillTint.copy(alpha = pillTintAlpha),
+            bevelBrush = glassBevel,
+            blurRadius = 28.dp,
+            borderWidth = 0.85.dp,
+            enableLiveBlur = true,
+            backgroundColor = presetBackgroundColor(colors.preset),
+            noiseFactor = 0.02f,
+        )
     } else {
         Modifier
             .shadow(8.dp, barShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.10f))
             .clip(barShape)
             .background(if (colors.isLight) Color.White else colors.surfaceElevated.copy(alpha = 1f), barShape)
             .border(0.75.dp, colors.divider, barShape)
+    }
+    val unselectedContentColor = if (useLiveGlass) {
+        colors.textPrimary.copy(alpha = if (colors.isLight) 0.74f else 0.78f)
+    } else {
+        colors.textTertiary
     }
 
     // Every slot is exactly 1/N of the bar width; the pill indicator behind the icon slides between
@@ -976,7 +1030,17 @@ internal fun FloatingGlassPillBottomBar(
                     .height(indicatorHeight)
                     .graphicsLayer { alpha = indicatorAlpha }
                     .clip(CircleShape)
-                    .background(colors.accent.copy(alpha = if (colors.isLight) 0.14f else 0.24f), CircleShape),
+                    .background(
+                        colors.accent.copy(
+                            alpha = when {
+                                useLiveGlass && colors.isLight -> 0.18f
+                                useLiveGlass -> 0.28f
+                                colors.isLight -> 0.14f
+                                else -> 0.24f
+                            },
+                        ),
+                        CircleShape,
+                    ),
             )
         }
 
@@ -1008,7 +1072,7 @@ internal fun FloatingGlassPillBottomBar(
                                 Icon(
                                     imageVector = destination.icon,
                                     contentDescription = destination.label,
-                                    tint = if (selected) colors.accent else colors.textTertiary,
+                                    tint = if (selected) colors.accent else unselectedContentColor,
                                     modifier = Modifier.size(20.dp),
                                 )
                                 if (badgeCount > 0) {
@@ -1029,7 +1093,7 @@ internal fun FloatingGlassPillBottomBar(
                             text = destination.shortLabel,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.sp,
-                                color = if (selected) colors.accent else colors.textTertiary,
+                                color = if (selected) colors.accent else unselectedContentColor,
                                 fontWeight = FontWeight.SemiBold,
                             ),
                             maxLines = 1,

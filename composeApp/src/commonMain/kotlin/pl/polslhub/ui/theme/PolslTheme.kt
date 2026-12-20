@@ -579,16 +579,18 @@ fun Modifier.frostedGlass(
     blurRadius: Dp = 24.dp,
     borderWidth: Dp = 1.dp,
     enableLiveBlur: Boolean = false,
+    backgroundColor: Color = Color.Transparent,
+    noiseFactor: Float = 0.03f,
 ): Modifier {
     val clipped = this.clip(shape)
     val surface = if (enableLiveBlur && hazeState != null && !PerfFlags.noBlur) {
         clipped.hazeEffect(
             state = hazeState,
             style = HazeStyle(
-                backgroundColor = Color.Transparent,
+                backgroundColor = backgroundColor,
                 tint = HazeTint(tint),
                 blurRadius = blurRadius,
-                noiseFactor = 0.03f,
+                noiseFactor = noiseFactor,
             ),
         )
     } else {

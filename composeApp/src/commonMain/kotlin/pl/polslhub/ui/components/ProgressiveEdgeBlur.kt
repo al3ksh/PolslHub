@@ -71,13 +71,14 @@ fun ProgressiveEdgeBlur(
     hazeState: HazeState?,
     modifier: Modifier = Modifier,
     edge: ProgressiveBlurEdge = ProgressiveBlurEdge.Bottom,
-    contentHeight: Dp = 116.dp,
+    contentHeight: Dp? = 116.dp,
     systemInsets: WindowInsets = WindowInsets.navigationBars,
     blurRadius: Dp = 26.dp,
     maxTintAlphaLight: Float = 0.70f,
     maxTintAlphaDark: Float = 0.66f,
     fallbackTintAlphaLight: Float = 0.92f,
     fallbackTintAlphaDark: Float = 0.90f,
+    featherFraction: Float = 0.14f,
     tintColor: Color? = null,
 ) {
     val colors = LocalPolslColors.current
@@ -130,7 +131,9 @@ fun ProgressiveEdgeBlur(
                 )
             }
         }
-        val edgeFeatherMask = remember(edge) { buildLeadingEdgeFeatherMask(edge) }
+        val edgeFeatherMask = remember(edge, featherFraction) {
+            buildLeadingEdgeFeatherMask(edge, featherFraction)
+        }
         val hazeBlock = remember<HazeEffectScope.() -> Unit>(progressive, edgeFeatherMask) {
             {
                 this.progressive = progressive
@@ -153,11 +156,13 @@ fun ProgressiveEdgeBlur(
             .then(progressiveModifier)
             .background(tintBrush),
     ) {
-        Spacer(
-            modifier = Modifier
-                .windowInsetsPadding(systemInsets)
-                .height(contentHeight),
-        )
+        if (contentHeight != null) {
+            Spacer(
+                modifier = Modifier
+                    .windowInsetsPadding(systemInsets)
+                    .height(contentHeight),
+            )
+        }
     }
 }
 
