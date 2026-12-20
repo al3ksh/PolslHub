@@ -9,7 +9,6 @@ import pl.polslhub.demo.DemoModeSession
 import pl.polslhub.demo.DemoModeSupport
 import pl.polslhub.demo.DemoPlatformBridge
 import pl.polslhub.demo.InMemorySecretStore
-import pl.polslhub.demo.createDemoHttpClient
 import pl.polslhub.platform.AndroidOAuthCallbackProvider
 import pl.polslhub.platform.AndroidPlatformBridge
 import pl.polslhub.platform.AndroidSecretStore
@@ -49,7 +48,6 @@ class PolslHubApp : Application() {
             platformBridge = demoBridge,
             fileSaver = demoBridge,
             oauthCallbackProvider = AndroidOAuthCallbackProvider(this),
-            customHttpClient = createDemoHttpClient(),
             isDemoMode = true,
         ).also { demoContainer ->
             DemoDataSeeder.seedDatabase(demoContainer.database)

@@ -239,6 +239,7 @@ fun DeadlinesScreen(
                         instanceLabel = instanceNames[nextUpcoming.instanceId],
                         nowMs = nowMs,
                         isWide = isWide,
+                        allowExternalOpen = !state.isDemoMode,
                         onClick = { onInspectAssignment(nextUpcoming) },
                         modifier = Modifier.padding(bottom = if (isWide) 12.dp else 8.dp),
                     )
@@ -276,6 +277,7 @@ fun DeadlinesScreen(
                                 instanceLabel = instanceNames[entry.assignment.instanceId],
                                 nowMs = nowMs,
                                 isWide = isWide,
+                                allowExternalOpen = !state.isDemoMode,
                                 onClick = { onInspectAssignment(entry.assignment) },
                             )
                             if (!entry.last) HairlineDivider(modifier = Modifier.padding(horizontal = 4.dp))
@@ -380,15 +382,18 @@ private fun DayHeader(label: String, overdue: Boolean) {
 private fun assignmentActions(
     assignment: MoodleAssignment,
     onOpenDetails: () -> Unit,
+    allowExternalOpen: Boolean = true,
 ): List<LongPressAction> {
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
     val url = assignment.url?.takeIf { isSafeMoodleUrl(it) }
-    return remember(assignment.id, url) {
+    return remember(assignment.id, url, allowExternalOpen) {
         buildList {
             add(LongPressAction("Szczegóły", Icons.Outlined.Info, onClick = onOpenDetails))
             if (url != null) {
-                add(LongPressAction("Otwórz w Moodle", Icons.AutoMirrored.Outlined.OpenInNew, onClick = { uriHandler.openUri(url) }))
+                if (allowExternalOpen) {
+                    add(LongPressAction("Otwórz w Moodle", Icons.AutoMirrored.Outlined.OpenInNew, onClick = { uriHandler.openUri(url) }))
+                }
                 add(LongPressAction("Kopiuj link", Icons.Outlined.ContentCopy, onClick = { clipboard.setText(AnnotatedString(url)) }))
             }
         }
@@ -401,6 +406,7 @@ private fun DeadlineHero(
     instanceLabel: String?,
     nowMs: Long,
     isWide: Boolean,
+    allowExternalOpen: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -411,7 +417,7 @@ private fun DeadlineHero(
     val dayText = dayLabel(DateTimeFormatters.toLocalDate(assignment.dueEpochMs), DateTimeFormatters.today(nowMs))
 
     LongPressMenuBox(
-        actions = assignmentActions(assignment, onClick),
+        actions = assignmentActions(assignment, onClick, allowExternalOpen = allowExternalOpen),
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -487,6 +493,7 @@ private fun DeadlineRow(
     instanceLabel: String?,
     nowMs: Long,
     isWide: Boolean,
+    allowExternalOpen: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = LocalPolslColors.current
@@ -495,7 +502,7 @@ private fun DeadlineRow(
     val urgent = !done && !overdue && assignment.dueEpochMs - nowMs <= DAY_MS
 
     LongPressMenuBox(
-        actions = assignmentActions(assignment, onClick),
+        actions = assignmentActions(assignment, onClick, allowExternalOpen = allowExternalOpen),
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = if (isWide) RoundedCornerShape(10.dp) else RoundedCornerShape(14.dp),

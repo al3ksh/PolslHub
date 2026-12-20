@@ -54,12 +54,13 @@ internal fun AppearanceRow(
     selectedPreset: ThemePreset,
     isWide: Boolean,
     onSelectTheme: (ThemePreset) -> Unit,
+    allowIconSwitch: Boolean = true,
 ) {
     val colors = LocalPolslColors.current
     var open by remember { mutableStateOf(false) }
     // Re-read after the sheet closes so the thumbnail follows icon changes made inside it.
     var iconRevision by remember { mutableStateOf(0) }
-    val iconSupported = AppIconPlatform.isSupported
+    val iconSupported = allowIconSwitch && AppIconPlatform.isSupported
     val iconVariant = if (iconSupported) remember(iconRevision) { AppIconPlatform.current() } else null
     SettingsRow(
         title = "Wygląd",
@@ -82,7 +83,12 @@ internal fun AppearanceRow(
     }
     if (isWide) {
         GlassDialog(visible = open, onDismissRequest = dismiss, title = "Wygląd") {
-            AppearanceContent(selectedPreset, onSelectTheme, onIconChanged = { iconRevision += 1 })
+            AppearanceContent(
+                selectedPreset = selectedPreset,
+                onSelectTheme = onSelectTheme,
+                onIconChanged = { iconRevision += 1 },
+                allowIconSwitch = allowIconSwitch,
+            )
         }
     } else if (open) {
         @OptIn(ExperimentalMaterial3Api::class)
@@ -93,7 +99,12 @@ internal fun AppearanceRow(
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
             )
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-                AppearanceContent(selectedPreset, onSelectTheme, onIconChanged = { iconRevision += 1 })
+                AppearanceContent(
+                    selectedPreset = selectedPreset,
+                    onSelectTheme = onSelectTheme,
+                    onIconChanged = { iconRevision += 1 },
+                    allowIconSwitch = allowIconSwitch,
+                )
             }
         }
     }
@@ -106,13 +117,14 @@ internal fun AppearanceContent(
     onSelectTheme: (ThemePreset) -> Unit,
     onIconChanged: () -> Unit,
     initialSelectedIcon: pl.polslhub.platform.AppIconVariant = AppIconPlatform.current(),
+    allowIconSwitch: Boolean = true,
 ) {
     val lightPresets = remember { ThemePreset.entries.filter { it.isLight } }
     val darkPresets = remember { ThemePreset.entries.filter { !it.isLight } }
     AppearanceSectionTitle("Motyw")
     ThemePresetGroup("Jasne", lightPresets, selectedPreset, onSelectTheme)
     ThemePresetGroup("Ciemne", darkPresets, selectedPreset, onSelectTheme)
-    if (AppIconPlatform.isSupported) {
+    if (allowIconSwitch && AppIconPlatform.isSupported) {
         AppearanceSectionTitle("Ikona aplikacji")
         AppIconPickerRow(initialSelected = initialSelectedIcon, onChanged = onIconChanged)
     }

@@ -14,9 +14,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.Clock
+import app.cash.sqldelight.db.SqlDriver
 import pl.polslhub.db.DatabaseDriverFactory
 import pl.polslhub.db.PolslHubDatabase
-import pl.polslhub.db.createPolslHubDatabase
+import pl.polslhub.demo.createDemoHttpClient
 import pl.polslhub.mail.OutlookAuthClient
 import pl.polslhub.mail.OutlookGraphClient
 import pl.polslhub.mail.OutlookRepository
@@ -560,9 +561,11 @@ class AppContainer(
     val isDemoMode: Boolean = false,
 ) : AutoCloseable {
 
-    val database: PolslHubDatabase = createPolslHubDatabase(driverFactory)
+    private val sqlDriver: SqlDriver = driverFactory.createDriver()
+    val database: PolslHubDatabase = PolslHubDatabase(sqlDriver)
     private val ownsHttpClient: Boolean = customHttpClient == null
-    val httpClient: HttpClient = customHttpClient ?: createDefaultHttpClient()
+    val httpClient: HttpClient = customHttpClient
+        ?: if (isDemoMode) createDemoHttpClient() else createDefaultHttpClient()
 
     val oauthClient: UsosOAuthClient = UsosOAuthClient(
         httpClient = httpClient,
@@ -830,6 +833,7 @@ class AppContainer(
         if (ownsHttpClient) {
             httpClient.close()
         }
+        runCatching { sqlDriver.close() }
     }
 
     companion object {

@@ -105,7 +105,9 @@ fun MailScreen(
 ) {
     if (!state.isOutlookLoggedIn) {
         var showGraphSetup by remember { mutableStateOf(false) }
-        val embeddedAvailable = supportsEmbeddedOutlookWebView && !OutlookWebViewSession.isRuntimeInitFailed
+        val embeddedAvailable = !state.isDemoMode &&
+            supportsEmbeddedOutlookWebView &&
+            !OutlookWebViewSession.isRuntimeInitFailed
         if (embeddedAvailable && !showGraphSetup) {
             MailEmbeddedWebViewPane(
                 isWide = isWide,
@@ -605,7 +607,13 @@ private fun MailNotConnectedView(
             GlassActionButton(
                 text = "Otwórz Outlook (osobne okno)",
                 icon = Icons.AutoMirrored.Outlined.OpenInNew,
-                onClick = { openOutlookStandaloneWindow(OUTLOOK_WEB_URL) { onOpenOutlookWeb() } },
+                onClick = {
+                    if (state.isDemoMode) {
+                        onOpenOutlookWeb()
+                    } else {
+                        openOutlookStandaloneWindow(OUTLOOK_WEB_URL) { onOpenOutlookWeb() }
+                    }
+                },
                 accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.34f),
                 modifier = Modifier.fillMaxWidth(),
             )

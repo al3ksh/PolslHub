@@ -10,6 +10,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.toArgb
@@ -40,7 +41,6 @@ import pl.polslhub.demo.DemoModeSession
 import pl.polslhub.demo.DemoModeSupport
 import pl.polslhub.demo.DemoPlatformBridge
 import pl.polslhub.demo.InMemorySecretStore
-import pl.polslhub.demo.createDemoHttpClient
 import pl.polslhub.platform.AppIconPlatform
 import pl.polslhub.platform.AppIconVariant
 import pl.polslhub.platform.applyDesktopWindowIcon
@@ -89,8 +89,9 @@ private fun runApp(args: Array<String>) = application {
     val platformBridge = remember { DesktopPlatformBridge() }
     var isDemoMode by remember { mutableStateOf(DemoModeSupport.autoStart) }
     val container = remember(isDemoMode) {
-        DemoModeSession.isDemoActive = isDemoMode
-        if (isDemoMode && DemoModeSupport.isAvailable) {
+        val demoActive = isDemoMode && DemoModeSupport.isAvailable
+        DemoModeSession.isDemoActive = demoActive
+        if (demoActive) {
             val demoBridge = DemoPlatformBridge(platformBridge)
             val demoSecrets = InMemorySecretStore()
             kotlinx.coroutines.runBlocking { DemoDataSeeder.seedCredentials(demoSecrets) }
@@ -101,7 +102,6 @@ private fun runApp(args: Array<String>) = application {
                 platformBridge = demoBridge,
                 fileSaver = demoBridge,
                 oauthCallbackProvider = DesktopOAuthCallbackProvider(),
-                customHttpClient = createDemoHttpClient(),
                 isDemoMode = true,
             ).also { demoContainer ->
                 DemoDataSeeder.seedDatabase(demoContainer.database)
@@ -130,8 +130,14 @@ private fun runApp(args: Array<String>) = application {
     val iconVariant by AppIconPlatform.selectedState
     val windowIcon = remember(iconVariant) { createDesktopWindowPainter(iconVariant) }
 
+    val toastQueue = remember { mutableStateListOf<InAppNotification>() }
+
     LaunchedEffect(container) {
-        if (!container.isDemoMode) {
+        toastQueue.clear()
+        if (container.isDemoMode) {
+            platformBridge.cancelBackgroundSync()
+            platformBridge.replaceLessonReminders(emptyList())
+        } else {
             container.scheduleConfiguredBackgroundSync()
         }
     }
@@ -231,9 +237,8 @@ private fun runApp(args: Array<String>) = application {
         }
     }
     var mainWindowFocused by remember { mutableStateOf(!startMinimized) }
-    val toastQueue = remember { mutableStateListOf<InAppNotification>() }
 
-    LaunchedEffect(themePreset, iconVariant) {
+    LaunchedEffect(viewModel, themePreset, iconVariant) {
         WindowsTitleBarStyler.applyNativeMenuTheme(isLight = themePreset.isLight)
         platformBridge.installTray(
             image = loadDesktopTrayIconImage(iconVariant),
@@ -284,11 +289,13 @@ private fun runApp(args: Array<String>) = application {
         toastQueue.removeAll { it.id == toast.id && it !== toastQueue.firstOrNull() }
         if (toastQueue.size < 5) toastQueue.add(toast)
     }
-    LaunchedEffect(platformBridge, useLinuxNativeNotifications, isWindows) {
+    LaunchedEffect(platformBridge, viewModel, useLinuxNativeNotifications, isWindows) {
         platformBridge.toasts.collect { toast ->
+            val forceDeliverWhenFocused = toast.id == TEST_NOTIFICATION_ID ||
+                DemoDataSeeder.isSimulatedNotificationId(toast.id)
             when {
                 useLinuxNativeNotifications -> {
-                    if (toast.id == TEST_NOTIFICATION_ID || !windowVisible || !mainWindowFocused) {
+                    if (forceDeliverWhenFocused || !windowVisible || !mainWindowFocused) {
                         platformBridge.sendLinuxSystemNotification(toast)
                     }
                 }
@@ -312,7 +319,7 @@ private fun runApp(args: Array<String>) = application {
                     }
                 }
                 else -> {
-                    if (toast.id == TEST_NOTIFICATION_ID || !windowVisible || !mainWindowFocused) {
+                    if (forceDeliverWhenFocused || !windowVisible || !mainWindowFocused) {
                         enqueueInAppToast(toast)
                     }
                 }
@@ -507,12 +514,14 @@ private fun runApp(args: Array<String>) = application {
             LaunchedEffect(window) { DesktopPerf.logRenderInfo(window) }
             FpsLogger()
         }
-        App(
-            container = container,
-            viewModelOverride = viewModel,
-            onEnterDemoMode = if (DemoModeSupport.isAvailable) ({ isDemoMode = true }) else null,
-            onExitDemoMode = if (DemoModeSupport.isAvailable) ({ isDemoMode = false }) else null,
-        )
+        key(container) {
+            App(
+                container = container,
+                viewModelOverride = viewModel,
+                onEnterDemoMode = if (DemoModeSupport.isAvailable) ({ isDemoMode = true }) else null,
+                onExitDemoMode = if (DemoModeSupport.isAvailable) ({ isDemoMode = false }) else null,
+            )
+        }
     }
 }
 

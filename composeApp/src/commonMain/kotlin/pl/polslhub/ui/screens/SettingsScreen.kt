@@ -364,6 +364,7 @@ fun SettingsScreen(
                         selectedPreset = state.themePreset,
                         isWide = isWide,
                         onSelectTheme = onSelectTheme,
+                        allowIconSwitch = !state.isDemoMode,
                     )
                     if (PlatformInfo.hasOverlayBlurSetting) {
                         SwitchRow(

@@ -756,40 +756,40 @@ class PolslHubViewModel(
     fun simulateDemoNotification() {
         if (!DemoModeSupport.isAvailable || !container.isDemoMode) return
         val samples = DemoDataSeeder.simulatedNotifications
-        val (channel, title, body) = samples[demoNotificationIndex % samples.size]
-        val notificationId = 2100 + (demoNotificationIndex % samples.size)
+        val sample = samples[demoNotificationIndex % samples.size]
+        val notificationId = DemoDataSeeder.SIMULATED_NOTIFICATION_ID_BASE + (demoNotificationIndex % samples.size)
         demoNotificationIndex++
         val nowMs = clockMillis()
-        val target = when (channel) {
+        val historyTarget = when (sample.channel) {
             NotificationChannelKind.PLAN_CHANGES, NotificationChannelKind.LESSONS -> "timetable"
             NotificationChannelKind.GRADES, NotificationChannelKind.TESTS -> "grades"
             NotificationChannelKind.DEADLINES -> "deadlines"
             NotificationChannelKind.MAIL -> "mail"
         }
         container.notificationHistory.record(
-            channel = channel,
-            title = title,
-            body = body,
+            channel = sample.channel,
+            title = sample.title,
+            body = sample.body,
             timestampMs = nowMs,
-            target = target,
+            target = historyTarget,
         )
         val nb = container.platformBridge as? NotificationBridge
         if (nb != null) {
             nb.showNotification(
-                title = title,
-                body = body,
+                title = sample.title,
+                body = sample.body,
                 notificationId = notificationId,
-                channel = channel,
-                targetId = target,
+                channel = sample.channel,
+                targetId = sample.targetId,
             )
         } else {
             container.platformBridge.showNotification(
-                title = title,
-                body = body,
+                title = sample.title,
+                body = sample.body,
                 notificationId = notificationId,
             )
         }
-        showBanner("Wysłano symulowane powiadomienie: $title")
+        showBanner("Wysłano symulowane powiadomienie: ${sample.title}")
     }
 
     /** Navigates to a notification's destination tab and optionally selects/inspects its item. */
@@ -1586,6 +1586,10 @@ class PolslHubViewModel(
     }
 
     fun addGroupPlan(unitId: String, groupNumberText: String, displayName: String) {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: dodawanie planów z USOS jest wyłączone.")
+            return
+        }
         val groupNo = groupNumberText.trim().toIntOrNull()
         if (unitId.isBlank() || groupNo == null || groupNo <= 0) {
             showBanner("Podaj poprawne ID jednostki (unit_id) oraz numer grupy.", isError = true)
@@ -1602,6 +1606,10 @@ class PolslHubViewModel(
     }
 
     private fun syncSinglePlan(planId: String, successPrefix: String) {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: synchronizacja planu jest wyłączona.")
+            return
+        }
         scope.launch {
             _uiState.update { it.copy(isSyncing = true) }
             try {
@@ -2202,10 +2210,10 @@ class PolslHubViewModel(
         _uiState.update {
             it.copy(
                 selectedMailMessage = message,
-                isLoadingMailBody = message.bodyText == null,
+                isLoadingMailBody = message.bodyText == null && !container.isDemoMode,
             )
         }
-        if (message.bodyText != null) return
+        if (message.bodyText != null || container.isDemoMode) return
 
         scope.launch {
             container.outlookRepository.fetchMessageBody(message.id)
@@ -2235,7 +2243,9 @@ class PolslHubViewModel(
         cancelPendingOAuth2Session()
         scope.launch {
             container.outlookRepository.logout(clearClientId = false)
-            OutlookWebViewSession.clear()
+            if (!container.isDemoMode) {
+                OutlookWebViewSession.clear()
+            }
             _uiState.update {
                 it.copy(
                     isOutlookLoggedIn = false,
@@ -2440,6 +2450,10 @@ class PolslHubViewModel(
     }
 
     fun setAutostartEnabled(enabled: Boolean) {
+        if (container.isDemoMode) {
+            showBanner("Tryb demo: zmiana autostartu jest wyłączona.")
+            return
+        }
         if (!DesktopAutostart.isAvailable) {
             _uiState.update {
                 it.copy(

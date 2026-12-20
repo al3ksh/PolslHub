@@ -28,6 +28,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,24 +67,23 @@ class MainActivity : ComponentActivity() {
         setContent {
             var isDemoMode by remember { mutableStateOf(false) }
             val container = remember(isDemoMode) {
-                DemoModeSession.isDemoActive = isDemoMode
-                if (BuildConfig.DEBUG && isDemoMode) {
+                val demoActive = BuildConfig.DEBUG && isDemoMode
+                DemoModeSession.isDemoActive = demoActive
+                if (demoActive) {
                     app.createDemoContainer()
                 } else {
                     app.container
                 }
             }
-            DisposableEffect(container) {
+            val viewModel = remember(container) { container.createViewModel() }
+            DisposableEffect(container, viewModel) {
                 onDispose {
+                    viewModel.close()
                     if (container.isDemoMode) {
                         DemoModeSession.isDemoActive = false
                         container.close()
                     }
                 }
-            }
-            val viewModel = remember(container) { container.createViewModel() }
-            DisposableEffect(viewModel) {
-                onDispose { viewModel.close() }
             }
             val themePreset by remember(viewModel) {
                 viewModel.uiState.map { it.themePreset }.distinctUntilChanged()
@@ -123,20 +123,22 @@ class MainActivity : ComponentActivity() {
                             scaleY = contentScale
                         },
                 ) {
-                    App(
-                        container = container,
-                        viewModelOverride = viewModel,
-                        onEnterDemoMode = if (BuildConfig.DEBUG && DemoModeSupport.isAvailable) {
-                            { isDemoMode = true }
-                        } else {
-                            null
-                        },
-                        onExitDemoMode = if (BuildConfig.DEBUG && DemoModeSupport.isAvailable) {
-                            { isDemoMode = false }
-                        } else {
-                            null
-                        },
-                    )
+                    key(container) {
+                        App(
+                            container = container,
+                            viewModelOverride = viewModel,
+                            onEnterDemoMode = if (BuildConfig.DEBUG && DemoModeSupport.isAvailable) {
+                                { isDemoMode = true }
+                            } else {
+                                null
+                            },
+                            onExitDemoMode = if (BuildConfig.DEBUG && DemoModeSupport.isAvailable) {
+                                { isDemoMode = false }
+                            } else {
+                                null
+                            },
+                        )
+                    }
                 }
             }
         }

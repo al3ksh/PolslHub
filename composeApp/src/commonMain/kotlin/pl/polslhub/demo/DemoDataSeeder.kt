@@ -35,6 +35,54 @@ object DemoDataSeeder {
     private const val HOUR_MS = 3_600_000L
     private const val MINUTE_MS = 60_000L
     private const val DAY_MS = 86_400_000L
+    const val SIMULATED_NOTIFICATION_ID_BASE = 2100
+
+    fun isSimulatedNotificationId(id: Int): Boolean =
+        id in SIMULATED_NOTIFICATION_ID_BASE until (SIMULATED_NOTIFICATION_ID_BASE + 100)
+
+    data class SimulatedDemoNotification(
+        val channel: NotificationChannelKind,
+        val title: String,
+        val body: String,
+        val targetId: String? = null,
+    )
+
+    private data class TermLabel(val id: String, val name: String)
+
+    private data class AcademicTerms(
+        val current: TermLabel,
+        val previous: TermLabel,
+        val older: TermLabel,
+    )
+
+    private fun academicTermsFor(today: LocalDate): AcademicTerms {
+        fun shortYear(y: Int): String = (y % 100).toString().padStart(2, '0')
+        fun winter(startYear: Int): TermLabel {
+            val span = "$startYear/${shortYear(startYear + 1)}"
+            return TermLabel("$span-Z", "Semestr zimowy $span")
+        }
+        fun summer(startYear: Int): TermLabel {
+            val span = "$startYear/${shortYear(startYear + 1)}"
+            return TermLabel("$span-L", "Semestr letni $span")
+        }
+        return when {
+            today.monthNumber >= 10 -> AcademicTerms(
+                current = winter(today.year),
+                previous = summer(today.year - 1),
+                older = winter(today.year - 1),
+            )
+            today.monthNumber <= 2 -> AcademicTerms(
+                current = winter(today.year - 1),
+                previous = summer(today.year - 2),
+                older = winter(today.year - 2),
+            )
+            else -> AcademicTerms(
+                current = summer(today.year - 1),
+                previous = winter(today.year - 1),
+                older = summer(today.year - 2),
+            )
+        }
+    }
 
     private fun atTimeMs(date: LocalDate, hour: Int, minute: Int): Long =
         date.atTime(hour, minute, 0).toInstant(DateTimeFormatters.WARSAW_TZ).toEpochMilliseconds()
@@ -59,6 +107,7 @@ object DemoDataSeeder {
     ) {
         val today = DateTimeFormatters.today(nowMs)
         val monday = DateTimeFormatters.weekMonday(today)
+        val terms = academicTermsFor(today)
         val syncedAt = nowMs - 14 * MINUTE_MS
 
         database.transaction {
@@ -66,10 +115,10 @@ object DemoDataSeeder {
             seedSettings(database, nowMs, syncedAt)
             seedPlansAndLessons(database, monday, syncedAt)
             seedChanges(database, nowMs)
-            seedUsosGrades(database, today, syncedAt)
-            seedCrstests(database, today, syncedAt)
-            seedMoodle(database, today, nowMs, syncedAt)
-            seedMail(database, nowMs, syncedAt)
+            seedUsosGrades(database, today, terms, syncedAt)
+            seedCrstests(database, today, terms.current, syncedAt)
+            seedMoodle(database, today, syncedAt)
+            seedMail(database, today, terms.current, nowMs, syncedAt)
             seedNotes(database, monday, nowMs, syncedAt)
         }
 
@@ -236,6 +285,7 @@ object DemoDataSeeder {
             addLesson(
                 "me", wed, 14, 15, 15, 45, "INF-503", "Systemy operacyjne", "Laboratorium", 3L,
                 "Lab 08", "Wydział AEiI bud. A", "mgr inż. Karolina Lis",
+                idOverride = if (isCurrentWeek) "demo-lesson-cur-so-l" else null,
             )
             addLesson(
                 "me", wed, 16, 0, 17, 30, "INF-505", "Inżynieria oprogramowania", "Projekt", 5L,
@@ -333,7 +383,7 @@ object DemoDataSeeder {
         }
     }
 
-    private fun seedUsosGrades(db: PolslHubDatabase, today: LocalDate, syncedAt: Long) {
+    private fun seedUsosGrades(db: PolslHubDatabase, today: LocalDate, terms: AcademicTerms, syncedAt: Long) {
         data class GradeSeed(
             val id: String,
             val termId: String,
@@ -350,23 +400,26 @@ object DemoDataSeeder {
             val ects: Double,
         )
 
+        val cur = terms.current
+        val prev = terms.previous
+        val old = terms.older
         val grades = listOf(
-            // Current term (2024/25-Z) — mixed + 2 new
-            GradeSeed("g-1", "2024/25-Z", "Semestr zimowy 2024/25", "INF-501", "Algorytmy i struktury danych 2", 1, "5.0", "bardzo dobry", true, "Świetny projekt z algorytmów grafowych", 1, true, 5.0),
-            GradeSeed("g-2", "2024/25-Z", "Semestr zimowy 2024/25", "INF-502", "Bazy danych", 1, "4.5", "dobry plus", true, null, 2, true, 4.0),
-            GradeSeed("g-3", "2024/25-Z", "Semestr zimowy 2024/25", "INF-503", "Systemy operacyjne", 1, "2.0", "niedostateczny", false, "Do poprawy część praktyczna z wątków POSIX", 10, false, 5.0),
-            GradeSeed("g-4", "2024/25-Z", "Semestr zimowy 2024/25", "INF-503", "Systemy operacyjne", 2, "4.0", "dobry", true, "Poprawka zaliczona w II terminie", 4, false, 5.0),
-            GradeSeed("g-5", "2024/25-Z", "Semestr zimowy 2024/25", "SJO-501", "Język angielski techniczny B2", 1, "4.5", "dobry plus", true, null, 7, false, 2.0),
-            // Previous term (2023/24-L)
-            GradeSeed("g-6", "2023/24-L", "Semestr letni 2023/24", "INF-401", "Programowanie obiektowe", 1, "5.0", "bardzo dobry", true, null, 160, false, 5.0),
-            GradeSeed("g-7", "2023/24-L", "Semestr letni 2023/24", "INF-402", "Architektura komputerów", 1, "3.5", "dostateczny plus", true, null, 164, false, 4.0),
-            GradeSeed("g-8", "2023/24-L", "Semestr letni 2023/24", "INF-403", "Matematyka stosowana", 1, "2.0", "niedostateczny", false, "Brak zaliczenia kolokwium z transformaty Laplace'a", 172, false, 5.0),
-            GradeSeed("g-9", "2023/24-L", "Semestr letni 2023/24", "INF-403", "Matematyka stosowana", 2, "3.0", "dostateczny", true, "Zaliczenie poprawkowe", 150, false, 5.0),
-            GradeSeed("g-10", "2023/24-L", "Semestr letni 2023/24", "INF-404", "Teoria sygnałów", 1, "4.0", "dobry", true, null, 168, false, 4.0),
-            // Older term (2023/24-Z)
-            GradeSeed("g-11", "2023/24-Z", "Semestr zimowy 2023/24", "INF-301", "Algorytmy i struktury danych 1", 1, "4.5", "dobry plus", true, null, 310, false, 5.0),
-            GradeSeed("g-12", "2023/24-Z", "Semestr zimowy 2023/24", "MAT-101", "Analiza matematyczna", 1, "3.5", "dostateczny plus", true, null, 315, false, 6.0),
-            GradeSeed("g-13", "2023/24-Z", "Semestr zimowy 2023/24", "FIZ-101", "Fizyka ogólna", 1, "4.0", "dobry", true, null, 320, false, 4.0),
+            // Current term — mixed + 2 new
+            GradeSeed("g-1", cur.id, cur.name, "INF-501", "Algorytmy i struktury danych 2", 1, "5.0", "bardzo dobry", true, "Świetny projekt z algorytmów grafowych", 1, true, 5.0),
+            GradeSeed("g-2", cur.id, cur.name, "INF-502", "Bazy danych", 1, "4.5", "dobry plus", true, null, 2, true, 4.0),
+            GradeSeed("g-3", cur.id, cur.name, "INF-503", "Systemy operacyjne", 1, "2.0", "niedostateczny", false, "Do poprawy część praktyczna z wątków POSIX", 10, false, 5.0),
+            GradeSeed("g-4", cur.id, cur.name, "INF-503", "Systemy operacyjne", 2, "4.0", "dobry", true, "Poprawka zaliczona w II terminie", 4, false, 5.0),
+            GradeSeed("g-5", cur.id, cur.name, "SJO-501", "Język angielski techniczny B2", 1, "4.5", "dobry plus", true, null, 7, false, 2.0),
+            // Previous term
+            GradeSeed("g-6", prev.id, prev.name, "INF-401", "Programowanie obiektowe", 1, "5.0", "bardzo dobry", true, null, 160, false, 5.0),
+            GradeSeed("g-7", prev.id, prev.name, "INF-402", "Architektura komputerów", 1, "3.5", "dostateczny plus", true, null, 164, false, 4.0),
+            GradeSeed("g-8", prev.id, prev.name, "INF-403", "Matematyka stosowana", 1, "2.0", "niedostateczny", false, "Brak zaliczenia kolokwium z transformaty Laplace'a", 172, false, 5.0),
+            GradeSeed("g-9", prev.id, prev.name, "INF-403", "Matematyka stosowana", 2, "3.0", "dostateczny", true, "Zaliczenie poprawkowe", 150, false, 5.0),
+            GradeSeed("g-10", prev.id, prev.name, "INF-404", "Teoria sygnałów", 1, "4.0", "dobry", true, null, 168, false, 4.0),
+            // Older term
+            GradeSeed("g-11", old.id, old.name, "INF-301", "Algorytmy i struktury danych 1", 1, "4.5", "dobry plus", true, null, 310, false, 5.0),
+            GradeSeed("g-12", old.id, old.name, "MAT-101", "Analiza matematyczna", 1, "3.5", "dostateczny plus", true, null, 315, false, 6.0),
+            GradeSeed("g-13", old.id, old.name, "FIZ-101", "Fizyka ogólna", 1, "4.0", "dobry", true, null, 320, false, 4.0),
         )
 
         grades.forEach { g ->
@@ -390,7 +443,7 @@ object DemoDataSeeder {
         }
     }
 
-    private fun seedCrstests(db: PolslHubDatabase, today: LocalDate, syncedAt: Long) {
+    private fun seedCrstests(db: PolslHubDatabase, today: LocalDate, currentTerm: TermLabel, syncedAt: Long) {
         data class NodeSeed(
             val id: String,
             val rootId: String,
@@ -442,8 +495,8 @@ object DemoDataSeeder {
             db.usosTestQueries.upsertTestNode(
                 id = n.id,
                 root_id = n.rootId,
-                term_id = "2024/25-Z",
-                term_name = "Semestr zimowy 2024/25",
+                term_id = currentTerm.id,
+                term_name = currentTerm.name,
                 course_id = n.courseId,
                 course_name = n.courseName,
                 parent_id = n.parentId,
@@ -460,7 +513,7 @@ object DemoDataSeeder {
         }
     }
 
-    private fun seedMoodle(db: PolslHubDatabase, today: LocalDate, nowMs: Long, syncedAt: Long) {
+    private fun seedMoodle(db: PolslHubDatabase, today: LocalDate, syncedAt: Long) {
         db.moodleQueries.upsertMoodleInstance(
             id = DEMO_INSTANCE_RAU,
             slug = "rau",
@@ -672,14 +725,14 @@ object DemoDataSeeder {
                 "a-sub-1", DEMO_INSTANCE_RAU, 101L, "Algorytmy i struktury danych 2",
                 "Lab 4: Przepływy maksymalne w sieciach",
                 "Oddane w terminie — ocenione na 9/10 pkt.",
-                nowMs - 1 * DAY_MS,
+                atTimeMs(today.minus(1, DateTimeUnit.DAY), 23, 59),
                 submitted = true,
             ),
             AssignSeed(
                 "a-sub-2", DEMO_INSTANCE_RAU, 102L, "Bazy danych",
                 "Etap 1: Diagram ERD i normalizacja",
                 "Oddane i zaakceptowane bez poprawek.",
-                nowMs - 5 * DAY_MS,
+                atTimeMs(today.minus(5, DateTimeUnit.DAY), 23, 59),
                 submitted = true,
             ),
         )
@@ -739,7 +792,13 @@ object DemoDataSeeder {
         }
     }
 
-    private fun seedMail(db: PolslHubDatabase, nowMs: Long, syncedAt: Long) {
+    private fun seedMail(
+        db: PolslHubDatabase,
+        today: LocalDate,
+        currentTerm: TermLabel,
+        nowMs: Long,
+        syncedAt: Long,
+    ) {
         data class MailSeed(
             val id: String,
             val subject: String,
@@ -782,7 +841,7 @@ object DemoDataSeeder {
                 "USOSweb Powiadomienia",
                 "noreply@usos.polsl.pl",
                 "W systemie USOSweb wystawiono nową ocenę końcową z przedmiotu INF-501: 5.0.",
-                "Informujemy, że w systemie USOSweb została wprowadzona nowa ocena:\n\nPrzedmiot: Algorytmy i struktury danych 2 (INF-501)\nSemestr: 2024/25-Z\nOcena: 5.0 (bardzo dobry)\nTermin: I termin\n\nW razie pytań prosimy o kontakt z prowadzącym przedmiot.",
+                "Informujemy, że w systemie USOSweb została wprowadzona nowa ocena:\n\nPrzedmiot: Algorytmy i struktury danych 2 (INF-501)\nSemestr: ${currentTerm.id}\nOcena: 5.0 (bardzo dobry)\nTermin: I termin\n\nW razie pytań prosimy o kontakt z prowadzącym przedmiot.",
                 agoMs = 5 * HOUR_MS,
                 isRead = false,
             ),
@@ -840,7 +899,7 @@ object DemoDataSeeder {
             ),
             MailSeed(
                 "m-09",
-                "Zaproszenie: Hackathon Gliwicki 2026",
+                "Zaproszenie: Hackathon Gliwicki ${today.year}",
                 "Samorząd Studencki PŚ",
                 "samorzad@polsl.pl",
                 "Rejestracja zespołów 2–4 osobowych trwa do piątku! Pula nagród 15 000 zł.",
@@ -1041,31 +1100,36 @@ object DemoDataSeeder {
     }
 
     /** Sample payloads cycled by the debug "Symuluj powiadomienie" action. */
-    val simulatedNotifications: List<Triple<NotificationChannelKind, String, String>> = listOf(
-        Triple(
-            NotificationChannelKind.PLAN_CHANGES,
-            "Zmiana w planie (demo)",
-            "Przeniesiono laboratorium z Systemów operacyjnych z sali Lab 08 do Lab 12.",
+    val simulatedNotifications: List<SimulatedDemoNotification> = listOf(
+        SimulatedDemoNotification(
+            channel = NotificationChannelKind.PLAN_CHANGES,
+            title = "Zmiana w planie (demo)",
+            body = "Przeniesiono laboratorium z Systemów operacyjnych z sali Lab 08 do Lab 12.",
+            targetId = "demo-lesson-cur-so-l",
         ),
-        Triple(
-            NotificationChannelKind.GRADES,
-            "Nowa ocena w USOS (demo)",
-            "Inżynieria oprogramowania: 5.0 (I termin).",
+        SimulatedDemoNotification(
+            channel = NotificationChannelKind.GRADES,
+            title = "Nowa ocena w USOS (demo)",
+            body = "Inżynieria oprogramowania: 5.0 (I termin).",
+            targetId = null,
         ),
-        Triple(
-            NotificationChannelKind.TESTS,
-            "Nowe punkty ze sprawdzianu (demo)",
-            "Sieci komputerowe — Wejściówka 3: 9 / 10 pkt.",
+        SimulatedDemoNotification(
+            channel = NotificationChannelKind.TESTS,
+            title = "Nowe punkty ze sprawdzianu (demo)",
+            body = "Sieci komputerowe — Wejściówka 3: 9 / 10 pkt.",
+            targetId = null,
         ),
-        Triple(
-            NotificationChannelKind.DEADLINES,
-            "Zbliża się termin (demo)",
-            "Bazy danych — Optymalizacja zapytań SQL (za 24h).",
+        SimulatedDemoNotification(
+            channel = NotificationChannelKind.DEADLINES,
+            title = "Zbliża się termin (demo)",
+            body = "Bazy danych — Optymalizacja zapytań SQL (za 24h).",
+            targetId = "a-2days",
         ),
-        Triple(
-            NotificationChannelKind.MAIL,
-            "Nowa wiadomość w poczcie (demo)",
-            "Dziekanat AEiI: Przypomnienie o terminie składania wniosków.",
+        SimulatedDemoNotification(
+            channel = NotificationChannelKind.MAIL,
+            title = "Nowa wiadomość w poczcie (demo)",
+            body = "Dziekanat AEiI: Przypomnienie o terminie składania wniosków.",
+            targetId = "m-04",
         ),
     )
 }

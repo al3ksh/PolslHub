@@ -2,7 +2,15 @@ package pl.polslhub.demo
 
 import io.ktor.client.request.get
 import io.ktor.client.statement.readRawBytes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -10,33 +18,65 @@ import kotlinx.datetime.atTime
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import org.apache.pdfbox.Loader
+import pl.polslhub.AppDestination
 import pl.polslhub.app.AppContainer
 import pl.polslhub.db.InMemoryDatabaseDriverFactory
 import pl.polslhub.mail.OutlookAuthClient
 import pl.polslhub.model.ChangeKind
 import pl.polslhub.model.NotificationHistoryStore
 import pl.polslhub.moodle.MoodleRepository
+import pl.polslhub.platform.BackgroundSyncRegistry
 import pl.polslhub.platform.FileSaver
 import pl.polslhub.platform.LocalOAuthServerHandle
+import pl.polslhub.platform.NotificationBridge
+import pl.polslhub.platform.NotificationChannelKind
 import pl.polslhub.platform.OAuthCallbackProvider
 import pl.polslhub.platform.OAuthCallbackResult
+import pl.polslhub.platform.OutlookWebViewSession
 import pl.polslhub.platform.PlatformBridge
+import pl.polslhub.platform.SyncTrigger
 import pl.polslhub.ui.PolslHubViewModel
 import pl.polslhub.ui.util.DateTimeFormatters
 import pl.polslhub.usos.UsosOAuthClient
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-private class NoOpPlatformBridge : PlatformBridge, FileSaver {
+private data class RecordedNotification(
+    val id: Int,
+    val title: String,
+    val body: String,
+    val channel: NotificationChannelKind,
+    val targetId: String?,
+)
+
+private class NoOpPlatformBridge : PlatformBridge, FileSaver, NotificationBridge {
     var scheduledSyncCount = 0
+    val recordedNotifications = mutableListOf<RecordedNotification>()
     override fun openBrowser(url: String) = Unit
     override suspend fun exportIcs(filename: String, icsContent: String): Boolean = true
     override fun showNotification(title: String, body: String, notificationId: Int) = Unit
+    override fun showNotification(
+        title: String,
+        body: String,
+        notificationId: Int,
+        channel: NotificationChannelKind,
+    ) {
+        showNotification(title, body, notificationId, channel, null)
+    }
+
+    override fun showNotification(
+        title: String,
+        body: String,
+        notificationId: Int,
+        channel: NotificationChannelKind,
+        targetId: String?,
+    ) {
+        recordedNotifications += RecordedNotification(notificationId, title, body, channel, targetId)
+    }
+
     override fun scheduleBackgroundSync(intervalHours: Long) { scheduledSyncCount++ }
     override fun cancelBackgroundSync() = Unit
     override suspend fun saveAndOpenFile(filename: String, bytes: ByteArray, mimeType: String?): Boolean = true
@@ -168,9 +208,11 @@ class DemoDataTest {
             assertTrue(history.size >= 5, "Expected notification history items")
             assertTrue(history.any { !it.seen }, "Expected unseen notifications")
 
-            // USOS Grades (multiple terms, 2.0 retake, new grade)
+            // USOS Grades (multiple terms, 2.0 retake, new grade, dynamic academic year)
             val grades = container.usosRepository.getAllGrades()
             assertTrue(grades.map { it.termId }.toSet().size >= 2, "Expected multiple terms")
+            assertTrue(grades.any { it.termId == "2026/27-Z" }, "Expected current term relative to 2026-12-16")
+            assertFalse(grades.any { it.termId.startsWith("2024/25") }, "Terms must be anchored to seed date")
             assertTrue(grades.any { it.valueSymbol == "2.0" }, "Expected a 2.0 grade")
             assertTrue(grades.any { (it.examSessionNumber ?: 0) >= 2 }, "Expected a retake session grade")
             assertTrue(grades.any { it.isNew }, "Expected at least one unseen grade")
@@ -232,6 +274,129 @@ class DemoDataTest {
             }
         } finally {
             client.close()
+        }
+    }
+
+    @Test
+    fun demoIsolationProtectsRealStateAndSimulatesDeepLinkNotifications() = runBlocking {
+        val prevProp = System.getProperty("POLSLHUB_DEMO")
+        val prevClearHook = OutlookWebViewSession.onClearSession
+        val prevBgSync = BackgroundSyncRegistry.onBackgroundSync
+        val prevDemoActive = DemoModeSession.isDemoActive
+
+        var webViewClearCalls = 0
+        var bgSyncCalls = 0
+        OutlookWebViewSession.onClearSession = { webViewClearCalls++ }
+
+        val realSecrets = InMemorySecretStore(
+            mapOf(UsosOAuthClient.KEY_ACCESS_TOKEN to "real-usos-token"),
+        )
+        val realBridge = NoOpPlatformBridge()
+        val realContainer = AppContainer(
+            driverFactory = InMemoryDatabaseDriverFactory(),
+            secretStore = realSecrets,
+            platformBridge = realBridge,
+            fileSaver = realBridge,
+            oauthCallbackProvider = NoOpOAuthCallbackProvider(),
+            customHttpClient = createDemoHttpClient(),
+            isDemoMode = false,
+        )
+        realContainer.database.settingQueries.upsertSetting(PolslHubViewModel.KEY_USOS_USER_NAME, "Anna Real")
+        realContainer.notificationHistory.record(
+            channel = NotificationChannelKind.GRADES,
+            title = "Real grade",
+            body = "5.0",
+            timestampMs = 1_700_000_000_000L,
+            target = "grades",
+        )
+        BackgroundSyncRegistry.onBackgroundSync = { bgSyncCalls++ }
+
+        System.setProperty("POLSLHUB_DEMO", "1")
+        DemoModeSession.isDemoActive = true
+        val demoBridge = DemoPlatformBridge(realBridge)
+        val demoSecrets = InMemorySecretStore()
+        DemoDataSeeder.seedCredentials(demoSecrets)
+        // Omit customHttpClient so AppContainer creates & owns DemoOfflineHttpEngine itself.
+        val demoContainer = AppContainer(
+            driverFactory = InMemoryDatabaseDriverFactory(),
+            secretStore = demoSecrets,
+            platformBridge = demoBridge,
+            fileSaver = demoBridge,
+            oauthCallbackProvider = NoOpOAuthCallbackProvider(),
+            isDemoMode = true,
+        )
+        val vmScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var demoVm: PolslHubViewModel? = null
+        try {
+            DemoDataSeeder.seedDatabase(demoContainer.database)
+            demoContainer.notificationHistory.reload()
+            demoVm = PolslHubViewModel(container = demoContainer, externalScope = vmScope)
+            val vm = demoVm
+
+            withTimeout(5_000L) {
+                vm.uiState.first {
+                    it.activePlanLessons.isNotEmpty() &&
+                        it.moodleAssignments.isNotEmpty() &&
+                        it.mailMessages.size == 15
+                }
+            }
+
+            // Background sync must be suppressed while demo mode is active.
+            BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_DAILY)
+            assertEquals(0, bgSyncCalls, "Background sync must not fire while demo mode is active")
+
+            // Simulated notifications carry concrete demo item IDs and resolve via openNotificationTarget.
+            repeat(DemoDataSeeder.simulatedNotifications.size) {
+                vm.simulateDemoNotification()
+            }
+            assertEquals(DemoDataSeeder.simulatedNotifications.size, realBridge.recordedNotifications.size)
+            val planNotif = realBridge.recordedNotifications.first { it.channel == NotificationChannelKind.PLAN_CHANGES }
+            assertEquals("demo-lesson-cur-so-l", planNotif.targetId)
+            vm.openNotificationTarget(AppDestination.TIMETABLE, planNotif.targetId)
+            assertEquals("demo-lesson-cur-so-l", vm.uiState.value.inspectedLesson?.id)
+
+            val deadlineNotif = realBridge.recordedNotifications.first { it.channel == NotificationChannelKind.DEADLINES }
+            assertEquals("a-2days", deadlineNotif.targetId)
+            vm.openNotificationTarget(AppDestination.DEADLINES, deadlineNotif.targetId)
+            assertEquals("a-2days", vm.uiState.value.inspectedAssignment?.id)
+
+            val mailNotif = realBridge.recordedNotifications.first { it.channel == NotificationChannelKind.MAIL }
+            assertEquals("m-04", mailNotif.targetId)
+            vm.openNotificationTarget(AppDestination.MAIL, mailNotif.targetId)
+            assertEquals("m-04", vm.uiState.value.selectedMailMessage?.id)
+
+            // Logging out of Outlook in demo mode must NEVER clear real WebView cookies/session.
+            vm.logoutOutlook()
+            withTimeout(2_000L) { vm.uiState.first { !it.isOutlookLoggedIn } }
+            assertEquals(0, webViewClearCalls, "Demo logout must not clear real Outlook WebView session")
+        } finally {
+            demoVm?.close()
+            vmScope.cancel()
+            demoContainer.close()
+            DemoModeSession.isDemoActive = false
+
+            // Real state must be completely untouched after leaving demo mode.
+            assertEquals("real-usos-token", realSecrets.get(UsosOAuthClient.KEY_ACCESS_TOKEN))
+            assertEquals(
+                "Anna Real",
+                realContainer.database.settingQueries.selectSetting(PolslHubViewModel.KEY_USOS_USER_NAME).executeAsOneOrNull(),
+            )
+            assertEquals(1, realContainer.notificationHistory.entries.value.size)
+            assertEquals("Real grade", realContainer.notificationHistory.entries.value.first().title)
+
+            // Background sync resumes once demo mode is exited.
+            BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_DAILY)
+            assertEquals(1, bgSyncCalls, "Background sync should resume after exiting demo mode")
+
+            realContainer.close()
+            DemoModeSession.isDemoActive = prevDemoActive
+            OutlookWebViewSession.onClearSession = prevClearHook
+            BackgroundSyncRegistry.onBackgroundSync = prevBgSync
+            if (prevProp == null) {
+                System.clearProperty("POLSLHUB_DEMO")
+            } else {
+                System.setProperty("POLSLHUB_DEMO", prevProp)
+            }
         }
     }
 }
