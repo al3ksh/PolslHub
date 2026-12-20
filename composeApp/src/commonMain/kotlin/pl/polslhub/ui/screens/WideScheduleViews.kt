@@ -107,7 +107,6 @@ import pl.polslhub.model.Plan
 import pl.polslhub.model.PlanKind
 import pl.polslhub.ui.ScheduleViewMode
 import pl.polslhub.ui.components.EmptyDayWideCard
-import pl.polslhub.ui.components.GlassEmptyState
 import pl.polslhub.ui.components.HairlineDivider
 import pl.polslhub.ui.components.LessonTypeTag
 import pl.polslhub.ui.components.LongPressMenuBox
@@ -1444,8 +1443,8 @@ internal fun WideDayDiaryView(
     if (dayLessons.isEmpty() && dayAssignments.isEmpty()) {
         EmptyDayWideCard(
             art = rememberEmptyDayArt(selectedDate),
-            title = "Brak zajęć (${DateTimeFormatters.formatRelativeDayLabel(selectedDate, todayDate)})",
-            dateLine = DateTimeFormatters.formatFullDate(selectedDate),
+            title = "Brak zajęć",
+            dateLine = DateTimeFormatters.formatEmptyDayDateLine(selectedDate, todayDate),
         )
         return
     }

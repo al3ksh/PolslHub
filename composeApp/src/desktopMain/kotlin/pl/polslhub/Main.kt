@@ -297,7 +297,7 @@ private fun runApp(args: Array<String>) = application {
                     toast.id != pl.polslhub.platform.WindowsToastXml.TRAY_HINT_NOTIFICATION_ID
                 ) {
                     val dest = pl.polslhub.platform.PolslHubProtocolUri.destinationForChannel(toast.channel)
-                    viewModel.openNotificationTarget(dest, toast.targetId)
+                    viewModel.openNotificationTarget(dest, toast.targetId, channel = toast.channel)
                 }
             },
         )

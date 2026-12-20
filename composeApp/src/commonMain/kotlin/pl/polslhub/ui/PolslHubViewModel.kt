@@ -57,6 +57,7 @@ import pl.polslhub.platform.DesktopAutostart
 import pl.polslhub.platform.InAppNotificationSource
 import pl.polslhub.platform.LocalOAuth2ServerHandle
 import pl.polslhub.platform.LocalOAuthServerHandle
+import pl.polslhub.platform.NotificationChannelKind
 import pl.polslhub.platform.SyncTrigger
 import pl.polslhub.platform.looksLikePdf
 import pl.polslhub.ui.util.DateTimeFormatters
@@ -296,6 +297,7 @@ class PolslHubViewModel(
     private var localOAuth2Server: LocalOAuth2ServerHandle? = null
     private var courseObserverJob: Job? = null
     private var previewJob: Job? = null
+    private var pendingNotificationSelectJob: Job? = null
     private var onboardingDecided = false
 
     private val updateController = UpdateController(
@@ -731,16 +733,76 @@ class PolslHubViewModel(
     }
 
     /** Navigates to a notification's destination tab and optionally selects/inspects its item. */
-    fun openNotificationTarget(destination: AppDestination, itemId: String? = null) {
+    fun openNotificationTarget(
+        destination: AppDestination,
+        itemId: String? = null,
+        channel: NotificationChannelKind? = null,
+        markSeen: Boolean = true,
+    ) {
+        pendingNotificationSelectJob?.cancel()
+        pendingNotificationSelectJob = null
+        if (markSeen) {
+            markNotificationTargetSeen(destination, channel)
+        }
+        // Clear any previously open modal inspection sheets so they don't stay stuck over the new target.
+        _uiState.update { it.copy(inspectedLesson = null, inspectedAssignment = null) }
+        if (destination == AppDestination.TIMETABLE && _uiState.value.previewPlan != null) {
+            closePlanPreview()
+        }
         selectDestination(destination)
+        if (destination == AppDestination.GRADES) {
+            resolveGradesTab(itemId, channel)?.let(::selectGradesTab)
+        }
         if (itemId.isNullOrBlank()) return
         if (!trySelectNotificationItem(_uiState.value, destination, itemId)) {
-            scope.launch {
-                withTimeoutOrNull(2_000L) {
+            pendingNotificationSelectJob = scope.launch {
+                withTimeoutOrNull(5_000L) {
                     _uiState.first { trySelectNotificationItem(it, destination, itemId) }
                 }
             }
         }
+    }
+
+    private fun markNotificationTargetSeen(
+        destination: AppDestination,
+        channel: NotificationChannelKind?,
+    ) {
+        if (channel != null) {
+            container.notificationHistory.markChannelSeen(channel)
+        } else {
+            val targetKey = when (destination) {
+                AppDestination.TIMETABLE -> "timetable"
+                AppDestination.GRADES -> "grades"
+                AppDestination.DEADLINES -> "deadlines"
+                AppDestination.MAIL -> "mail"
+                else -> null
+            }
+            if (targetKey != null) {
+                container.notificationHistory.markTargetSeen(targetKey)
+            }
+        }
+        // Mark unconditionally (do not gate on _uiState.value.unseenChangesCount > 0) so cold-start
+        // launches also clear unseen plan changes before the DB flow emits its first snapshot.
+        if (destination == AppDestination.TIMETABLE &&
+            (channel == null || channel == NotificationChannelKind.PLAN_CHANGES)
+        ) {
+            container.usosRepository.markAllChangesSeen()
+        }
+    }
+
+    private fun resolveGradesTab(
+        itemId: String?,
+        channel: NotificationChannelKind?,
+    ): GradesTab? = when {
+        itemId.equals("tests", ignoreCase = true) ||
+            itemId.equals(GradesTab.TESTS.name, ignoreCase = true) -> GradesTab.TESTS
+        itemId.equals("moodle", ignoreCase = true) ||
+            itemId.equals(GradesTab.MOODLE.name, ignoreCase = true) -> GradesTab.MOODLE
+        itemId.equals("usos", ignoreCase = true) ||
+            itemId.equals(GradesTab.USOS.name, ignoreCase = true) -> GradesTab.USOS
+        channel == NotificationChannelKind.TESTS -> GradesTab.TESTS
+        channel == NotificationChannelKind.GRADES -> GradesTab.USOS
+        else -> null
     }
 
     private fun trySelectNotificationItem(
@@ -766,14 +828,34 @@ class PolslHubViewModel(
                 false
             }
         }
-        AppDestination.TIMETABLE -> {
-            val match = state.activePlanLessons.firstOrNull { it.id == itemId }
+        AppDestination.COURSES -> {
+            val match = state.moodleCourses.firstOrNull {
+                it.id == itemId || "${it.instanceId}:${it.courseId}" == itemId
+            }
             if (match != null) {
-                selectDate(DateTimeFormatters.toLocalDate(match.startEpochMs))
-                inspectLesson(match)
+                selectCourse(match)
                 true
             } else {
                 false
+            }
+        }
+        AppDestination.TIMETABLE -> {
+            if (itemId.startsWith("date:")) {
+                val parsed = runCatching { LocalDate.parse(itemId.removePrefix("date:")) }.getOrNull()
+                if (parsed != null) {
+                    selectDate(parsed)
+                    inspectLesson(null)
+                }
+                true
+            } else {
+                val match = state.activePlanLessons.firstOrNull { it.id == itemId }
+                if (match != null) {
+                    selectDate(DateTimeFormatters.toLocalDate(match.startEpochMs))
+                    inspectLesson(match)
+                    true
+                } else {
+                    false
+                }
             }
         }
         else -> true

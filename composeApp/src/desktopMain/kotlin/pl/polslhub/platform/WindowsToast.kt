@@ -64,12 +64,8 @@ internal object PolslHubProtocolUri {
         "settings" to AppDestination.SETTINGS,
     )
 
-    fun destinationForChannel(channel: NotificationChannelKind): AppDestination = when (channel) {
-        NotificationChannelKind.PLAN_CHANGES, NotificationChannelKind.LESSONS -> AppDestination.TIMETABLE
-        NotificationChannelKind.GRADES, NotificationChannelKind.TESTS -> AppDestination.GRADES
-        NotificationChannelKind.DEADLINES -> AppDestination.DEADLINES
-        NotificationChannelKind.MAIL -> AppDestination.MAIL
-    }
+    fun destinationForChannel(channel: NotificationChannelKind): AppDestination =
+        NotificationTargetMapper.destinationForChannel(channel)
 
     fun tabNameForDestination(destination: AppDestination): String = when (destination) {
         AppDestination.TIMETABLE -> "plan"

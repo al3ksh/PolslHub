@@ -163,7 +163,7 @@ import pl.polslhub.ui.PolslHubUiState
 import pl.polslhub.ui.ScheduleViewMode
 import pl.polslhub.ui.components.GlassActionButton
 import pl.polslhub.ui.components.GlassBadge
-import pl.polslhub.ui.components.GlassEmptyState
+import pl.polslhub.ui.components.EmptyState
 import pl.polslhub.ui.components.GlassGroupCard
 import pl.polslhub.ui.components.GlassIconButton
 import pl.polslhub.ui.components.GlassPill
@@ -480,8 +480,11 @@ fun ScheduleScreen(
         }
 
         if (!isPreviewing && !state.isUsosLoggedIn && state.activePlanLessons.isEmpty() && state.activePlan?.id == "me") {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                GlassEmptyState(
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                EmptyState(
                     icon = Icons.AutoMirrored.Outlined.Login,
                     title = "Połącz z kontem USOS",
                     message = "Zaloguj się przez CAS Politechniki Śląskiej, aby pobrać plan zajęć i korzystać z niego offline.",

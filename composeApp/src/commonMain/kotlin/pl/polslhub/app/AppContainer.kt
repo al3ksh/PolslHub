@@ -20,7 +20,11 @@ import pl.polslhub.db.createPolslHubDatabase
 import pl.polslhub.mail.OutlookAuthClient
 import pl.polslhub.mail.OutlookGraphClient
 import pl.polslhub.mail.OutlookRepository
+import kotlinx.serialization.json.Json
+import pl.polslhub.model.ChangeKind
+import pl.polslhub.model.Lesson
 import pl.polslhub.model.NotificationHistoryStore
+import pl.polslhub.model.PlanChange
 import pl.polslhub.model.SyncResult
 import pl.polslhub.moodle.MoodleApiClient
 import pl.polslhub.moodle.MoodleRepository
@@ -196,6 +200,7 @@ class SyncCoordinator(
                             body = body,
                             notificationId = NOTIF_ID_PLAN_CHANGES,
                             channel = NotificationChannelKind.PLAN_CHANGES,
+                            targetId = planChangeTargetId(newChanges),
                         )
                     }
                     result
@@ -214,6 +219,7 @@ class SyncCoordinator(
                             },
                             notificationId = NOTIF_ID_GRADES,
                             channel = NotificationChannelKind.GRADES,
+                            targetId = "usos",
                         )
                     }
                 }
@@ -375,7 +381,7 @@ class SyncCoordinator(
                         body = text.body,
                         notificationId = NOTIF_ID_TESTS,
                         channel = NotificationChannelKind.TESTS,
-                        targetId = "grades",
+                        targetId = "tests",
                     )
                 }
             }
@@ -526,7 +532,24 @@ class SyncCoordinator(
         }
     }
 
+    private fun planChangeTargetId(changes: List<PlanChange>): String? {
+        val first = changes.firstOrNull() ?: return null
+        val lessonJson = if (first.kind == ChangeKind.REMOVED) {
+            first.beforeJson
+        } else {
+            first.afterJson ?: first.beforeJson
+        }
+        val lesson = lessonJson?.let { runCatching { changeJson.decodeFromString<Lesson>(it) }.getOrNull() }
+            ?: return null
+        return if (changes.size == 1 && first.kind != ChangeKind.REMOVED) {
+            lesson.id
+        } else {
+            "date:${DateTimeFormatters.toLocalDate(lesson.startEpochMs)}"
+        }
+    }
+
     private companion object {
+        val changeJson = Json { ignoreUnknownKeys = true; isLenient = true }
         const val KEY_NOTIFIED_DEADLINES = "notified_deadline_ids"
         const val DEADLINE_DEDUP_WINDOW_MS = 48L * 3_600_000L
         const val NOTIF_ID_PLAN_CHANGES = 1001

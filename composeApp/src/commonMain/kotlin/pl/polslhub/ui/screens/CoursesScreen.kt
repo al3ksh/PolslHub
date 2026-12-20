@@ -102,7 +102,7 @@ import pl.polslhub.ui.PolslHubUiState
 import pl.polslhub.ui.PolslHubViewModel
 import pl.polslhub.ui.components.GlassBadge
 import pl.polslhub.ui.components.GlassCard
-import pl.polslhub.ui.components.GlassEmptyState
+import pl.polslhub.ui.components.EmptyState
 import pl.polslhub.ui.components.GlassFinderField
 import pl.polslhub.ui.components.GlassGroupCard
 import pl.polslhub.ui.components.GlassHeader
@@ -337,12 +337,13 @@ private fun CoursesListView(
 
             if (state.moodleInstances.isEmpty()) {
                 item {
-                    GlassEmptyState(
+                    EmptyState(
                         icon = Icons.Outlined.School,
                         title = "Połącz wydział Moodle",
                         message = "Zaloguj się do swojego wydziału na platforma.polsl.pl, aby przeglądać kursy, sekcje oraz pobierać wykłady i zadania.",
                         actionLabel = "Dodaj wydział Moodle",
                         onAction = onOpenMoodleLogin,
+                        modifier = Modifier.fillParentMaxHeight(0.62f),
                     )
                 }
             } else {
@@ -359,10 +360,11 @@ private fun CoursesListView(
                     item { SkeletonCardList(count = 5) }
                 } else if (filteredCourses.isEmpty()) {
                     item {
-                        GlassEmptyState(
+                        EmptyState(
                             icon = Icons.Outlined.Book,
                             title = "Brak pasujących kursów",
                             message = "Spróbuj innej frazy wyszukiwania lub odśwież listę kursów.",
+                            modifier = Modifier.fillParentMaxHeight(0.55f),
                         )
                     }
                 } else if (columnCount <= 1) {
@@ -902,12 +904,13 @@ private fun CourseDetailView(
                     if (p == 0) {
                         SkeletonCardList(count = 4)
                     } else {
-                        GlassEmptyState(
+                        EmptyState(
                             icon = Icons.Outlined.FolderOpen,
                             title = "Brak zapisanych materiałów",
                             message = "Kliknij przycisk poniżej, aby pobrać sekcje i pliki z platformy Moodle.",
                             actionLabel = "Pobierz materiały",
                             onAction = onRefresh,
+                            modifier = Modifier.fillParentMaxHeight(0.55f),
                         )
                     }
                 }

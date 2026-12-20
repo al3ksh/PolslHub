@@ -57,7 +57,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.datetime.LocalDate
 import pl.polslhub.model.Lesson
 import pl.polslhub.model.MoodleAssignment
-import pl.polslhub.ui.components.GlassEmptyState
+import pl.polslhub.ui.components.EmptyDayPhoneState
 import pl.polslhub.ui.components.LessonTypeTag
 import pl.polslhub.ui.components.LongPressAction
 import pl.polslhub.ui.components.LongPressMenuBox
@@ -249,42 +249,11 @@ internal fun lessonLongPressActions(
 /** Calm empty day: no card, a random student illustration, "Wolne", its caption and a hint about the next lesson day. */
 @Composable
 private fun FreeDayState(hint: String?, selectedDate: LocalDate) {
-    val colors = LocalPolslColors.current
-    val art = rememberEmptyDayArt(selectedDate)
-    Column(
-        modifier = Modifier.fillMaxSize().padding(bottom = 48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Image(
-            imageVector = art.image,
-            contentDescription = null,
-            modifier = Modifier.width(220.dp).aspectRatio(1.6f),
-        )
-        Text(
-            text = "Wolne",
-            style = MaterialTheme.typography.headlineSmall.copy(
-                color = colors.textPrimary,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.4).sp,
-            ),
-            modifier = Modifier.padding(top = 10.dp),
-        )
-        Text(
-            text = art.caption,
-            style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 4.dp, start = 24.dp, end = 24.dp),
-        )
-        if (hint != null) {
-            Text(
-                text = hint,
-                style = MaterialTheme.typography.bodySmall.copy(color = colors.textTertiary),
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp, start = 24.dp, end = 24.dp),
-            )
-        }
-    }
+    EmptyDayPhoneState(
+        art = rememberEmptyDayArt(selectedDate),
+        title = "Wolne",
+        hint = hint,
+    )
 }
 
 private enum class LineKind { PAST, NEXT, PLAIN }

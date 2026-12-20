@@ -108,6 +108,17 @@ object DateTimeFormatters {
         else -> "${shortWeekdayTitle(date.dayOfWeek)}, ${formatShortDate(date)}"
     }
 
+    /** Muted date line for empty-day states, keeping relative day ("dziś"/"wczoraj"/"jutro") out of the title. */
+    fun formatEmptyDayDateLine(date: LocalDate, today: LocalDate): String {
+        val full = formatFullDate(date)
+        return when (date) {
+            today -> "dziś · $full"
+            today.plus(1, DateTimeUnit.DAY) -> "jutro · $full"
+            today.minus(1, DateTimeUnit.DAY) -> "wczoraj · $full"
+            else -> full
+        }
+    }
+
     data class SyncStatusLines(
         val lightCheckLine: String,
         val fullSyncLine: String,

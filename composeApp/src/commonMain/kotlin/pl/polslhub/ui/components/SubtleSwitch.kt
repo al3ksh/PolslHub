@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.polslhub.ui.theme.LocalPolslColors
@@ -28,6 +29,7 @@ fun <T> SubtleSegmentSwitch(
     selected: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    itemHorizontalPadding: Dp = 14.dp,
 ) {
     val colors = LocalPolslColors.current
     Row(
@@ -45,7 +47,7 @@ fun <T> SubtleSegmentSwitch(
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (isSelected) colors.surfaceElevated else Color.Transparent)
                     .interactiveClick { if (!isSelected) onSelect(value) }
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = itemHorizontalPadding, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,12 +48,13 @@ import pl.polslhub.model.Lesson
 import pl.polslhub.model.PlanChange
 import pl.polslhub.platform.NotificationChannelKind
 import pl.polslhub.ui.PolslHubUiState
+import pl.polslhub.ui.components.EmptyState
 import pl.polslhub.ui.components.GlassActionButton
 import pl.polslhub.ui.components.GlassDialog
-import pl.polslhub.ui.components.GlassEmptyState
 import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.components.LongPressAction
 import pl.polslhub.ui.components.LongPressMenuBox
+import pl.polslhub.ui.components.SubtleSegmentSwitch
 import pl.polslhub.ui.components.TypeTag
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.components.lightRow
@@ -177,7 +179,7 @@ fun ChangesScreen(
 
         if (isEmpty) {
             item {
-                GlassEmptyState(
+                EmptyState(
                     icon = Icons.Outlined.NotificationsActive,
                     title = "Brak powiadomień",
                     message = "Zmiany w planie, nowe oceny, zbliżające się terminy i wiadomości pojawią się tutaj.",
@@ -190,21 +192,24 @@ fun ChangesScreen(
                             "Sprawdzono o ${DateTimeFormatters.formatTime(state.lastManualSyncAtEpochMs)}, bez nowych zmian"
                         else -> null
                     },
+                    modifier = Modifier.fillParentMaxHeight(0.65f),
                 )
             }
         } else {
             if (availableFilters.size > 1) {
                 item {
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(bottom = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(bottom = if (isWide) 14.dp else 8.dp),
                     ) {
-                        availableFilters.forEach { f ->
-                            ChangesFilterChip(f.label, f == filter) { selected = f }
-                        }
+                        SubtleSegmentSwitch(
+                            options = availableFilters.map { it to it.label },
+                            selected = filter,
+                            onSelect = { selected = it },
+                            itemHorizontalPadding = if (!isWide && availableFilters.size >= 5) 9.dp else 14.dp,
+                        )
                     }
                 }
             }
@@ -233,10 +238,11 @@ fun ChangesScreen(
 
             if (filtered.isEmpty() && !showPlanDetails) {
                 item {
-                    Text(
-                        text = "Brak powiadomień w tej kategorii.",
-                        style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-                        modifier = Modifier.padding(4.dp),
+                    EmptyState(
+                        icon = Icons.Outlined.NotificationsNone,
+                        title = "Brak powiadomień w tej kategorii",
+                        message = "Wybierz inną kategorię powyżej, aby zobaczyć wcześniejsze zdarzenia.",
+                        modifier = Modifier.fillParentMaxHeight(0.55f),
                     )
                 }
             }
@@ -327,24 +333,6 @@ private fun HeaderTextAction(label: String, onClick: () -> Unit) {
             .clip(RoundedCornerShape(10.dp))
             .interactiveClick(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
-    )
-}
-
-@Composable
-private fun ChangesFilterChip(label: String, active: Boolean, onClick: () -> Unit) {
-    val colors = LocalPolslColors.current
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelLarge.copy(
-            color = if (active) colors.accent else colors.textSecondary,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-        ),
-        maxLines = 1,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (active) colors.accent.copy(alpha = 0.14f) else colors.glassSubtleTint)
-            .interactiveClick(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
     )
 }
 

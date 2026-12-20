@@ -48,7 +48,7 @@ import kotlinx.datetime.LocalDate
 import pl.polslhub.model.MoodleAssignment
 import pl.polslhub.ui.DeadlineFilter
 import pl.polslhub.ui.PolslHubUiState
-import pl.polslhub.ui.components.GlassEmptyState
+import pl.polslhub.ui.components.EmptyState
 import pl.polslhub.ui.components.HairlineDivider
 import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.components.LongPressAction
@@ -223,12 +223,13 @@ fun DeadlinesScreen(
 
         if (state.moodleInstances.isEmpty()) {
             item {
-                GlassEmptyState(
+                EmptyState(
                     icon = Icons.Outlined.School,
                     title = "Połącz wydział Moodle",
                     message = "Zaloguj się na swoją platformę wydziałową (np. platforma.polsl.pl/rau), aby widzieć terminy zadań i nakładać je na plan.",
                     actionLabel = "Dodaj wydział Moodle",
                     onAction = onOpenMoodleLogin,
+                    modifier = Modifier.fillParentMaxHeight(0.62f),
                 )
             }
         } else {
@@ -258,13 +259,12 @@ fun DeadlinesScreen(
                 item { SkeletonCardList(count = 4) }
             } else if (filteredAssignments.isEmpty()) {
                 item {
-                    Box(modifier = Modifier.padding(top = 12.dp)) {
-                        GlassEmptyState(
-                            icon = Icons.Outlined.CheckCircle,
-                            title = "Brak terminów w tym filtrze",
-                            message = "Wszystko nadrobione lub brak zadań spełniających wybrane kryterium.",
-                        )
-                    }
+                    EmptyState(
+                        icon = Icons.Outlined.CheckCircle,
+                        title = "Brak terminów w tym filtrze",
+                        message = "Wszystko nadrobione lub brak zadań spełniających wybrane kryterium.",
+                        modifier = Modifier.fillParentMaxHeight(if (nextUpcoming == null) 0.55f else 0.35f),
+                    )
                 }
             } else {
                 items(entries, key = { it.key }) { entry ->

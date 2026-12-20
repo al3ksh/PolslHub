@@ -171,6 +171,7 @@ class AndroidPlatformBridge(
             body = body,
             notificationId = notificationId,
             channel = inferChannel(title),
+            targetId = null,
         )
     }
 
@@ -179,6 +180,22 @@ class AndroidPlatformBridge(
         body: String,
         notificationId: Int,
         channel: NotificationChannelKind,
+    ) {
+        showNotification(
+            title = title,
+            body = body,
+            notificationId = notificationId,
+            channel = channel,
+            targetId = null,
+        )
+    }
+
+    override fun showNotification(
+        title: String,
+        body: String,
+        notificationId: Int,
+        channel: NotificationChannelKind,
+        targetId: String?,
     ) {
         ensureNotificationChannels(appContext)
 
@@ -197,12 +214,27 @@ class AndroidPlatformBridge(
             return
         }
 
+        val isTestNotification = notificationId == NotificationTargetMapper.TEST_NOTIFICATION_ID
+        val target = NotificationTargetMapper.targetForNotification(channel, targetId)
+        val requestCode = NotificationTargetMapper.requestCodeFor(
+            notificationId,
+            channel,
+            if (isTestNotification) null else target.itemId,
+        )
         val launchIntent = Intent(appContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            action = "${NotificationTargetMapper.ACTION_OPEN_NOTIFICATION}.${channel.channelId}"
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            if (!isTestNotification) {
+                putExtra(NotificationTargetMapper.EXTRA_DESTINATION, target.destination.name)
+                putExtra(NotificationTargetMapper.EXTRA_CHANNEL, channel.name)
+                target.itemId?.let { putExtra(NotificationTargetMapper.EXTRA_ITEM_ID, it) }
+            }
         }
         val pendingIntent = PendingIntent.getActivity(
             appContext,
-            notificationId,
+            requestCode,
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

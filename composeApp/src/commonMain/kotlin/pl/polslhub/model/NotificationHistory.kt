@@ -60,6 +60,22 @@ class NotificationHistoryStore(
         persist()
     }
 
+    fun markChannelSeen(channel: NotificationChannelKind) {
+        if (_entries.value.none { !it.seen && it.channel == channel.name }) return
+        _entries.update { old ->
+            old.map { if (!it.seen && it.channel == channel.name) it.copy(seen = true) else it }
+        }
+        persist()
+    }
+
+    fun markTargetSeen(target: String) {
+        if (_entries.value.none { !it.seen && it.target == target }) return
+        _entries.update { old ->
+            old.map { if (!it.seen && it.target == target) it.copy(seen = true) else it }
+        }
+        persist()
+    }
+
     fun clear() {
         _entries.value = emptyList()
         persist()
