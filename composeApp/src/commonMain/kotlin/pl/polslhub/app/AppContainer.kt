@@ -784,6 +784,17 @@ class AppContainer(
         }
     }
 
+    /** Persists collapsed/expanded state of collapsible sections (grades, course modules) across restarts. */
+    val sectionStateStore: pl.polslhub.ui.util.SectionStateStore = object : pl.polslhub.ui.util.SectionStateStore {
+        override fun get(key: String): String? = runCatching {
+            database.settingQueries.selectSetting("ui_sections_$key").executeAsOneOrNull()
+        }.getOrNull()
+
+        override fun put(key: String, value: String) {
+            runCatching { database.settingQueries.upsertSetting("ui_sections_$key", value) }
+        }
+    }
+
     fun getCloseToTray(): Boolean = runCatching {
         database.settingQueries.selectSetting(KEY_CLOSE_TO_TRAY).executeAsOneOrNull()
     }.getOrNull()?.toBooleanStrictOrNull() ?: true
