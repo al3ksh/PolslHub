@@ -7,9 +7,6 @@ CREATE TABLE app_setting (
 selectSetting:
 SELECT value FROM app_setting WHERE key = ?;
 
-selectAllSettings:
-SELECT * FROM app_setting ORDER BY key ASC;
-
 upsertSetting:
 INSERT OR REPLACE INTO app_setting(key, value) VALUES (?, ?);
 
