@@ -34,4 +34,26 @@ class ProcessRunnerTest {
         assertEquals(-1, result.exitCode)
         assertTrue(elapsedMs < 10_000L, "Expected timeout kill well under 10s, took ${elapsedMs}ms")
     }
+
+    @Test
+    fun windowsUpdateAndBrowserLaunchersAvoidCmdAndPassValuesViaEnv() {
+        val trickyMsi = """C:\Temp\a & b's %TEMP% ${'$'}1\PolslHub.msi"""
+        val trickyExe = """C:\Program Files\Polsl & Hub's\PolslHub.exe"""
+        val updatePb = DesktopUpdateInstaller.buildUpdateProcessBuilder(trickyMsi, trickyExe)
+        assertFalse(updatePb.command().first().equals("cmd", ignoreCase = true))
+        assertFalse(updatePb.command().first().equals("cmd.exe", ignoreCase = true))
+        assertTrue(updatePb.command().none { it.contains(trickyMsi) || it.contains(trickyExe) })
+        assertEquals(trickyMsi, updatePb.environment()["POLSLHUB_MSI_PATH"])
+        assertEquals(trickyExe, updatePb.environment()["POLSLHUB_LAUNCHER_PATH"])
+
+        val noLauncherPb = DesktopUpdateInstaller.buildUpdateProcessBuilder(trickyMsi, null)
+        assertTrue("POLSLHUB_LAUNCHER_PATH" !in noLauncherPb.environment())
+
+        val trickyUrl = "https://example.com/a?x=1&y=2%203&z='q'"
+        val urlPb = DesktopPlatformBridge.buildWindowsOpenUrlProcessBuilder(trickyUrl)
+        assertFalse(urlPb.command().first().equals("cmd", ignoreCase = true))
+        assertFalse(urlPb.command().first().equals("cmd.exe", ignoreCase = true))
+        assertTrue(urlPb.command().none { it.contains(trickyUrl) })
+        assertEquals(trickyUrl, urlPb.environment()["POLSLHUB_OPEN_URL"])
+    }
 }

@@ -324,7 +324,7 @@ class DesktopPlatformBridge :
                 }.getOrDefault(false)
                 if (!rundllOk) {
                     runCatching {
-                        ProcessBuilder("cmd", "/c", "start", "", url).start()
+                        buildWindowsOpenUrlProcessBuilder(url).start()
                     }
                 }
             }
@@ -611,6 +611,19 @@ class DesktopPlatformBridge :
     companion object {
         private const val LINUX_NOTIFY_EXPIRE_MS = 6_500
         private const val PROCESS_TIMEOUT_SECONDS = 5L
+
+        internal fun buildWindowsOpenUrlProcessBuilder(url: String): ProcessBuilder =
+            ProcessBuilder(
+                "powershell.exe",
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                "Start-Process -FilePath \$env:POLSLHUB_OPEN_URL",
+            ).apply {
+                environment()["POLSLHUB_OPEN_URL"] = url
+            }
 
         internal fun formatTrayNextLessonLine(
             lessons: List<Lesson>,
