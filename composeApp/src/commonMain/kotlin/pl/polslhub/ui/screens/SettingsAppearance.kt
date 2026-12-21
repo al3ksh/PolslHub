@@ -225,8 +225,9 @@ internal fun ThemeModePicker(
         options = options,
         selected = selectedMode,
         onSelect = onSelectMode,
-        itemHorizontalPadding = 12.dp,
-        modifier = modifier,
+        itemHorizontalPadding = 8.dp,
+        fillWidth = true,
+        modifier = modifier.fillMaxWidth(),
     )
 }
 

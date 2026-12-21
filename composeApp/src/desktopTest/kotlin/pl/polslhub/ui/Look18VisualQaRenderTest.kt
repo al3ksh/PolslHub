@@ -192,7 +192,7 @@ class Look18VisualQaRenderTest {
             }
 
             // 2. Icon picker close-up
-            saveScene(dir, "icon_picker_${modeTag}.png", 380, 175, 2f) {
+            saveScene(dir, "icon_picker_${modeTag}.png", 380, 215, 2f) {
                 PolslHubTheme(preset = preset, backdropHazeState = null, chromeHazeState = null, accent = ThemeAccent.BLUE) {
                     val c = LocalPolslColors.current
                     Box(

@@ -33,6 +33,7 @@ fun <T> SubtleSegmentSwitch(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     itemHorizontalPadding: Dp = 14.dp,
+    fillWidth: Boolean = false,
     onReselect: ((T) -> Unit)? = null,
 ) {
     val colors = LocalPolslColors.current
@@ -56,7 +57,7 @@ fun <T> SubtleSegmentSwitch(
         options.forEach { (value, label) ->
             val isSelected = value == selected
             Box(
-                modifier = Modifier
+                modifier = (if (fillWidth) Modifier.weight(1f) else Modifier)
                     .clip(itemShape)
                     .then(
                         if (isSelected) {

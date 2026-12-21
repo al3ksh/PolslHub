@@ -3,6 +3,7 @@ package pl.polslhub.ui.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -156,17 +157,20 @@ private fun AppIconChoice(
             .interactiveClick(onClick = onClick)
             .padding(horizontal = 2.dp, vertical = 6.dp),
     ) {
-        AppIconPreview(
-            variant = variant,
-            size = 58.dp,
-            modifier = Modifier.then(
-                if (selected) {
-                    Modifier.border(2.dp, colors.accent, RoundedCornerShape(16.dp))
-                } else {
-                    Modifier
-                },
-            ),
-        )
+        Box(
+            modifier = Modifier
+                .then(
+                    if (selected) {
+                        Modifier.border(2.dp, colors.accent, RoundedCornerShape(19.dp))
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(3.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppIconPreview(variant = variant, size = 58.dp)
+        }
         Text(
             text = variant.label,
             style = MaterialTheme.typography.labelSmall.copy(
