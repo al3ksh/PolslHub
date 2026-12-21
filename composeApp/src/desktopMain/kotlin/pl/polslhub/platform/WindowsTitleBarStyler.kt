@@ -1,5 +1,7 @@
 package pl.polslhub.platform
 
+import pl.polslhub.ui.theme.presetBackgroundColor
+import androidx.compose.ui.graphics.toArgb
 import com.sun.jna.Function
 import com.sun.jna.Library
 import com.sun.jna.Native
@@ -105,10 +107,8 @@ object WindowsTitleBarStyler {
         }
     }
 
-    internal fun awtBackgroundColorFor(preset: ThemePreset): java.awt.Color = when (preset) {
-        ThemePreset.LIGHT -> java.awt.Color(0xF6, 0xF7, 0xF9)
-        ThemePreset.OBSIDIAN -> java.awt.Color(0x0A, 0x0B, 0x0F)
-    }
+    internal fun awtBackgroundColorFor(preset: ThemePreset): java.awt.Color =
+        java.awt.Color(presetBackgroundColor(preset).toArgb())
 
     /**
      * Switches native Windows Win32 popup/context menu theming (`uxtheme.dll` ordinals #133/#135/#136)
@@ -149,7 +149,7 @@ object WindowsTitleBarStyler {
 
     private fun textColorRefFor(preset: ThemePreset): Int = when {
         preset.isLight -> rgbToColorRef(0x0F, 0x17, 0x2A)
-        else -> rgbToColorRef(0xF1, 0xF5, 0xF9)
+        else -> rgbToColorRef(0xF4, 0xF4, 0xF5)
     }
 
     /**
