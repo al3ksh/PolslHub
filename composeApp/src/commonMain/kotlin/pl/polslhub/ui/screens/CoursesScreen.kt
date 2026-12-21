@@ -135,6 +135,7 @@ import pl.polslhub.ui.util.DateTimeFormatters
 import pl.polslhub.ui.components.OverlayModalBottomSheet
 import pl.polslhub.ui.components.overlayCard
 import pl.polslhub.ui.components.overlayContainerColor
+import pl.polslhub.ui.components.rememberOverlayFade
 
 @Composable
 fun CoursesScreen(
@@ -973,12 +974,16 @@ private fun CourseQuickSwitcher(
         }
 
         // Same look as the plan picker (rounded sheet, section label, highlighted rows) on phone and desktop.
+        val fade = rememberOverlayFade(expanded)
+        val menuShape = RoundedCornerShape(22.dp)
         DropdownMenu(
-            expanded = expanded,
+            expanded = fade.expanded,
             onDismissRequest = { onExpandedChange(false) },
             containerColor = overlayContainerColor(),
-            shape = RoundedCornerShape(22.dp),
-            modifier = Modifier.overlayCard(RoundedCornerShape(22.dp)),
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp,
+            shape = menuShape,
+            modifier = Modifier.overlayCard(menuShape, fade.alpha),
             offset = DpOffset(0.dp, 6.dp),
         ) {
             Column(
