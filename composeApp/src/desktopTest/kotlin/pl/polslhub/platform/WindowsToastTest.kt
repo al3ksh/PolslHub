@@ -231,7 +231,7 @@ class WindowsToastTest {
             // Packaged app registers AUMID + protocol + writes icon PNG.
             assertTrue(
                 WindowsToastManager.registerIfPackaged(
-                    variant = AppIconVariant.EMERALD,
+                    variant = AppIconVariant.CLASSIC,
                     jpackageAppPath = """C:\Program Files\PolslHub\PolslHub.exe""",
                     iconFile = iconFile,
                     registryWriter = fakeRegistry,

@@ -58,6 +58,7 @@ class PolslHubApp : Application() {
     override fun onCreate() {
         super.onCreate()
         pl.polslhub.platform.AppIconPlatform.init(this)
+        pl.polslhub.platform.AppIconPlatform.migrateRetiredAliasIfNeeded()
         AndroidPlatformBridge.ensureNotificationChannels(this)
         container.scheduleConfiguredBackgroundSync()
     }

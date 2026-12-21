@@ -5,8 +5,9 @@ import android.content.Context
 import android.content.pm.PackageManager
 
 /**
- * Switches the launcher icon through `<activity-alias>` entries declared in the manifest
- * (one per [AppIconVariant]); exactly one alias is enabled at a time.
+ * Switches the launcher icon through `<activity-alias>` entries declared in the manifest.
+ * Retired aliases remain declared (pointing at a kept icon) and are migrated on startup so
+ * existing users never lose their launcher entry.
  */
 actual object AppIconPlatform {
     private const val ALIAS_PACKAGE = "pl.polslhub.icon"
@@ -20,34 +21,46 @@ actual object AppIconPlatform {
 
     actual val isSupported: Boolean get() = appContext != null
 
-    private fun aliasName(v: AppIconVariant) = "Icon" + v.id.replaceFirstChar { it.uppercase() }
+    private fun component(ctx: Context, aliasName: String) =
+        ComponentName(ctx.packageName, "$ALIAS_PACKAGE.$aliasName")
 
-    private fun component(ctx: Context, v: AppIconVariant) =
-        ComponentName(ctx.packageName, "$ALIAS_PACKAGE.${aliasName(v)}")
+    /** Moves a user from any explicitly enabled retired alias to its matching live alias. */
+    fun migrateRetiredAliasIfNeeded() {
+        val ctx = appContext ?: return
+        val pm = ctx.packageManager
+        val retiredAlias = AppIconVariant.retiredAliasTargets.keys.firstOrNull { name ->
+            runCatching { pm.getComponentEnabledSetting(component(ctx, name)) }.getOrNull() ==
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        } ?: return
+        apply(AppIconVariant.migrateEnabledAlias(retiredAlias))
+    }
 
     actual fun current(): AppIconVariant {
         val ctx = appContext ?: return AppIconVariant.DEFAULT
         val pm = ctx.packageManager
-        return AppIconVariant.entries.firstOrNull { v ->
-            when (runCatching { pm.getComponentEnabledSetting(component(ctx, v)) }.getOrNull()) {
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
-                PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> v == AppIconVariant.DEFAULT
-                else -> false
-            }
-        } ?: AppIconVariant.DEFAULT
+        val explicitlyEnabled = AppIconVariant.allAliasNames.firstOrNull { name ->
+            runCatching { pm.getComponentEnabledSetting(component(ctx, name)) }.getOrNull() ==
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        }
+        return if (explicitlyEnabled != null) {
+            AppIconVariant.migrateEnabledAlias(explicitlyEnabled)
+        } else {
+            AppIconVariant.DEFAULT
+        }
     }
 
     actual fun apply(variant: AppIconVariant): Boolean {
         val ctx = appContext ?: return false
         val pm = ctx.packageManager
+        val targetAlias = AppIconVariant.aliasNameFor(variant)
         return runCatching {
             // Enable the new alias first so there is never a moment without a launcher entry.
             pm.setComponentEnabledSetting(
-                component(ctx, variant),
+                component(ctx, targetAlias),
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                 PackageManager.DONT_KILL_APP,
             )
-            AppIconVariant.entries.filter { it != variant }.forEach { other ->
+            AppIconVariant.allAliasNames.filter { it != targetAlias }.forEach { other ->
                 pm.setComponentEnabledSetting(
                     component(ctx, other),
                     PackageManager.COMPONENT_ENABLED_STATE_DISABLED,

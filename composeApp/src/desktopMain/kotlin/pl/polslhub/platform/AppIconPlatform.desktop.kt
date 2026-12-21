@@ -195,7 +195,7 @@ private fun scaleStep(src: BufferedImage, w: Int, h: Int): BufferedImage {
 private fun renderDesktopIconFallback(variant: AppIconVariant, size: Int): BufferedImage {
     val bg = Color(variant.background.toInt(), false)
     val fg = Color(variant.gear.toInt(), false)
-    val pivot = Color(variant.pivot.toInt(), false)
+    val pivot = variant.pivot?.let { Color(it.toInt(), false) }
     val image = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
     val g = image.createGraphics()
     try {
@@ -258,9 +258,11 @@ private fun renderDesktopIconFallback(variant: AppIconVariant, size: Int): Buffe
         g.draw(Line2D.Float(cx, cy, cx, cy - rectSize * 0.165f))
         g.draw(Line2D.Float(cx, cy, cx + rectSize * 0.135f, cy - rectSize * 0.075f))
 
-        val rPivot = rectSize * 0.042f
-        g.paint = pivot
-        g.fill(Ellipse2D.Float(cx - rPivot, cy - rPivot, rPivot * 2f, rPivot * 2f))
+        if (pivot != null) {
+            val rPivot = rectSize * 0.042f
+            g.paint = pivot
+            g.fill(Ellipse2D.Float(cx - rPivot, cy - rPivot, rPivot * 2f, rPivot * 2f))
+        }
     } finally {
         g.dispose()
     }
