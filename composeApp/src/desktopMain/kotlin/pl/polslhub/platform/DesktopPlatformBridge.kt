@@ -1,5 +1,6 @@
 package pl.polslhub.platform
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -520,10 +521,10 @@ class DesktopPlatformBridge :
         cancelBackgroundSync()
 
         periodicSyncJob = scope.launch {
-            runCatching { BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_SCHEDULE) }
+            runBackgroundSyncSafely(SyncTrigger.PERIODIC_SCHEDULE)
             while (isActive) {
                 delay(safeIntervalMs)
-                runCatching { BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_SCHEDULE) }
+                runBackgroundSyncSafely(SyncTrigger.PERIODIC_SCHEDULE)
             }
         }
 
@@ -531,8 +532,18 @@ class DesktopPlatformBridge :
         dailySyncJob = scope.launch {
             while (isActive) {
                 delay(BackgroundSyncRegistry.millisUntilNextLightCheck(System.currentTimeMillis()))
-                runCatching { BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_DAILY) }
+                runBackgroundSyncSafely(SyncTrigger.PERIODIC_DAILY)
             }
+        }
+    }
+
+    private suspend fun runBackgroundSyncSafely(trigger: SyncTrigger) {
+        try {
+            BackgroundSyncRegistry.triggerSync(trigger)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // Keep the scheduler loop alive after a transient sync failure.
         }
     }
 

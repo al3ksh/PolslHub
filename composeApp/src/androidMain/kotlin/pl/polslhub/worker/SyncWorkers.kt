@@ -3,6 +3,7 @@ package pl.polslhub.worker
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
 import pl.polslhub.demo.DemoModeSession
 import pl.polslhub.platform.BackgroundSyncRegistry
 import pl.polslhub.platform.SyncTrigger
@@ -21,6 +22,8 @@ class PolslSyncWorker(
             BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_SCHEDULE)
             refreshNextLessonsWidget(applicationContext)
             Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             if (runAttemptCount < 2) Result.retry() else Result.failure()
         }
@@ -41,6 +44,8 @@ class DailyGradesAndDeadlinesWorker(
             BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_DAILY)
             refreshNextLessonsWidget(applicationContext)
             Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             if (runAttemptCount < 2) Result.retry() else Result.failure()
         }
@@ -59,6 +64,8 @@ class GlanceWidgetRefreshWorker(
         return try {
             refreshNextLessonsWidget(applicationContext)
             Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             Result.success()
         }

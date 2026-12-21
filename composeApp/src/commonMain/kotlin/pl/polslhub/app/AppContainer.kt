@@ -283,7 +283,13 @@ class SyncCoordinator(
 
             val notesRepo = notesRepository
             val notesResult = if (notesRepo != null) {
-                val notesConfig = runCatching { notesRepo.getSyncConfig() }.getOrNull()
+                val notesConfig = try {
+                    notesRepo.getSyncConfig()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    null
+                }
                 if (notesConfig != null && notesConfig.mode != NotesSyncMode.DISABLED) {
                     notesRepo.syncWithServer()
                 } else {
