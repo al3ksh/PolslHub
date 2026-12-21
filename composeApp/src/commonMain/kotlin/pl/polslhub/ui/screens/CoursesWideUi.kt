@@ -1,7 +1,6 @@
 package pl.polslhub.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,24 +18,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Book
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,10 +38,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -56,13 +46,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import pl.polslhub.ui.components.SubtleSearchField
 import pl.polslhub.model.MoodleCourse
 import pl.polslhub.model.MoodleInstance
 import pl.polslhub.model.MoodleModule
 import pl.polslhub.moodle.MoodleRepository
 import pl.polslhub.ui.PolslHubUiState
 import pl.polslhub.ui.PolslHubViewModel
-import pl.polslhub.ui.components.ActiveTextFieldTracker
 import pl.polslhub.ui.components.EmptyState
 import pl.polslhub.ui.components.HairlineDivider
 import pl.polslhub.ui.components.LargeTitleHeader
@@ -185,7 +175,7 @@ internal fun WideCoursesMasterDetail(
                 Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     // Left master list
                     Column(modifier = Modifier.width(300.dp).fillMaxHeight()) {
-                        WideCompactSearchField(
+                        SubtleSearchField(
                             query = state.courseSearchQuery,
                             onQueryChange = onSearchQueryChange,
                             placeholder = "Szukaj kursu lub wydziału...",
@@ -258,76 +248,6 @@ internal fun WideCoursesMasterDetail(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun WideCompactSearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    placeholder: String,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalPolslColors.current
-    val fieldId = remember { Any().hashCode() }
-    DisposableEffect(fieldId) {
-        onDispose { ActiveTextFieldTracker.setFocused(fieldId, false) }
-    }
-    val shape = RoundedCornerShape(10.dp)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.inputFill)
-            .border(1.dp, colors.divider, shape)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Search,
-            contentDescription = null,
-            tint = colors.textTertiary,
-            modifier = Modifier.size(16.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Box(modifier = Modifier.weight(1f)) {
-            if (query.isEmpty()) {
-                Text(
-                    text = placeholder,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        color = colors.textTertiary,
-                        fontSize = 12.5.sp,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                    color = colors.textPrimary,
-                    fontSize = 12.5.sp,
-                ),
-                cursorBrush = SolidColor(colors.accent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { ActiveTextFieldTracker.setFocused(fieldId, it.isFocused) },
-            )
-        }
-        if (query.isNotEmpty()) {
-            Spacer(Modifier.width(6.dp))
-            Icon(
-                imageVector = Icons.Outlined.Close,
-                contentDescription = "Wyczyść",
-                tint = colors.textSecondary,
-                modifier = Modifier
-                    .size(16.dp)
-                    .clip(CircleShape)
-                    .interactiveClick { onQueryChange("") },
-            )
         }
     }
 }
