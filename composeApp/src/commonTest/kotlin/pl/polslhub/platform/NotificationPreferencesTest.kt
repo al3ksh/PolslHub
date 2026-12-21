@@ -1,5 +1,6 @@
 package pl.polslhub.platform
 
+import pl.polslhub.app.SyncCoordinator
 import pl.polslhub.model.Lesson
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -81,5 +82,20 @@ class NotificationPreferencesTest {
         assertEquals(now + 20 * minute, reminders.first().fireAtEpochMs)
         assertTrue(reminders.first().body.contains("Sala 102"))
         assertTrue(LessonReminderPlanner.plan(lessons, leadMinutes = 0, nowMs = now).isEmpty())
+    }
+
+    @Test
+    fun serializeNotifiedDeadlinesKeepsNewestEntries() {
+        val entries = LinkedHashMap<String, Long>()
+        for (i in 0 until 55) {
+            entries["d-$i"] = 1_000L + i
+        }
+        val serialized = SyncCoordinator.serializeNotifiedDeadlines(entries, maxEntries = 50)
+        val ids = serialized.split(';').map { it.substringBefore('@') }
+        assertEquals(50, ids.size)
+        assertTrue("d-54" in ids)
+        assertTrue("d-5" in ids)
+        assertFalse("d-0" in ids)
+        assertFalse("d-4" in ids)
     }
 }

@@ -481,9 +481,7 @@ class SyncCoordinator(
     }
 
     private fun saveNotifiedDeadlines(entries: Map<String, Long>) {
-        val serialized = entries.entries
-            .take(50)
-            .joinToString(";") { (id, ts) -> "$id@$ts" }
+        val serialized = serializeNotifiedDeadlines(entries)
         runCatching {
             database.settingQueries.upsertSetting(KEY_NOTIFIED_DEADLINES, serialized)
         }
@@ -552,7 +550,16 @@ class SyncCoordinator(
     private companion object {
         val changeJson = Json { ignoreUnknownKeys = true; isLenient = true }
         const val KEY_NOTIFIED_DEADLINES = "notified_deadline_ids"
+        const val MAX_NOTIFIED_DEADLINES = 50
         const val DEADLINE_DEDUP_WINDOW_MS = 48L * 3_600_000L
+
+        internal fun serializeNotifiedDeadlines(
+            entries: Map<String, Long>,
+            maxEntries: Int = MAX_NOTIFIED_DEADLINES,
+        ): String = entries.entries
+            .sortedByDescending { it.value }
+            .take(maxEntries)
+            .joinToString(";") { (id, ts) -> "$id@$ts" }
         const val NOTIF_ID_PLAN_CHANGES = 1001
         const val DAILY_PLAN_WINDOW_DAYS = 21
         const val NOTIF_ID_GRADES = 1002
