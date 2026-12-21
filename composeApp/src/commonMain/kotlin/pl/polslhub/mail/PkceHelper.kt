@@ -1,7 +1,7 @@
 package pl.polslhub.mail
 
-import io.ktor.util.sha256 as ktorSha256
 import pl.polslhub.platform.secureRandomBytes
+import pl.polslhub.platform.sha256 as platformSha256
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -40,7 +40,7 @@ object PkceHelper {
     /**
      * Computes the FIPS 180-4 SHA-256 digest returning 32 bytes.
      */
-    fun sha256(input: ByteArray): ByteArray = ktorSha256(input)
+    fun sha256(input: ByteArray): ByteArray = platformSha256(input)
 
     /**
      * Encodes [bytes] using RFC 4648 Section 5 Base64URL without `=` padding.
