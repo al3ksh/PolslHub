@@ -511,7 +511,7 @@ private fun PhoneCourseRow(
             )
         }
     }
-    if (showDivider) HairlineDivider(modifier = Modifier.padding(horizontal = 4.dp))
+    if (showDivider) HairlineDivider(modifier = Modifier.padding(horizontal = PolslShapes.RowInset))
 }
 
 @Composable
@@ -898,7 +898,7 @@ private fun CourseDetailView(
                 if (isExpanded) {
                     items(sectionModules, key = { "pmod_${it.id}" }) { mod ->
                         Column(modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = sectionAlpha }) {
-                            HairlineDivider(modifier = Modifier.padding(horizontal = 4.dp))
+                            HairlineDivider(modifier = Modifier.padding(horizontal = PolslShapes.RowInset))
                             ModuleContentRow(
                                 mod = mod,
                                 downloadingIds = downloadingIds,

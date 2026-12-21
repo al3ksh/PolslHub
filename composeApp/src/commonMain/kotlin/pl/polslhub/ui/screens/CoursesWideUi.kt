@@ -450,18 +450,15 @@ private fun WideCourseDetailPane(
                                 }
                             }
                             else -> {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    ModuleFlatRow(
-                                        module = mod,
-                                        isDownloading = mod.id in downloadingIds,
-                                        horizontalPadding = PolslShapes.RowInset,
-                                        onDownload = { onDownloadFile(mod) },
-                                        onOpenUrl = onOpenUrl,
-                                        phone = false,
-                                        wideHover = true,
-                                    )
-                                    HairlineDivider()
-                                }
+                                ModuleFlatRow(
+                                    module = mod,
+                                    isDownloading = mod.id in downloadingIds,
+                                    horizontalPadding = PolslShapes.RowInset,
+                                    onDownload = { onDownloadFile(mod) },
+                                    onOpenUrl = onOpenUrl,
+                                    phone = false,
+                                    wideHover = true,
+                                )
                             }
                         }
                     }

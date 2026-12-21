@@ -277,7 +277,7 @@ fun DeadlinesScreen(
                                 allowExternalOpen = !state.isDemoMode,
                                 onClick = { onInspectAssignment(entry.assignment) },
                             )
-                            if (!entry.last) HairlineDivider(modifier = Modifier.padding(horizontal = 4.dp))
+                            if (!entry.last && !isWide) HairlineDivider(modifier = Modifier.padding(horizontal = PolslShapes.RowInset))
                         }
                     }
                 }
