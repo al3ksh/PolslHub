@@ -1,12 +1,10 @@
 package pl.polslhub.usos
 
 import app.cash.sqldelight.Query
+import app.cash.sqldelight.coroutines.asFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.Clock
@@ -1360,36 +1358,21 @@ class UsosRepository(
     private fun <T : Any, R> Query<T>.observeList(
         context: CoroutineContext,
         mapper: (T) -> R,
-    ): Flow<List<R>> = callbackFlow {
-        val listener = Query.Listener { trySend(Unit) }
-        addListener(listener)
-        trySend(Unit)
-        awaitClose { removeListener(listener) }
-    }.conflate().map {
-        withContext(context) { executeAsList().map(mapper) }
+    ): Flow<List<R>> = asFlow().map { query ->
+        withContext(context) { query.executeAsList().map(mapper) }
     }
 
     private fun <T : Any, R> Query<T>.observeOneOrNull(
         context: CoroutineContext,
         mapper: (T) -> R,
-    ): Flow<R?> = callbackFlow {
-        val listener = Query.Listener { trySend(Unit) }
-        addListener(listener)
-        trySend(Unit)
-        awaitClose { removeListener(listener) }
-    }.conflate().map {
-        withContext(context) { executeAsOneOrNull()?.let(mapper) }
+    ): Flow<R?> = asFlow().map { query ->
+        withContext(context) { query.executeAsOneOrNull()?.let(mapper) }
     }
 
     private fun <T : Any> Query<T>.observeOne(
         context: CoroutineContext,
-    ): Flow<T> = callbackFlow {
-        val listener = Query.Listener { trySend(Unit) }
-        addListener(listener)
-        trySend(Unit)
-        awaitClose { removeListener(listener) }
-    }.conflate().map {
-        withContext(context) { executeAsOne() }
+    ): Flow<T> = asFlow().map { query ->
+        withContext(context) { query.executeAsOne() }
     }
 
     private fun dayBoundsEpochMs(date: LocalDate): Pair<Long, Long> {

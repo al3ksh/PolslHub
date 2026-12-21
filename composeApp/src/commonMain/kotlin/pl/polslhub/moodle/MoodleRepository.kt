@@ -1,12 +1,10 @@
 package pl.polslhub.moodle
 
 import app.cash.sqldelight.Query
+import app.cash.sqldelight.coroutines.asFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.Clock
@@ -594,14 +592,10 @@ class MoodleRepository(
     fun observeCourseModules(instanceId: String, courseId: Long): Flow<List<MoodleModule>> =
         queries.selectMoodleModulesByCourse(instanceId, courseId).observeList { it.toDomain() }
 
-    private fun <T : Any, R> Query<T>.observeList(mapper: (T) -> R): Flow<List<R>> = callbackFlow {
-        val listener = Query.Listener { trySend(Unit) }
-        addListener(listener)
-        trySend(Unit)
-        awaitClose { removeListener(listener) }
-    }.conflate().map {
-        withContext(Dispatchers.IO) { executeAsList().map(mapper) }
-    }
+    private fun <T : Any, R> Query<T>.observeList(mapper: (T) -> R): Flow<List<R>> =
+        asFlow().map { query ->
+            withContext(Dispatchers.IO) { query.executeAsList().map(mapper) }
+        }
 
     // --- Internal helpers ---
 
