@@ -48,6 +48,7 @@ import pl.polslhub.model.Lesson
 import pl.polslhub.model.PlanChange
 import pl.polslhub.platform.NotificationChannelKind
 import pl.polslhub.ui.PolslHubUiState
+import pl.polslhub.ui.components.FlatTextAction
 import pl.polslhub.ui.components.EmptyState
 import pl.polslhub.ui.components.GlassActionButton
 import pl.polslhub.ui.components.GlassDialog
@@ -273,7 +274,7 @@ fun ChangesScreen(
                 if (state.changes.any { !it.seen }) {
                     item(key = "mark_all") {
                         Box(modifier = Modifier.padding(top = 10.dp)) {
-                            HeaderTextAction("Oznacz wszystko jako przeczytane", onMarkAllSeen)
+                            FlatTextAction("Oznacz wszystko jako przeczytane", onMarkAllSeen)
                         }
                     }
                 }
@@ -329,19 +330,6 @@ private fun countLabel(n: Int): String = when {
     n == 1 -> "1 powiadomienie"
     n % 10 in 2..4 && n % 100 !in 12..14 -> "$n powiadomienia"
     else -> "$n powiadomień"
-}
-
-@Composable
-private fun HeaderTextAction(label: String, onClick: () -> Unit) {
-    val colors = LocalPolslColors.current
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelLarge.copy(color = colors.accent, fontWeight = FontWeight.SemiBold),
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .interactiveClick(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-    )
 }
 
 @Composable
