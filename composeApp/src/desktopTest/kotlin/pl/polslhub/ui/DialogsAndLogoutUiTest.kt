@@ -109,7 +109,11 @@ class DialogsAndLogoutUiTest {
         }
         waitForIdle()
 
-        onNodeWithText("Wyloguj").performClick()
+        onNodeWithText("Konta").performClick()
+        waitForIdle()
+        onNodeWithText("Jan Kowalski").performClick()
+        waitForIdle()
+        onNodeWithText("Wyloguj z USOS").performClick()
         waitForIdle()
 
         assertEquals(0, logoutCount, "Clicking USOS logout should open confirmation, not log out immediately")
@@ -121,12 +125,13 @@ class DialogsAndLogoutUiTest {
         assertEquals(0, logoutCount)
         onNodeWithText("Wylogować z USOS?").assertDoesNotExist()
 
-        onNodeWithText("Wyloguj").performClick()
+        onNodeWithText("Jan Kowalski").performClick()
+        waitForIdle()
+        onNodeWithText("Wyloguj z USOS").performClick()
         waitForIdle()
         onNodeWithText("Wylogować z USOS?").assertIsDisplayed()
 
-        // Both the profile card button and dialog confirm button read "Wyloguj"; the dialog button is the second node.
-        onAllNodesWithText("Wyloguj")[1].performClick()
+        onNodeWithText("Wyloguj").performClick()
         waitForIdle()
 
         assertEquals(1, logoutCount)
@@ -167,7 +172,11 @@ class DialogsAndLogoutUiTest {
         }
         waitForIdle()
 
-        onNodeWithContentDescription("Odłącz wydział").performClick()
+        onNodeWithText("Konta").performClick()
+        waitForIdle()
+        onNodeWithText("Wydział Automatyki, Elektroniki i Informatyki").performClick()
+        waitForIdle()
+        onNodeWithText("Odłącz wydział").performClick()
         waitForIdle()
 
         assertTrue(loggedOutIds.isEmpty())
@@ -179,9 +188,11 @@ class DialogsAndLogoutUiTest {
         assertTrue(loggedOutIds.isEmpty())
         onNodeWithText("Wylogować z Moodle?").assertDoesNotExist()
 
-        onNodeWithContentDescription("Odłącz wydział").performClick()
+        onNodeWithText("Wydział Automatyki, Elektroniki i Informatyki").performClick()
         waitForIdle()
-        onAllNodesWithText("Wyloguj")[1].performClick()
+        onNodeWithText("Odłącz wydział").performClick()
+        waitForIdle()
+        onNodeWithText("Wyloguj").performClick()
         waitForIdle()
 
         assertEquals(listOf("inst-aei"), loggedOutIds)
@@ -222,7 +233,11 @@ class DialogsAndLogoutUiTest {
         }
         waitForIdle()
 
-        onNodeWithContentDescription("Wyloguj z Outlooka").performClick()
+        onNodeWithText("Konta").performClick()
+        waitForIdle()
+        onNodeWithText("jan.kowalski@student.polsl.pl").performClick()
+        waitForIdle()
+        onNodeWithText("Odłącz pocztę").performClick()
         waitForIdle()
 
         assertEquals(0, outlookLogoutCount)
@@ -233,9 +248,11 @@ class DialogsAndLogoutUiTest {
         assertEquals(0, outlookLogoutCount)
         onNodeWithText("Wylogować z Outlooka?").assertDoesNotExist()
 
-        onNodeWithContentDescription("Wyloguj z Outlooka").performClick()
+        onNodeWithText("jan.kowalski@student.polsl.pl").performClick()
         waitForIdle()
-        onAllNodesWithText("Wyloguj")[1].performClick()
+        onNodeWithText("Odłącz pocztę").performClick()
+        waitForIdle()
+        onNodeWithText("Wyloguj").performClick()
         waitForIdle()
 
         assertEquals(1, outlookLogoutCount)
@@ -653,7 +670,11 @@ class DialogsAndLogoutUiTest {
         }
         mainClock.advanceTimeByFrame()
 
-        onNodeWithContentDescription("Usuń plan").performClick()
+        onNodeWithText("Plany zajęć").performClick()
+        mainClock.advanceTimeBy(100)
+        onNodeWithText("dr hab. inż. Marek Nowak").performClick()
+        mainClock.advanceTimeBy(250)
+        onNodeWithText("Usuń plan").performClick()
         mainClock.advanceTimeBy(250)
 
         assertTrue(deletedIds.isEmpty())
@@ -666,7 +687,9 @@ class DialogsAndLogoutUiTest {
         onNodeWithText("Usunąć plan „dr hab. inż. Marek Nowak”?").assertDoesNotExist()
         assertTrue(deletedIds.isEmpty())
 
-        onNodeWithContentDescription("Usuń plan").performClick()
+        onNodeWithText("dr hab. inż. Marek Nowak").performClick()
+        mainClock.advanceTimeBy(250)
+        onNodeWithText("Usuń plan").performClick()
         mainClock.advanceTimeBy(250)
         onNodeWithText("Usuń").performClick()
         mainClock.advanceTimeBy(60)
@@ -741,7 +764,7 @@ class DialogsAndLogoutUiTest {
     }
 
     @Test
-    fun appearanceDialogAnimatesOpenAndCloseOnDesktop() = runComposeUiTest {
+    fun appearancePageAndSyncPickerDialogOnDesktop() = runComposeUiTest {
         mainClock.autoAdvance = false
 
         setContent {
@@ -779,10 +802,17 @@ class DialogsAndLogoutUiTest {
         mainClock.advanceTimeBy(250)
         onNodeWithText("Motyw").assertIsDisplayed()
 
-        onNodeWithText("Motyw").performKeyInput { pressKey(Key.Escape) }
-        mainClock.advanceTimeBy(60)
-        onNodeWithText("Motyw").assertExists()
-        mainClock.advanceTimeBy(200)
+        onNodeWithText("Synchronizacja").performClick()
+        mainClock.advanceTimeBy(250)
         onNodeWithText("Motyw").assertDoesNotExist()
+        onNodeWithText("Odświeżanie planu").performClick()
+        mainClock.advanceTimeBy(250)
+        onNodeWithText("codziennie").assertIsDisplayed()
+
+        onNodeWithText("codziennie").performKeyInput { pressKey(Key.Escape) }
+        mainClock.advanceTimeBy(60)
+        onNodeWithText("codziennie").assertExists()
+        mainClock.advanceTimeBy(200)
+        onNodeWithText("codziennie").assertDoesNotExist()
     }
 }
