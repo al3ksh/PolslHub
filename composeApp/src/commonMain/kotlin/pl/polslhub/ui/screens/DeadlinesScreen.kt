@@ -1,7 +1,6 @@
 package pl.polslhub.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,8 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
@@ -58,10 +55,8 @@ import pl.polslhub.ui.components.ProminentCard
 import pl.polslhub.ui.components.SkeletonCardList
 import pl.polslhub.ui.components.SubtleSegmentSwitch
 import pl.polslhub.ui.components.TypeTag
-import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.ui.theme.LocalPolslColors
-import pl.polslhub.ui.theme.floatingGlassBevel
 import pl.polslhub.ui.util.DateTimeFormatters
 import pl.polslhub.ui.util.rememberMinuteTickerMs
 
@@ -328,7 +323,7 @@ private fun DeadlineFilters(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         DeadlineFilter.entries.forEach { f ->
-            TextChip(f.label, selected = state.deadlineFilter == f) { onSelectFilter(f) }
+            FilterChipPill(f.label, selected = state.deadlineFilter == f) { onSelectFilter(f) }
         }
         if (state.moodleInstances.size > 1) {
             Spacer(Modifier.width(6.dp))
@@ -341,44 +336,10 @@ private fun DeadlineFilters(
 
 @Composable
 private fun InstanceChipsContent(state: PolslHubUiState, onSelectInstance: (String?) -> Unit) {
-    TextChip("Wszystkie wydziały", selected = state.selectedDeadlineInstanceId == null) { onSelectInstance(null) }
+    FilterChipPill("Wszystkie wydziały", selected = state.selectedDeadlineInstanceId == null) { onSelectInstance(null) }
     state.moodleInstances.forEach { inst ->
-        TextChip(inst.slug.uppercase(), selected = state.selectedDeadlineInstanceId == inst.id) { onSelectInstance(inst.id) }
+        FilterChipPill(inst.slug.uppercase(), selected = state.selectedDeadlineInstanceId == inst.id) { onSelectInstance(inst.id) }
     }
-}
-
-@Composable
-private fun TextChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = LocalPolslColors.current
-    val chipShape = RoundedCornerShape(10.dp)
-    val selectedFg = if (colors.preset == ThemePreset.GRAPHITE) Color.White else colors.accent
-    val selectedBg = if (colors.preset == ThemePreset.GRAPHITE) {
-        Color.White.copy(alpha = 0.14f)
-    } else {
-        colors.accent.copy(alpha = if (colors.isLight) 0.12f else 0.22f)
-    }
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelLarge.copy(
-            color = if (selected) selectedFg else colors.textSecondary,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            fontSize = 13.sp,
-        ),
-        maxLines = 1,
-        modifier = Modifier
-            .clip(chipShape)
-            .then(
-                if (selected) {
-                    Modifier
-                        .background(selectedBg, chipShape)
-                        .border(0.75.dp, floatingGlassBevel(colors), chipShape)
-                } else {
-                    Modifier
-                },
-            )
-            .interactiveClick(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    )
 }
 
 @Composable
