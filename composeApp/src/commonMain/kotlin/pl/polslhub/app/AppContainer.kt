@@ -547,7 +547,7 @@ class SyncCoordinator(
         }
     }
 
-    private companion object {
+    internal companion object {
         val changeJson = Json { ignoreUnknownKeys = true; isLenient = true }
         const val KEY_NOTIFIED_DEADLINES = "notified_deadline_ids"
         const val MAX_NOTIFIED_DEADLINES = 50
