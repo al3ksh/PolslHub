@@ -183,7 +183,6 @@ internal object DesktopOutlookWebViewHost {
         slot: Component,
         initialUrl: String,
         hideForOverlay: Boolean,
-        onNativeShown: (() -> Unit)? = null,
     ) {
         runOnEdt {
             if (disposedProcess || activeSlot !== slot) return@runOnEdt
@@ -191,12 +190,9 @@ internal object DesktopOutlookWebViewHost {
             // Showing: reveal the interop group first (slot.isShowing depends on it).
             if (!hideForOverlay) applyInteropContainerState(slot, hide = false)
             ensureAttachedToWindowOf(slot, initialUrl)
-            val shown = syncVisibilityAndBounds(initialUrl)
+            syncVisibilityAndBounds(initialUrl)
             // Hiding: the heavyweight host is already hidden above; now drop the gray interop box.
             if (hideForOverlay) applyInteropContainerState(slot, hide = true)
-            if (shown) {
-                onNativeShown?.invoke()
-            }
         }
     }
 
@@ -263,13 +259,6 @@ internal object DesktopOutlookWebViewHost {
         )
     }
 
-    fun releaseFocusForOverlay(slot: Component) {
-        runOnEdt {
-            if (disposedProcess || activeSlot !== slot) return@runOnEdt
-            runCatching { embedded?.releaseNativeFocus() }
-        }
-    }
-
     fun detachSlot(slot: Component) {
         runOnEdt {
             if (activeSlot !== slot) return@runOnEdt
@@ -307,16 +296,6 @@ internal object DesktopOutlookWebViewHost {
             if (navDepth > 0) navDepth--
             updateCanGoBack(navDepth > 0)
             runCatching { e.eval("window.history.back()") }
-        }
-    }
-
-    fun navigate(url: String) {
-        runOnEdt {
-            val e = embedded ?: return@runOnEdt
-            setLoading(true)
-            loadedInitialUrl = url
-            runCatching { e.navigate(url) }
-                .onFailure { setLoading(false) }
         }
     }
 
