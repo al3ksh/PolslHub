@@ -44,7 +44,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import pl.polslhub.ui.components.PolslHubGeometricEmblem
+import pl.polslhub.ui.components.EmptyDayMaskArt
+import pl.polslhub.ui.components.EmptyDayScene
 import pl.polslhub.ui.components.ProminentCard
 import pl.polslhub.ui.theme.LocalPolslColors
 import kotlin.math.PI
@@ -88,42 +89,30 @@ private fun HeroPanel(height: Dp, content: @Composable () -> Unit) {
 
 @Composable
 internal fun WelcomeHero() {
-    val colors = LocalPolslColors.current
-    val scale = remember { Animatable(0.55f) }
-    val rotation = remember { Animatable(-24f) }
+    val scale = remember { Animatable(0.84f) }
     val alpha = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        delay(100)
-        alpha.animateTo(1f, tween(300))
+        delay(80)
+        alpha.animateTo(1f, tween(320))
     }
     LaunchedEffect(Unit) {
-        delay(100)
-        scale.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessLow))
+        delay(80)
+        scale.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow))
     }
-    LaunchedEffect(Unit) {
-        delay(100)
-        rotation.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessVeryLow))
-    }
-    HeroPanel(132.dp) {
-        Box(
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        EmptyDayMaskArt(
+            scene = EmptyDayScene.HELLO,
             modifier = Modifier
-                .size(112.dp)
+                .size(width = 210.dp, height = 168.dp)
                 .graphicsLayer {
-                    scaleX = 0.7f + 0.3f * alpha.value
-                    scaleY = 0.7f + 0.3f * alpha.value
+                    scaleX = scale.value
+                    scaleY = scale.value
                     this.alpha = alpha.value
-                }
-                .clip(CircleShape)
-                .background(colors.accent.copy(alpha = 0.10f)),
+                },
         )
-        Box(
-            modifier = Modifier.graphicsLayer {
-                scaleX = scale.value
-                scaleY = scale.value
-                rotationZ = rotation.value
-                this.alpha = alpha.value
-            },
-        ) { PolslHubGeometricEmblem(size = 76.dp) }
     }
 }
 
