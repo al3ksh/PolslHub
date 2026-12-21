@@ -126,7 +126,8 @@ import pl.polslhub.ui.util.DateTimeFormatters
 import kotlin.math.roundToInt
 
 private val WIDE_HOUR_RULER_WIDTH = 48.dp
-private val WIDE_HOUR_HEIGHT = 64.dp
+/** Below this the week grid scrolls instead of squeezing lessons further. */
+private val WIDE_WEEK_MIN_HOUR_HEIGHT = 40.dp
 
 internal fun isoWeekNumber(date: LocalDate): Int {
     val thursday = date.plus(4 - date.dayOfWeek.isoDayNumber, DateTimeUnit.DAY)
@@ -526,20 +527,9 @@ internal fun WideWeekTimetable(
         weekDates.any { assignmentsByDay[it]?.isNotEmpty() == true }
     }
 
-    val (startHour, endHour) = remember(allWeekLessons) {
-        if (allWeekLessons.isEmpty()) {
-            8 to 20
-        } else {
-            val minStartMin = allWeekLessons.minOf { minuteOfDay(it.startEpochMs) }
-            val maxEndMin = allWeekLessons.maxOf { minuteOfDay(it.endEpochMs) }
-            val s = minOf(8, minStartMin / 60).coerceIn(0, 22)
-            val e = maxOf(20, (maxEndMin + 59) / 60).coerceIn(s + 2, 24)
-            s to e
-        }
-    }
+    val (startHour, endHour) = remember(allWeekLessons) { computePhoneWeekHourRange(allWeekLessons) }
 
     val totalHours = (endHour - startHour).coerceAtLeast(1)
-    val totalGridHeight = WIDE_HOUR_HEIGHT * totalHours
     val gridStartMinutes = startHour * 60
     val gridEndMinutes = endHour * 60
 
@@ -549,13 +539,6 @@ internal fun WideWeekTimetable(
     val earliestLessonHour = remember(allWeekLessons) {
         allWeekLessons.minOfOrNull { minuteOfDay(it.startEpochMs) / 60 }
     }
-    LaunchedEffect(startHour, earliestLessonHour, totalGridHeight) {
-        val targetHour = ((earliestLessonHour ?: 8) - 0.25f).coerceAtLeast(startHour.toFloat())
-        val offsetPx = with(density) { (WIDE_HOUR_HEIGHT * (targetHour - startHour)).toPx().roundToInt() }
-        withFrameNanos { }
-        scrollVertical.scrollTo(offsetPx.coerceAtLeast(0))
-    }
-
     val placedByDay = remember(weekDates, lessonsByDay) {
         weekDates.associateWith { date -> layoutDayLessons(lessonsByDay[date].orEmpty()) }
     }
@@ -570,7 +553,6 @@ internal fun WideWeekTimetable(
     val nowMinutes = nowDt.hour * 60 + nowDt.minute
     val isTodayVisibleInWeek = todayDate in weekDates
     val isNowInGrid = isTodayVisibleInWeek && nowMinutes in gridStartMinutes..gridEndMinutes
-    val nowY = WIDE_HOUR_HEIGHT * ((nowMinutes - gridStartMinutes) / 60f)
     val nowTimeLabel = DateTimeFormatters.formatTime(nowMs)
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -747,181 +729,195 @@ internal fun WideWeekTimetable(
                     HairlineDivider()
                 }
 
-                // Scrollable flat time grid
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(scrollVertical),
-                ) {
-                    // Left Hour Ruler
-                    Box(
-                        modifier = Modifier
-                            .width(WIDE_HOUR_RULER_WIDTH)
-                            .height(totalGridHeight),
-                    ) {
-                        for (h in startHour until endHour) {
-                            val i = h - startHour
-                            val labelY = if (i == 0) 2.dp else WIDE_HOUR_HEIGHT * i - 7.dp
-                            val overlapsNow = isNowInGrid && kotlin.math.abs((nowY - labelY).value) < 13f
-                            if (!overlapsNow) {
-                                Text(
-                                    text = "${h.toString().padStart(2, '0')}:00",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        color = colors.textTertiary,
-                                        fontSize = 10.sp,
-                                        fontFeatureSettings = "tnum",
-                                    ),
-                                    textAlign = TextAlign.End,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .offset(y = labelY)
-                                        .padding(end = 8.dp),
-                                )
-                            }
-                        }
+                // The whole week fits the window; only a very low window scrolls.
+                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    val sizing = computePhoneWeekHourHeight(maxHeight, totalHours, WIDE_WEEK_MIN_HOUR_HEIGHT)
+                    val hourHeight = sizing.hourHeight
+                    val totalGridHeight = hourHeight * totalHours
+                    val nowY = hourHeight * ((nowMinutes - gridStartMinutes) / 60f)
 
-                        if (isNowInGrid) {
-                            val pillY = (nowY - 9.dp).coerceIn(0.dp, (totalGridHeight - 18.dp).coerceAtLeast(0.dp))
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(y = pillY)
-                                    .padding(end = 5.dp)
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .background(colors.accentRose)
-                                    .padding(horizontal = 5.dp, vertical = 1.5.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = nowTimeLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        color = Color.White,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFeatureSettings = "tnum",
-                                    ),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                        }
+                    LaunchedEffect(startHour, earliestLessonHour, sizing.needsVerticalScroll) {
+                        if (!sizing.needsVerticalScroll) return@LaunchedEffect
+                        val targetHour = ((earliestLessonHour ?: 8) - 0.25f).coerceAtLeast(startHour.toFloat())
+                        val offsetPx = with(density) { (hourHeight * (targetHour - startHour)).toPx().roundToInt() }
+                        withFrameNanos { }
+                        scrollVertical.scrollTo(offsetPx.coerceAtLeast(0))
                     }
 
-                    // Day Columns
                     Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(totalGridHeight)
-                            .then(if (needHorizontalScroll) Modifier.horizontalScroll(scrollHorizontal) else Modifier),
+                            .fillMaxSize()
+                            .verticalScroll(scrollVertical, enabled = sizing.needsVerticalScroll),
                     ) {
-                        weekDates.forEach { date ->
-                            val isToday = date == todayDate
-                            val placed = placedByDay[date].orEmpty()
-
-                            Box(
-                                modifier = Modifier
-                                    .width(columnWidth)
-                                    .height(totalGridHeight)
-                                    .then(
-                                        if (isToday) {
-                                            Modifier.background(colors.accent.copy(alpha = if (colors.isLight) 0.035f else 0.045f))
-                                        } else {
-                                            Modifier
-                                        },
-                                    ),
-                            ) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val w = size.width
-                                    val hourPx = WIDE_HOUR_HEIGHT.toPx()
-                                    val hairlinePx = 1f
-                                    // Vertical column hairline (starts at col 0 to separate ruler cleanly)
-                                    drawLine(
-                                        color = colors.divider,
-                                        start = Offset(0f, 0f),
-                                        end = Offset(0f, size.height),
-                                        strokeWidth = hairlinePx,
+                        // Left Hour Ruler
+                        Box(
+                            modifier = Modifier
+                                .width(WIDE_HOUR_RULER_WIDTH)
+                                .height(totalGridHeight),
+                        ) {
+                            for (h in startHour until endHour) {
+                                val i = h - startHour
+                                val labelY = if (i == 0) 2.dp else hourHeight * i - 7.dp
+                                val overlapsNow = isNowInGrid && kotlin.math.abs((nowY - labelY).value) < 13f
+                                if (!overlapsNow) {
+                                    Text(
+                                        text = "${h.toString().padStart(2, '0')}:00",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = colors.textTertiary,
+                                            fontSize = 10.sp,
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                        textAlign = TextAlign.End,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .offset(y = labelY)
+                                            .padding(end = 8.dp),
                                     )
-                                    for (i in 1 until totalHours) {
-                                        val yHour = i * hourPx
+                                }
+                            }
+
+                            if (isNowInGrid) {
+                                val pillY = (nowY - 9.dp).coerceIn(0.dp, (totalGridHeight - 18.dp).coerceAtLeast(0.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(y = pillY)
+                                        .padding(end = 5.dp)
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(colors.accentRose)
+                                        .padding(horizontal = 5.dp, vertical = 1.5.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = nowTimeLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = Color.White,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+
+                        // Day Columns
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(totalGridHeight)
+                                .then(if (needHorizontalScroll) Modifier.horizontalScroll(scrollHorizontal) else Modifier),
+                        ) {
+                            weekDates.forEach { date ->
+                                val isToday = date == todayDate
+                                val placed = placedByDay[date].orEmpty()
+
+                                Box(
+                                    modifier = Modifier
+                                        .width(columnWidth)
+                                        .height(totalGridHeight)
+                                        .then(
+                                            if (isToday) {
+                                                Modifier.background(colors.accent.copy(alpha = if (colors.isLight) 0.035f else 0.045f))
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
+                                ) {
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val w = size.width
+                                        val hourPx = hourHeight.toPx()
+                                        val hairlinePx = 1f
+                                        // Vertical column hairline (starts at col 0 to separate ruler cleanly)
                                         drawLine(
-                                            color = colors.gridLine,
-                                            start = Offset(0f, yHour),
-                                            end = Offset(w, yHour),
+                                            color = colors.divider,
+                                            start = Offset(0f, 0f),
+                                            end = Offset(0f, size.height),
                                             strokeWidth = hairlinePx,
                                         )
-                                    }
-                                }
-
-                                placed.forEach { item ->
-                                    val clippedStart = item.startMinutes.coerceIn(gridStartMinutes, gridEndMinutes)
-                                    val clippedEnd = item.endMinutes.coerceIn(clippedStart + 20, gridEndMinutes)
-                                    val topDp = WIDE_HOUR_HEIGHT * ((clippedStart - gridStartMinutes) / 60f)
-                                    val blockHeight = (WIDE_HOUR_HEIGHT * ((clippedEnd - clippedStart) / 60f)).coerceAtLeast(30.dp)
-                                    val xFraction = item.colIndex.toFloat() / item.totalCols.toFloat()
-                                    val wFraction = 1f / item.totalCols.toFloat()
-                                    val leftOffset = columnWidth * xFraction + 3.dp
-                                    val blockWidth = (columnWidth * wFraction - 6.dp).coerceAtLeast(44.dp)
-                                    val isLive = item.lesson.startEpochMs <= nowMs && item.lesson.endEpochMs > nowMs
-                                    val liveProgress = if (isLive) {
-                                        ((nowMs - item.lesson.startEpochMs).toFloat() /
-                                            (item.lesson.endEpochMs - item.lesson.startEpochMs).coerceAtLeast(1L))
-                                            .coerceIn(0f, 1f)
-                                    } else {
-                                        null
-                                    }
-                                    val remainingMinutes = if (isLive) {
-                                        ((item.lesson.endEpochMs - nowMs) / 60_000L).coerceAtLeast(1L)
-                                    } else {
-                                        null
+                                        for (i in 1 until totalHours) {
+                                            val yHour = i * hourPx
+                                            drawLine(
+                                                color = colors.gridLine,
+                                                start = Offset(0f, yHour),
+                                                end = Offset(w, yHour),
+                                                strokeWidth = hairlinePx,
+                                            )
+                                        }
                                     }
 
-                                    WideTimetableLessonBlock(
-                                        lesson = item.lesson,
-                                        blockWidth = blockWidth,
-                                        blockHeight = blockHeight - 3.dp,
-                                        isSelected = item.lesson.id == inspectedLessonId,
-                                        isPast = item.lesson.endEpochMs <= nowMs,
-                                        isLive = isLive,
-                                        hasNote = lessonHasNote(
+                                    placed.forEach { item ->
+                                        val clippedStart = item.startMinutes.coerceIn(gridStartMinutes, gridEndMinutes)
+                                        val clippedEnd = item.endMinutes.coerceIn(clippedStart + 20, gridEndMinutes)
+                                        val topDp = hourHeight * ((clippedStart - gridStartMinutes) / 60f)
+                                        val blockHeight = (hourHeight * ((clippedEnd - clippedStart) / 60f)).coerceAtLeast(30.dp)
+                                        val xFraction = item.colIndex.toFloat() / item.totalCols.toFloat()
+                                        val wFraction = 1f / item.totalCols.toFloat()
+                                        val leftOffset = columnWidth * xFraction + 3.dp
+                                        val blockWidth = (columnWidth * wFraction - 6.dp).coerceAtLeast(44.dp)
+                                        val isLive = item.lesson.startEpochMs <= nowMs && item.lesson.endEpochMs > nowMs
+                                        val liveProgress = if (isLive) {
+                                            ((nowMs - item.lesson.startEpochMs).toFloat() /
+                                                (item.lesson.endEpochMs - item.lesson.startEpochMs).coerceAtLeast(1L))
+                                                .coerceIn(0f, 1f)
+                                        } else {
+                                            null
+                                        }
+                                        val remainingMinutes = if (isLive) {
+                                            ((item.lesson.endEpochMs - nowMs) / 60_000L).coerceAtLeast(1L)
+                                        } else {
+                                            null
+                                        }
+
+                                        WideTimetableLessonBlock(
                                             lesson = item.lesson,
-                                            lessonIdsWithNotes = lessonIdsWithNotes,
-                                            courseIdsWithNotes = courseIdsWithNotes,
-                                            courseNamesWithNotes = courseNamesWithNotes,
-                                        ),
-                                        liveProgress = liveProgress,
-                                        remainingMinutes = remainingMinutes,
-                                        onClick = { onLessonClick(item.lesson) },
-                                        onAddNote = onAddNote,
-                                        onOpenCourse = onOpenCourse,
-                                        modifier = Modifier
-                                            .offset(x = leftOffset, y = topDp + 1.dp)
-                                            .width(blockWidth)
-                                            .height((blockHeight - 3.dp).coerceAtLeast(28.dp)),
-                                    )
-                                }
+                                            blockWidth = blockWidth,
+                                            blockHeight = blockHeight - 3.dp,
+                                            isSelected = item.lesson.id == inspectedLessonId,
+                                            isPast = item.lesson.endEpochMs <= nowMs,
+                                            isLive = isLive,
+                                            hasNote = lessonHasNote(
+                                                lesson = item.lesson,
+                                                lessonIdsWithNotes = lessonIdsWithNotes,
+                                                courseIdsWithNotes = courseIdsWithNotes,
+                                                courseNamesWithNotes = courseNamesWithNotes,
+                                            ),
+                                            liveProgress = liveProgress,
+                                            remainingMinutes = remainingMinutes,
+                                            onClick = { onLessonClick(item.lesson) },
+                                            onAddNote = onAddNote,
+                                            onOpenCourse = onOpenCourse,
+                                            modifier = Modifier
+                                                .offset(x = leftOffset, y = topDp + 1.dp)
+                                                .width(blockWidth)
+                                                .height((blockHeight - 3.dp).coerceAtLeast(28.dp)),
+                                        )
+                                    }
 
-                                if (isNowInGrid && isToday) {
-                                    Box(
-                                        modifier = Modifier
-                                            .offset(y = nowY - 5.dp)
-                                            .fillMaxWidth()
-                                            .height(10.dp),
-                                        contentAlignment = Alignment.CenterStart,
-                                    ) {
+                                    if (isNowInGrid && isToday) {
                                         Box(
                                             modifier = Modifier
+                                                .offset(y = nowY - 5.dp)
                                                 .fillMaxWidth()
-                                                .height(1.5.dp)
-                                                .background(colors.accentRose),
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .offset(x = (-4.5).dp)
-                                                .size(9.dp)
-                                                .clip(CircleShape)
-                                                .background(colors.accentRose),
-                                        )
+                                                .height(10.dp),
+                                            contentAlignment = Alignment.CenterStart,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(1.5.dp)
+                                                    .background(colors.accentRose),
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .offset(x = (-4.5).dp)
+                                                    .size(9.dp)
+                                                    .clip(CircleShape)
+                                                    .background(colors.accentRose),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1123,7 +1119,7 @@ private fun WideTimetableLessonBlockBody(
                             lineHeight = 14.sp,
                             fontWeight = FontWeight.Bold,
                         ),
-                        maxLines = if (blockHeight >= 86.dp) 3 else 2,
+                        maxLines = if (blockHeight >= 86.dp) 3 else if (blockHeight >= 66.dp) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
