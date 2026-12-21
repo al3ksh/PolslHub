@@ -42,7 +42,6 @@ import pl.polslhub.demo.DemoModeSupport
 import pl.polslhub.demo.DemoPlatformBridge
 import pl.polslhub.demo.InMemorySecretStore
 import pl.polslhub.platform.AppIconPlatform
-import pl.polslhub.platform.AppIconVariant
 import pl.polslhub.platform.applyDesktopWindowIcon
 import pl.polslhub.platform.createDesktopWindowPainter
 import pl.polslhub.platform.loadDesktopTrayIconImage
@@ -54,19 +53,8 @@ import pl.polslhub.platform.WindowsTitleBarStyler
 import pl.polslhub.ui.ScheduleViewMode
 import pl.polslhub.ui.UsosOAuthDialogState
 import pl.polslhub.ui.components.ActiveTextFieldTracker
-import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.Dimension
-import java.awt.RenderingHints
-import java.awt.geom.Arc2D
-import java.awt.geom.Ellipse2D
-import java.awt.geom.Line2D
-import java.awt.geom.Path2D
-import java.awt.geom.RoundRectangle2D
-import java.awt.image.BufferedImage
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 private const val TEST_NOTIFICATION_ID = 1999
 private const val DEFAULT_WINDOW_WIDTH = 1220
@@ -523,180 +511,6 @@ private fun runApp(args: Array<String>) = application {
             )
         }
     }
-}
-
-private data class WindowIconColors(
-    val bg: Color,
-    val fg: Color,
-    val pivot: Color,
-    val border: Color? = null,
-)
-
-private fun windowIconColorsFor(preset: ThemePreset): WindowIconColors = when (preset) {
-    ThemePreset.LIGHT -> WindowIconColors(Color(0x1D, 0x4E, 0xD8), Color.WHITE, Color(0xF5, 0x9E, 0x0B))
-    ThemePreset.LIGHT_PEACH -> WindowIconColors(Color(0xEA, 0x58, 0x0C), Color(0xFF, 0xFB, 0xF7), Color(0xFD, 0xE0, 0x47))
-    ThemePreset.LIGHT_MINT -> WindowIconColors(Color(0x05, 0x96, 0x69), Color(0xF7, 0xFC, 0xFA), Color(0xFC, 0xD3, 0x4D))
-    ThemePreset.LIGHT_LAVENDER -> WindowIconColors(Color(0x7C, 0x3A, 0xED), Color(0xFA, 0xF8, 0xFF), Color(0xFD, 0xE0, 0x47))
-    ThemePreset.LIGHT_PAPER -> WindowIconColors(Color(0xB4, 0x53, 0x09), Color(0xFF, 0xFD, 0xF8), Color(0xFD, 0xE6, 0x8A))
-    ThemePreset.OBSIDIAN -> WindowIconColors(
-        Color(0x12, 0x16, 0x20),
-        Color(0xE2, 0xE8, 0xF0),
-        Color(0x60, 0xA5, 0xFA),
-        border = Color(0x2A, 0x33, 0x46),
-    )
-    ThemePreset.GRAPHITE -> WindowIconColors(Color(0x20, 0x20, 0x20), Color(0xF4, 0xF4, 0xF5), Color(0xD4, 0xD4, 0xD8))
-    ThemePreset.MIDNIGHT -> WindowIconColors(Color(0x0F, 0x21, 0x44), Color(0xF1, 0xF5, 0xF9), Color(0x60, 0xA5, 0xFA))
-    ThemePreset.EMERALD -> WindowIconColors(Color(0x0C, 0x29, 0x23), Color(0xEC, 0xFD, 0xF5), Color(0x34, 0xD3, 0x99))
-    ThemePreset.AMETHYST -> WindowIconColors(Color(0x1D, 0x11, 0x38), Color(0xF5, 0xF3, 0xFF), Color(0xA7, 0x8B, 0xFA))
-}
-
-internal fun renderPolslHubIconImage(
-    preset: ThemePreset,
-    size: Int,
-    variant: AppIconVariant = AppIconVariant.DEFAULT,
-): BufferedImage {
-    val palette = if (variant == AppIconVariant.DEFAULT) {
-        windowIconColorsFor(preset)
-    } else {
-        WindowIconColors(
-            Color(variant.background.toInt(), false),
-            Color(variant.gear.toInt(), false),
-            Color(variant.pivot.toInt(), false),
-        )
-    }
-    val image = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
-    val g = image.createGraphics()
-    try {
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
-        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE)
-
-        val s = size.toFloat()
-        val pad = s * 0.04f
-        val rectSize = s - pad * 2f
-        val arc = rectSize * 0.46f // 23% corner radius = 46% arc diameter
-        val squircle = RoundRectangle2D.Float(pad, pad, rectSize, rectSize, arc, arc)
-
-        g.paint = palette.bg
-        g.fill(squircle)
-
-        palette.border?.let { borderColor ->
-            val strokeW = (s * 0.028f).coerceAtLeast(1f)
-            g.paint = borderColor
-            g.stroke = BasicStroke(strokeW)
-            g.draw(squircle)
-        }
-
-        val cx = s * 0.5f
-        val cy = s * 0.5f
-        val rOuter = rectSize * 0.395f
-        val rRoot = rectSize * 0.335f
-        val rInner = rectSize * 0.255f
-        val toothHalfAngle = 6.2
-        val baseHalfAngle = 8.2
-
-        val gearPath = Path2D.Float(Path2D.WIND_EVEN_ODD)
-        for (k in 0 until 12) {
-            val centerDeg = -90.0 + k * 30.0
-            val a1 = centerDeg - baseHalfAngle
-            val a2 = centerDeg - toothHalfAngle
-            val a3 = centerDeg + toothHalfAngle
-            val a4 = centerDeg + baseHalfAngle
-
-            val p1x = cx + (rRoot * cos(a1 * PI / 180.0)).toFloat()
-            val p1y = cy + (rRoot * sin(a1 * PI / 180.0)).toFloat()
-            if (k == 0) {
-                gearPath.moveTo(p1x, p1y)
-            } else {
-                val prevEnd = centerDeg - 30.0 + baseHalfAngle
-                gearPath.append(
-                    Arc2D.Float(
-                        cx - rRoot,
-                        cy - rRoot,
-                        rRoot * 2f,
-                        rRoot * 2f,
-                        (-prevEnd).toFloat(),
-                        (-(30.0 - 2.0 * baseHalfAngle)).toFloat(),
-                        Arc2D.OPEN,
-                    ),
-                    true,
-                )
-            }
-
-            val p2x = cx + (rOuter * cos(a2 * PI / 180.0)).toFloat()
-            val p2y = cy + (rOuter * sin(a2 * PI / 180.0)).toFloat()
-            gearPath.lineTo(p2x, p2y)
-
-            gearPath.append(
-                Arc2D.Float(
-                    cx - rOuter,
-                    cy - rOuter,
-                    rOuter * 2f,
-                    rOuter * 2f,
-                    (-a2).toFloat(),
-                    (-(a3 - a2)).toFloat(),
-                    Arc2D.OPEN,
-                ),
-                true,
-            )
-
-            val p4x = cx + (rRoot * cos(a4 * PI / 180.0)).toFloat()
-            val p4y = cy + (rRoot * sin(a4 * PI / 180.0)).toFloat()
-            gearPath.lineTo(p4x, p4y)
-        }
-        gearPath.append(
-            Arc2D.Float(
-                cx - rRoot,
-                cy - rRoot,
-                rRoot * 2f,
-                rRoot * 2f,
-                (-(-90.0 + 11 * 30.0 + baseHalfAngle)).toFloat(),
-                (-(30.0 - 2.0 * baseHalfAngle)).toFloat(),
-                Arc2D.OPEN,
-            ),
-            true,
-        )
-        gearPath.closePath()
-        gearPath.append(Ellipse2D.Float(cx - rInner, cy - rInner, rInner * 2f, rInner * 2f), false)
-
-        g.paint = palette.fg
-        g.fill(gearPath)
-
-        // Subtle 60° pie wedge (12 o'clock to 2 o'clock)
-        val wedgePath = Path2D.Float().apply {
-            moveTo(cx, cy)
-            lineTo(cx, cy - rInner)
-            append(
-                Arc2D.Float(
-                    cx - rInner,
-                    cy - rInner,
-                    rInner * 2f,
-                    rInner * 2f,
-                    90f,
-                    -60f,
-                    Arc2D.OPEN,
-                ),
-                true,
-            )
-            closePath()
-        }
-        g.paint = Color(palette.fg.red, palette.fg.green, palette.fg.blue, 51)
-        g.fill(wedgePath)
-
-        // Clock hands
-        g.paint = palette.fg
-        g.stroke = BasicStroke(rectSize * 0.044f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
-        g.draw(Line2D.Float(cx, cy, cx, cy - rectSize * 0.165f))
-        g.draw(Line2D.Float(cx, cy, cx + rectSize * 0.135f, cy - rectSize * 0.075f))
-
-        // Solid accent pivot dot
-        val rPivot = rectSize * 0.042f
-        g.paint = palette.pivot
-        g.fill(Ellipse2D.Float(cx - rPivot, cy - rPivot, rPivot * 2f, rPivot * 2f))
-    } finally {
-        g.dispose()
-    }
-    return image
 }
 
 /**

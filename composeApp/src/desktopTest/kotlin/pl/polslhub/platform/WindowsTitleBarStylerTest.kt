@@ -5,7 +5,6 @@ import kotlinx.datetime.atTime
 import kotlinx.datetime.toInstant
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.model.Lesson
-import pl.polslhub.renderPolslHubIconImage
 import pl.polslhub.ui.theme.polslColorsFor
 import pl.polslhub.ui.util.DateTimeFormatters
 import kotlin.test.Test
@@ -23,16 +22,6 @@ class WindowsTitleBarStylerTest {
         WindowsTitleBarStyler.applyNativeMenuTheme(isLight = false)
         WindowsTitleBarStyler.applyNativeMenuThemeForWindow(hwnd = null, isLight = true)
         WindowsTitleBarStyler.applyNativeMenuThemeForWindow(hwnd = null, isLight = false)
-    }
-
-    @Test
-    fun windowsNativeTrayMenuInitializationAndDisposalDoNotThrow() {
-        try {
-            WindowsNativeTrayMenu.warmUpForTheme(isLight = false)
-            WindowsNativeTrayMenu.warmUpForTheme(isLight = true)
-        } finally {
-            WindowsNativeTrayMenu.dispose()
-        }
     }
 
     @Test
@@ -195,16 +184,6 @@ class WindowsTitleBarStylerTest {
         val graphite = polslColorsFor(ThemePreset.GRAPHITE)
         assertEquals(0xFFD4D4D8.toInt(), graphite.accent.toArgbCompat())
         assertEquals(0xFF111111.toInt(), graphite.onAccent.toArgbCompat())
-    }
-
-    @Test
-    fun renderPolslHubIconImageSupportsAllTenThemes() {
-        assertEquals(10, ThemePreset.entries.size)
-        for (preset in ThemePreset.entries) {
-            val image = renderPolslHubIconImage(preset, 64)
-            assertEquals(64, image.width)
-            assertEquals(64, image.height)
-        }
     }
 
     private fun androidx.compose.ui.graphics.Color.toArgbCompat(): Int {
