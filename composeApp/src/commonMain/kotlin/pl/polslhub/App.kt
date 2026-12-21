@@ -78,7 +78,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -147,7 +146,6 @@ import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.theme.PerfFlags
 import pl.polslhub.ui.theme.PolslFrostedBackdrop
 import pl.polslhub.ui.theme.PolslHubTheme
-import pl.polslhub.ui.theme.PolslShapes
 import pl.polslhub.ui.theme.floatingGlassBevel
 import pl.polslhub.ui.theme.floatingGlassSurface
 import pl.polslhub.ui.theme.frostedGlass
