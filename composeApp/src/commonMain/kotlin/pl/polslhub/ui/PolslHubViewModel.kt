@@ -83,6 +83,16 @@ enum class DeadlineFilter(val label: String) {
 /** Sections of the Settings screen that can be scrolled to on open. */
 enum class SettingsScrollTarget { PLANS }
 
+/** Top-level categories of the Settings screen. */
+enum class SettingsCategory(val title: String) {
+    ACCOUNTS("Konta"),
+    PLANS("Plany zajęć"),
+    NOTIFICATIONS("Powiadomienia"),
+    SYNC("Synchronizacja"),
+    APPEARANCE("Wygląd"),
+    ABOUT("O aplikacji"),
+}
+
 enum class GradesTab(val label: String) {
     USOS("USOS"),
     TESTS("Sprawdziany"),
@@ -156,8 +166,10 @@ data class PolslHubUiState(
     // USOS auth & config
     val isUsosLoggedIn: Boolean = false,
     val usosUserDisplayName: String? = null,
-    /** One-shot: Settings scrolls to this section when opened, then clears it. */
+    /** One-shot: Settings opens this category when navigated to via shortcut, then clears it. */
     val settingsScrollTarget: SettingsScrollTarget? = null,
+    /** Selected category inside Settings (null = overview list on phone, default pane on desktop). */
+    val settingsCategory: SettingsCategory? = null,
     val hasConsumerCredentials: Boolean = false,
     val hasConsumerOverride: Boolean = false,
     val oauthDialogState: UsosOAuthDialogState = UsosOAuthDialogState.Hidden,
@@ -567,8 +579,15 @@ class PolslHubViewModel(
     // -------------------------------------------------------------------------
 
     fun openSettingsAt(section: SettingsScrollTarget) {
+        val category = when (section) {
+            SettingsScrollTarget.PLANS -> SettingsCategory.PLANS
+        }
         selectDestination(AppDestination.SETTINGS)
-        _uiState.update { it.copy(settingsScrollTarget = section) }
+        _uiState.update { it.copy(settingsScrollTarget = section, settingsCategory = category) }
+    }
+
+    fun selectSettingsCategory(category: SettingsCategory?) {
+        _uiState.update { it.copy(settingsCategory = category) }
     }
 
     fun consumeSettingsScrollTarget() {
@@ -629,6 +648,7 @@ class PolslHubViewModel(
                 currentDestination = destination,
                 previousDestination = prevSettings,
                 previousBeforeNotes = prevNotes,
+                settingsCategory = if (destination == AppDestination.SETTINGS) current.settingsCategory else null,
             )
         }
     }
@@ -832,6 +852,8 @@ class PolslHubViewModel(
         selectDestination(destination)
         if (destination == AppDestination.GRADES) {
             resolveGradesTab(itemId, channel)?.let(::selectGradesTab)
+        } else if (destination == AppDestination.SETTINGS) {
+            resolveSettingsCategory(itemId)?.let(::selectSettingsCategory)
         }
         if (itemId.isNullOrBlank()) return
         if (!trySelectNotificationItem(_uiState.value, destination, itemId)) {
@@ -882,6 +904,29 @@ class PolslHubViewModel(
             itemId.equals(GradesTab.USOS.name, ignoreCase = true) -> GradesTab.USOS
         channel == NotificationChannelKind.TESTS -> GradesTab.TESTS
         channel == NotificationChannelKind.GRADES -> GradesTab.USOS
+        else -> null
+    }
+
+    private fun resolveSettingsCategory(itemId: String?): SettingsCategory? = when {
+        itemId.equals("accounts", ignoreCase = true) ||
+            itemId.equals("konta", ignoreCase = true) ||
+            itemId.equals(SettingsCategory.ACCOUNTS.name, ignoreCase = true) -> SettingsCategory.ACCOUNTS
+        itemId.equals("plans", ignoreCase = true) ||
+            itemId.equals("plany", ignoreCase = true) ||
+            itemId.equals(SettingsCategory.PLANS.name, ignoreCase = true) -> SettingsCategory.PLANS
+        itemId.equals("notifications", ignoreCase = true) ||
+            itemId.equals("powiadomienia", ignoreCase = true) ||
+            itemId.equals(SettingsCategory.NOTIFICATIONS.name, ignoreCase = true) -> SettingsCategory.NOTIFICATIONS
+        itemId.equals("sync", ignoreCase = true) ||
+            itemId.equals("synchronizacja", ignoreCase = true) ||
+            itemId.equals(SettingsCategory.SYNC.name, ignoreCase = true) -> SettingsCategory.SYNC
+        itemId.equals("appearance", ignoreCase = true) ||
+            itemId.equals("wyglad", ignoreCase = true) ||
+            itemId.equals("look", ignoreCase = true) ||
+            itemId.equals(SettingsCategory.APPEARANCE.name, ignoreCase = true) -> SettingsCategory.APPEARANCE
+        itemId.equals("about", ignoreCase = true) ||
+            itemId.equals("o_aplikacji", ignoreCase = true) ||
+            itemId.equals(SettingsCategory.ABOUT.name, ignoreCase = true) -> SettingsCategory.ABOUT
         else -> null
     }
 
