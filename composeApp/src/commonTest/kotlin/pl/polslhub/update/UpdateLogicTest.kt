@@ -1,7 +1,18 @@
 package pl.polslhub.update
 
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -108,5 +119,96 @@ class UpdateLogicTest {
         assertTrue(idle.copy(phase = UpdatePhase.Downloaded("x.apk")).hasPendingUpdate)
         assertFalse(idle.copy(available = null).hasPendingUpdate)
         assertFalse(idle.copy(supported = false).hasPendingUpdate)
+    }
+
+    @Test
+    fun fetchChecksumsRejectsFailedOrUntrustedAssetAndRethrowsCancellation() = runTest {
+        val msiUrl = "${base}PolslHub-1.1.0.msi"
+        val sumsUrl = "${base}SHA256SUMS.txt"
+
+        // No SHA256SUMS.txt listed -> null (keeps existing behaviour)
+        val noSumsRelease = ReleaseInfo("v1.1.0", "1.1.0", "", "https://github.com/al3ksh/PolslHub/releases/tag/v1.1.0", listOf(ReleaseAsset("PolslHub-1.1.0.msi", msiUrl, 4)))
+        val okClient = HttpClient(MockEngine { respond("ok", HttpStatusCode.OK) })
+        assertNull(UpdateChecker(okClient, "1.0.0").fetchChecksums(noSumsRelease))
+
+        // Listed SHA256SUMS.txt with HTTP 500 -> throws
+        val withSums = noSumsRelease.copy(assets = noSumsRelease.assets + ReleaseAsset(CHECKSUMS_ASSET_NAME, sumsUrl, 100))
+        val failClient = HttpClient(MockEngine { respond("err", HttpStatusCode.InternalServerError) })
+        assertFailsWith<IllegalStateException> {
+            UpdateChecker(failClient, "1.0.0").fetchChecksums(withSums)
+        }
+
+        // Listed SHA256SUMS.txt with untrusted URL -> throws
+        val untrusted = noSumsRelease.copy(assets = noSumsRelease.assets + ReleaseAsset(CHECKSUMS_ASSET_NAME, "https://evil.example.com/SHA256SUMS.txt", 100))
+        assertFailsWith<IllegalStateException> {
+            UpdateChecker(okClient, "1.0.0").fetchChecksums(untrusted)
+        }
+
+        // CancellationException is rethrown instead of swallowed
+        val cancelClient = HttpClient(MockEngine { throw CancellationException("cancelled") })
+        assertFailsWith<CancellationException> {
+            UpdateChecker(cancelClient, "1.0.0").fetchChecksums(withSums)
+        }
+    }
+
+    @Test
+    fun controllerFailsWhenListedChecksumsLackAssetLine() = runTest {
+        val msiUrl = "${base}PolslHub-1.1.0.msi"
+        val sumsUrl = "${base}SHA256SUMS.txt"
+        val releaseJson = """
+            {"tag_name":"v1.1.0","body":"Notes","html_url":"https://github.com/al3ksh/PolslHub/releases/tag/v1.1.0",
+             "assets":[
+               {"name":"PolslHub-1.1.0.msi","browser_download_url":"$msiUrl","size":4},
+               {"name":"SHA256SUMS.txt","browser_download_url":"$sumsUrl","size":100}
+             ]}
+        """.trimIndent()
+        val client = HttpClient(MockEngine { req ->
+            when (req.url.toString()) {
+                LATEST_RELEASE_URL -> respond(releaseJson, HttpStatusCode.OK)
+                sumsUrl -> respond("${"a".repeat(64)}  PolslHub-1.1.0.apk\n", HttpStatusCode.OK)
+                msiUrl -> respond(byteArrayOf(1, 2, 3, 4), HttpStatusCode.OK)
+                else -> respond("missing", HttpStatusCode.NotFound)
+            }
+        })
+        val fakeSink = object : UpdateSink {
+            override val path: String = "fake.msi"
+            override fun write(buffer: ByteArray, offset: Int, length: Int) = Unit
+            override fun close() = Unit
+            override fun sha256Hex(): String = "b".repeat(64)
+            override fun delete() = Unit
+        }
+        val fakeInstaller = object : UpdateInstaller {
+            override val installExtension: String = ".msi"
+            override fun createSink(fileName: String): UpdateSink = fakeSink
+            override fun install(path: String): InstallOutcome = InstallOutcome.Started
+        }
+        val memSettings = object : UpdateSettingsStore {
+            private val map = mutableMapOf<String, String>()
+            override fun get(key: String): String? = map[key]
+            override fun put(key: String, value: String) { map[key] = value }
+        }
+        val controller = UpdateController(
+            scope = this,
+            httpClient = client,
+            installer = fakeInstaller,
+            settings = memSettings,
+            currentVersion = "1.0.0",
+            openUrl = {},
+            clockMillis = { 1000L },
+            onMessage = { _, _ -> },
+        )
+        controller.checkNow()
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000L) {
+                controller.state.first { it.available != null && !it.isChecking }
+            }
+        }
+        controller.startDownload()
+        val phase = withContext(Dispatchers.Default) {
+            withTimeout(5_000L) {
+                controller.state.first { it.phase is UpdatePhase.Error || it.phase is UpdatePhase.Downloaded }.phase
+            }
+        }
+        assertTrue(phase is UpdatePhase.Error, "Expected Error when asset hash is missing, got $phase")
     }
 }

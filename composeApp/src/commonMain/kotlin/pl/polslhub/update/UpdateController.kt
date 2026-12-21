@@ -222,12 +222,19 @@ class UpdateController(
         }
         _state.update { it.copy(phase = UpdatePhase.Downloading(0f)) }
         val checksums = checker.fetchChecksums(release)
+        val expected = if (checksums != null) {
+            checksums[asset.name] ?: run {
+                fail("Brak sumy kontrolnej dla pliku ${asset.name} w $CHECKSUMS_ASSET_NAME.")
+                return
+            }
+        } else {
+            null
+        }
         val sink = withContext(Dispatchers.IO) { platform.createSink(asset.name) }
         var ok = false
         try {
             withContext(Dispatchers.IO) { downloadAsset(asset, sink) }
             sink.close()
-            val expected = checksums?.get(asset.name)
             if (expected != null && !expected.equals(sink.sha256Hex(), ignoreCase = true)) {
                 fail("Suma kontrolna pobranego pliku się nie zgadza.")
                 return
