@@ -108,4 +108,15 @@ class OAuth1SignerTest {
         assertFalse(headerDefaultPort.contains("super_secret_consumer_value"))
         assertTrue(headerDefaultPort.contains("""oauth_callback="polslhub%3A%2F%2Foauth""""))
     }
+
+    @Test
+    fun defaultNonceIsUniqueHexString() {
+        val signer = OAuth1Signer(timestampProvider = { 1700000000L })
+        val h1 = signer.buildAuthorizationHeader("GET", "https://usosapi.polsl.pl/x", "k", "s")
+        val h2 = signer.buildAuthorizationHeader("GET", "https://usosapi.polsl.pl/x", "k", "s")
+        val rx = Regex("""oauth_nonce="([0-9a-f]{32})"""")
+        val n1 = rx.find(h1)?.groupValues?.get(1)
+        val n2 = rx.find(h2)?.groupValues?.get(1)
+        assertTrue(n1 != null && n2 != null && n1 != n2)
+    }
 }

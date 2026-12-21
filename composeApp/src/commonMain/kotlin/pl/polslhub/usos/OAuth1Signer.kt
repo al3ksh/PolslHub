@@ -1,8 +1,8 @@
 package pl.polslhub.usos
 
+import pl.polslhub.platform.secureRandomBytes
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
-import kotlin.random.Random
 
 /**
  * Pure-Kotlin RFC 5849 OAuth 1.0a HMAC-SHA1 signer and cryptographic utilities.
@@ -431,10 +431,12 @@ class OAuth1Signer(
             kotlinx.datetime.Clock.System.now().epochSeconds
 
         private fun generateNonce(): String {
-            val chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-            return buildString(24) {
-                repeat(24) {
-                    append(chars[Random.nextInt(chars.length)])
+            val bytes = secureRandomBytes(16)
+            return buildString(bytes.size * 2) {
+                for (b in bytes) {
+                    val v = b.toInt() and 0xFF
+                    append(HEX_CHARS[v ushr 4].lowercaseChar())
+                    append(HEX_CHARS[v and 0x0F].lowercaseChar())
                 }
             }
         }

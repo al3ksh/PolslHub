@@ -1,0 +1,8 @@
+package pl.polslhub.platform
+
+import java.security.SecureRandom
+
+private val csprng = SecureRandom()
+
+internal actual fun secureRandomBytes(size: Int): ByteArray =
+    ByteArray(size).also { csprng.nextBytes(it) }

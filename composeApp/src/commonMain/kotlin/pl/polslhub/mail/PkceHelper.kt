@@ -1,9 +1,9 @@
 package pl.polslhub.mail
 
 import io.ktor.util.sha256 as ktorSha256
+import pl.polslhub.platform.secureRandomBytes
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
-import kotlin.random.Random
 
 /**
  * RFC 7636 PKCE (`S256`) helper backed by Ktor SHA-256 and stdlib unpadded Base64URL encoding.
@@ -17,7 +17,7 @@ object PkceHelper {
         require(byteLength in 32..96) {
             "PKCE verifier byteLength must be in 32..96 to produce 43..128 characters."
         }
-        return base64UrlEncode(Random.nextBytes(byteLength))
+        return base64UrlEncode(secureRandomBytes(byteLength))
     }
 
     /**
@@ -34,7 +34,7 @@ object PkceHelper {
      */
     fun generateState(byteLength: Int = 24): String {
         require(byteLength >= 16) { "OAuth state byteLength must be at least 16." }
-        return base64UrlEncode(Random.nextBytes(byteLength))
+        return base64UrlEncode(secureRandomBytes(byteLength))
     }
 
     /**
