@@ -14,7 +14,6 @@ import java.net.URLEncoder
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.Base64
-import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 
 internal enum class WindowsNotificationDelivery {
@@ -326,21 +325,12 @@ internal object WindowsToastManager {
         val xml = WindowsToastXml.buildToastXml(notification)
         val b64 = Base64.getEncoder().encodeToString(xml.toByteArray(Charsets.UTF_8))
         return runCatching {
-            val process = ProcessBuilder(buildPowerShellCommand())
-                .redirectErrorStream(true)
-                .start()
-            process.outputStream.use { out ->
-                out.write(b64.toByteArray(Charsets.US_ASCII))
-                out.flush()
-            }
-            // Drain combined stdout/stderr so PowerShell cannot block on a full pipe buffer.
-            process.inputStream.bufferedReader().use { it.readText() }
-            val finished = process.waitFor(TOAST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            if (!finished) {
-                process.destroyForcibly()
-                return false
-            }
-            process.exitValue() == 0
+            val result = runProcessWithTimeout(
+                command = buildPowerShellCommand(),
+                timeoutSeconds = TOAST_TIMEOUT_SECONDS,
+                stdinBytes = b64.toByteArray(Charsets.US_ASCII),
+            )
+            !result.timedOut && result.exitCode == 0
         }.getOrDefault(false)
     }
 }
