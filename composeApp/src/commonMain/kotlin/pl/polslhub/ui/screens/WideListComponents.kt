@@ -2,9 +2,6 @@ package pl.polslhub.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,19 +17,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -40,49 +33,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.PolslShapes
 
 /**
- * Adds desktop hover highlight, optional selected state with a left accent bar, and pointer hand
- * cursor. Intended for rows wrapped in [pl.polslhub.ui.components.LongPressMenuBox] or custom
- * clickable containers that do not use [interactiveClick].
+ * Selected state of a master list row: accent tint and a left accent bar, cut to the row shape.
+ * Hover is drawn by [pl.polslhub.ui.components.LongPressMenuBox].
  */
 @Composable
-internal fun Modifier.wideHoverRow(
-    enabled: Boolean = true,
-    selected: Boolean = false,
-    showLeftAccentBar: Boolean = selected,
-    showHandCursor: Boolean = true,
-): Modifier {
+internal fun Modifier.selectedRow(selected: Boolean): Modifier {
+    if (!selected) return this
     val colors = LocalPolslColors.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val hovered by interactionSource.collectIsHoveredAsState()
-    val bg = when {
-        selected -> colors.accent.copy(alpha = if (colors.isLight) 0.10f else 0.12f)
-        hovered && enabled -> colors.hoverFill
-        else -> Color.Transparent
-    }
-    val accentColor = colors.accent
+    val accent = colors.accent
     return this
-        .then(if (showHandCursor && enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
-        .hoverable(interactionSource = interactionSource, enabled = enabled)
-        .background(bg, RoundedCornerShape(10.dp))
-        .then(
-            if (selected && showLeftAccentBar) {
-                Modifier.clipToBounds().drawBehind {
-                    val barW = 3.dp.toPx()
-                    val insetY = 8.dp.toPx()
-                    val barH = (size.height - insetY * 2f).coerceAtLeast(0f)
-                    drawRoundRect(
-                        color = accentColor,
-                        topLeft = Offset(-barW, insetY),
-                        size = Size(barW * 2f, barH),
-                        cornerRadius = CornerRadius(barW, barW),
-                    )
-                }
-            } else {
-                Modifier
-            },
-        )
+        .clip(PolslShapes.Row)
+        .background(accent.copy(alpha = if (colors.isLight) 0.10f else 0.14f))
+        .drawBehind {
+            val barW = 3.dp.toPx()
+            val insetY = 8.dp.toPx()
+            drawRoundRect(
+                color = accent,
+                topLeft = Offset(-barW, insetY),
+                size = Size(barW * 2f, (size.height - insetY * 2f).coerceAtLeast(0f)),
+                cornerRadius = CornerRadius(barW, barW),
+            )
+        }
 }
 
 /** Quiet bordered header action button for wide screens (matches the desktop mockup). */

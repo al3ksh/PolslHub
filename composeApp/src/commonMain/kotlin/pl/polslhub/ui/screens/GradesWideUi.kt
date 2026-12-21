@@ -1,6 +1,5 @@
 package pl.polslhub.ui.screens
 
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -36,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -51,8 +49,8 @@ import pl.polslhub.ui.components.LongPressAction
 import pl.polslhub.ui.components.LongPressMenuBox
 import pl.polslhub.ui.components.ProminentCard
 import pl.polslhub.ui.components.TypeTag
-import pl.polslhub.ui.components.lightRow
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.PolslShapes
 import kotlin.math.roundToInt
 
 private const val WIDE_TNUM = "tnum"
@@ -168,13 +166,12 @@ private fun WideSectionHeaderRow(
         actions = actions,
         onClick = onToggle,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
+        shape = PolslShapes.Row,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .wideHoverRow(enabled = true, showHandCursor = true)
-                .padding(horizontal = 4.dp, vertical = 14.dp),
+                .padding(horizontal = PolslShapes.RowInset, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -204,7 +201,7 @@ internal fun WideUsosTermSection(
         wideToggleAction(isExpanded, onToggle),
         avg?.let { wideCopyAction("Kopiuj średnią", "${group.label}: $it") },
     )
-    Column(modifier = Modifier.fillMaxWidth().lightRow(hairline = true)) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         WideSectionHeaderRow(
             expanded = isExpanded,
             chevronLabel = "wide_usos_term_chevron",
@@ -261,8 +258,8 @@ internal fun WideUsosTermSection(
         )
         AnimatedVisibility(visible = isExpanded, enter = WideEnterAnim, exit = WideExitAnim) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                group.grades.forEachIndexed { idx, grade ->
-                    WideUsosGradeRow(grade = grade, hairline = idx < group.grades.lastIndex)
+                group.grades.forEach { grade ->
+                    WideUsosGradeRow(grade = grade)
                 }
                 Spacer(Modifier.height(4.dp))
             }
@@ -271,7 +268,7 @@ internal fun WideUsosTermSection(
 }
 
 @Composable
-private fun WideUsosGradeRow(grade: UsosGrade, hairline: Boolean) {
+private fun WideUsosGradeRow(grade: UsosGrade) {
     val colors = LocalPolslColors.current
     val actions = listOf(
         wideCopyAction("Kopiuj ocenę", "${grade.courseName}: ${grade.valueSymbol}"),
@@ -280,15 +277,14 @@ private fun WideUsosGradeRow(grade: UsosGrade, hairline: Boolean) {
     LongPressMenuBox(
         actions = actions,
         onClick = {},
-        modifier = Modifier.fillMaxWidth().padding(start = 28.dp).lightRow(hairline),
-        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 28.dp),
+        shape = PolslShapes.Row,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .wideHoverRow(enabled = true, showHandCursor = false)
                 .then(if (grade.isNew) Modifier.background(colors.accent.copy(alpha = 0.06f)) else Modifier)
-                .padding(horizontal = 4.dp, vertical = 11.dp),
+                .padding(horizontal = PolslShapes.RowInset, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -369,7 +365,7 @@ internal fun WideTestRootSection(
         wideToggleAction(isExpanded, onToggle),
         points?.let { wideCopyAction("Kopiuj punkty", "${group.courseName}: $it") },
     )
-    Column(modifier = Modifier.fillMaxWidth().lightRow(hairline = true)) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         WideSectionHeaderRow(
             expanded = isExpanded,
             chevronLabel = "wide_usos_test_chevron",
@@ -429,8 +425,8 @@ internal fun WideTestRootSection(
                         modifier = Modifier.padding(start = 32.dp, bottom = 12.dp),
                     )
                 } else {
-                    group.items.forEachIndexed { idx, item ->
-                        WideTestNodeRow(item = item, hairline = idx < group.items.lastIndex)
+                    group.items.forEach { item ->
+                        WideTestNodeRow(item = item)
                     }
                     Spacer(Modifier.height(4.dp))
                 }
@@ -440,7 +436,7 @@ internal fun WideTestRootSection(
 }
 
 @Composable
-private fun WideTestNodeRow(item: IndentedTestNode, hairline: Boolean) {
+private fun WideTestNodeRow(item: IndentedTestNode) {
     val colors = LocalPolslColors.current
     val node = item.node
     val isFolder = node.nodeType == "folder"
@@ -460,15 +456,13 @@ private fun WideTestNodeRow(item: IndentedTestNode, hairline: Boolean) {
         onClick = {},
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = (28 + item.depth.coerceIn(0, 4) * 14).dp)
-            .lightRow(hairline),
-        shape = RectangleShape,
+            .padding(start = (28 + item.depth.coerceIn(0, 4) * 14).dp),
+        shape = PolslShapes.Row,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .wideHoverRow(enabled = true, showHandCursor = false)
-                .padding(horizontal = 4.dp, vertical = 10.dp),
+                .padding(horizontal = PolslShapes.RowInset, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -541,7 +535,7 @@ internal fun WideMoodleCourseSection(
         group.totalDisplay?.let { wideCopyAction("Kopiuj sumę", "${group.courseName}: $it") },
         wideCopyAction("Kopiuj nazwę kursu", group.courseName),
     )
-    Column(modifier = Modifier.fillMaxWidth().lightRow(hairline = true)) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         WideSectionHeaderRow(
             expanded = isExpanded,
             chevronLabel = "wide_moodle_course_chevron",
@@ -586,8 +580,8 @@ internal fun WideMoodleCourseSection(
         )
         AnimatedVisibility(visible = isExpanded, enter = WideEnterAnim, exit = WideExitAnim) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                group.items.forEachIndexed { idx, grade ->
-                    WideMoodleGradeRow(grade = grade, hairline = idx < group.items.lastIndex)
+                group.items.forEach { grade ->
+                    WideMoodleGradeRow(grade = grade)
                 }
                 Spacer(Modifier.height(4.dp))
             }
@@ -596,7 +590,7 @@ internal fun WideMoodleCourseSection(
 }
 
 @Composable
-private fun WideMoodleGradeRow(grade: MoodleGrade, hairline: Boolean) {
+private fun WideMoodleGradeRow(grade: MoodleGrade) {
     val colors = LocalPolslColors.current
     val display = formatMoodleGradeDisplay(grade).plComma()
     val isTotal = isMoodleCourseTotalRow(grade.itemName)
@@ -607,14 +601,13 @@ private fun WideMoodleGradeRow(grade: MoodleGrade, hairline: Boolean) {
             wideCopyAction("Kopiuj nazwę", name),
         ),
         onClick = {},
-        modifier = Modifier.fillMaxWidth().padding(start = 28.dp).lightRow(hairline),
-        shape = RectangleShape,
+        modifier = Modifier.fillMaxWidth().padding(start = 28.dp),
+        shape = PolslShapes.Row,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .wideHoverRow(enabled = true, showHandCursor = false)
-                .padding(horizontal = 4.dp, vertical = 11.dp),
+                .padding(horizontal = PolslShapes.RowInset, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {

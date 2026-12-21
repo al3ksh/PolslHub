@@ -1,8 +1,6 @@
 package pl.polslhub.ui.screens
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.StickyNote2
@@ -42,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -69,6 +64,7 @@ import pl.polslhub.ui.components.shortTeachers
 import pl.polslhub.ui.components.typeTagLabel
 import pl.polslhub.ui.theme.LocalBottomChromePadding
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.PolslShapes
 import pl.polslhub.ui.util.DateTimeFormatters
 
 private val TIME_COL = 44.dp
@@ -387,7 +383,7 @@ private fun LessonLine(
     val actions = remember(lesson.id, copyable, onOpenCourse != null) {
         lessonLongPressActions(lesson, onAddNote, onOpenCourse, clipboard)
     }
-    val shape = RoundedCornerShape(if (kind == LineKind.NEXT) 20.dp else 16.dp)
+    val shape = if (kind == LineKind.NEXT) RoundedCornerShape(20.dp) else PolslShapes.Row
     val location = shortLocation(lesson.room, lesson.building)
     val teachers = shortTeachers(lesson.lecturers)
 
@@ -406,7 +402,7 @@ private fun LessonLine(
                 )
             },
         ) {
-            LongPressMenuBox(actions = actions, onClick = { onClick(lesson) }, shape = RoundedCornerShape(12.dp)) {
+            LongPressMenuBox(actions = actions, onClick = { onClick(lesson) }) {
                 Text(
                     text = listOf(lesson.courseName, typeTagLabel(lesson.classType), location)
                         .filter { it.isNotBlank() }.joinToString(" · "),
@@ -417,7 +413,7 @@ private fun LessonLine(
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = 0.55f }.padding(vertical = 5.dp, horizontal = 4.dp),
+                    modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = 0.55f }.padding(vertical = 5.dp, horizontal = PolslShapes.RowInset),
                 )
             }
         }
@@ -537,7 +533,7 @@ private fun LessonLine(
             },
         ) {
             LongPressMenuBox(actions = actions, onClick = { onClick(lesson) }, shape = shape, modifier = Modifier.padding(vertical = 2.dp)) {
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = PolslShapes.RowInset, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.Top) {
                         Text(
                             text = lesson.courseName,

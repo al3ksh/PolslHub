@@ -633,7 +633,7 @@ private fun FeatureRow(index: Int, icon: ImageVector, title: String, text: Strin
         modifier = Modifier
             .reveal(index)
             .fillMaxWidth()
-            .lightRow(hairline)
+            .lightRow(hairline, inset = 0.dp)
             .padding(vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -658,7 +658,7 @@ private fun FeatureRow(index: Int, icon: ImageVector, title: String, text: Strin
 private fun NumberedRow(index: Int, number: Int, text: String, hairline: Boolean = true) {
     val colors = LocalPolslColors.current
     Row(
-        modifier = Modifier.reveal(index).fillMaxWidth().lightRow(hairline).padding(vertical = 12.dp),
+        modifier = Modifier.reveal(index).fillMaxWidth().lightRow(hairline, inset = 0.dp).padding(vertical = 12.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -707,7 +707,7 @@ private fun ConnectedBadge(title: String, detail: String?) {
 private fun SummaryRow(index: Int, label: String, value: String, ok: Boolean, hairline: Boolean = true) {
     val colors = LocalPolslColors.current
     Row(
-        modifier = Modifier.reveal(index).fillMaxWidth().lightRow(hairline).padding(vertical = 13.dp),
+        modifier = Modifier.reveal(index).fillMaxWidth().lightRow(hairline, inset = 0.dp).padding(vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

@@ -119,7 +119,7 @@ internal fun SettingsRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 58.dp)
-            .interactiveClick(enabled = enabled, onClick = onClick)
+            .interactiveClick(enabled = enabled, highlightInset = 5.dp, onClick = onClick)
             .padding(PaddingValues(horizontal = 16.dp, vertical = 12.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -285,7 +285,7 @@ internal fun SettingsActionLinkRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .interactiveClick(enabled = enabled && !isLoading, onClick = onClick)
+            .interactiveClick(enabled = enabled && !isLoading, highlightInset = 5.dp, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

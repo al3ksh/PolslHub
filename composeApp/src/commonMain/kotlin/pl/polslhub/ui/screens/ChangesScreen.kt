@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DoneAll
@@ -61,6 +60,7 @@ import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.components.lightRow
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.PolslShapes
 import pl.polslhub.ui.util.DateTimeFormatters
 
 private val changeJsonParser = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -380,14 +380,12 @@ private fun NotificationRow(
         NotificationFilter.MAIL -> colors.accentBlue
         NotificationFilter.ALL -> colors.accent
     }
-    val rowShape = RoundedCornerShape(if (isWide) 10.dp else 12.dp)
     Column(modifier = Modifier.fillMaxWidth().lightRow(hairline && !isWide)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(rowShape)
                 .interactiveClick(onClick = onClick)
-                .padding(horizontal = if (isWide) 10.dp else 4.dp, vertical = 12.dp),
+                .padding(horizontal = PolslShapes.RowInset, vertical = 12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -453,19 +451,17 @@ private fun ChangeRow(
             LongPressAction("Oznacz jako przeczytane", Icons.Outlined.DoneAll, onClick = onMarkSeen),
         )
     }
-    val rowShape = RoundedCornerShape(if (isWide) 10.dp else 12.dp)
     Column(modifier = Modifier.fillMaxWidth().lightRow(hairline && !isWide)) {
         LongPressMenuBox(
             actions = actions,
             onClick = { if (!change.seen) onMarkSeen() },
             modifier = Modifier.fillMaxWidth(),
-            shape = rowShape,
+            shape = PolslShapes.Row,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(rowShape)
-                    .padding(horizontal = if (isWide) 10.dp else 4.dp, vertical = 12.dp),
+                    .padding(horizontal = PolslShapes.RowInset, vertical = 12.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

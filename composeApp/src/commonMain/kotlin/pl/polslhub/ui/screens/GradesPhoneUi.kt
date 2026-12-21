@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.outlined.Login
@@ -47,7 +46,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -71,6 +69,7 @@ import pl.polslhub.ui.components.TypeTag
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.components.lightRow
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.PolslShapes
 import kotlin.math.roundToInt
 
 private val TNUM = "tnum"
@@ -449,10 +448,10 @@ private fun SectionHeaderRow(
         actions = actions,
         onClick = onToggle,
         modifier = Modifier.fillMaxWidth(),
-        shape = RectangleShape,
+        shape = PolslShapes.Row,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = PolslShapes.RowInset, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ChevronToggle(expanded, chevronLabel)
@@ -576,14 +575,14 @@ private fun UsosGradeRow(grade: UsosGrade, hairline: Boolean) {
         actions = actions,
         onClick = {},
         modifier = Modifier.fillMaxWidth().padding(start = 18.dp).lightRow(hairline),
-        shape = RectangleShape,
+        shape = PolslShapes.Row,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
                     if (grade.isNew) {
-                        Modifier.clip(RoundedCornerShape(10.dp)).background(colors.accent.copy(alpha = 0.06f))
+                        Modifier.background(colors.accent.copy(alpha = 0.06f))
                     } else {
                         Modifier
                     },
@@ -748,10 +747,10 @@ private fun TestNodeRow(item: IndentedTestNode, hairline: Boolean) {
             .fillMaxWidth()
             .padding(start = (26 + item.depth.coerceIn(0, 4) * 14).dp)
             .lightRow(hairline),
-        shape = RectangleShape,
+        shape = PolslShapes.Row,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = PolslShapes.RowInset, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -889,10 +888,10 @@ private fun MoodleGradeRow(grade: MoodleGrade, hairline: Boolean) {
         ),
         onClick = {},
         modifier = Modifier.fillMaxWidth().padding(start = 26.dp).lightRow(hairline),
-        shape = RectangleShape,
+        shape = PolslShapes.Row,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 11.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = PolslShapes.RowInset, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {

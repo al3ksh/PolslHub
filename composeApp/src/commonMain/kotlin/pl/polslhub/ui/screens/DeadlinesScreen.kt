@@ -34,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
@@ -55,8 +54,8 @@ import pl.polslhub.ui.components.ProminentCard
 import pl.polslhub.ui.components.SkeletonCardList
 import pl.polslhub.ui.components.SubtleSegmentSwitch
 import pl.polslhub.ui.components.TypeTag
-import pl.polslhub.app.ThemePreset
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.PolslShapes
 import pl.polslhub.ui.util.DateTimeFormatters
 import pl.polslhub.ui.util.rememberMinuteTickerMs
 
@@ -405,7 +404,6 @@ private fun DeadlineHero(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (isWide) Modifier.wideHoverRow(enabled = true, showHandCursor = true) else Modifier)
                     .padding(18.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -484,14 +482,13 @@ private fun DeadlineRow(
         actions = assignmentActions(assignment, onClick, allowExternalOpen = allowExternalOpen),
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = if (isWide) RoundedCornerShape(10.dp) else RoundedCornerShape(14.dp),
+        shape = PolslShapes.Row,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (isWide) Modifier.wideHoverRow(enabled = true, showHandCursor = true) else Modifier)
                 .alpha(if (done) 0.5f else 1f)
-                .padding(horizontal = 4.dp, vertical = 11.dp),
+                .padding(horizontal = PolslShapes.RowInset, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

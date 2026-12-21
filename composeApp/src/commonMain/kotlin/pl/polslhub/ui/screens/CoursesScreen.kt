@@ -78,7 +78,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -91,7 +90,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -108,7 +106,6 @@ import pl.polslhub.ui.components.EmptyState
 import pl.polslhub.ui.components.SubtleSearchField
 import pl.polslhub.ui.components.GlassGroupCard
 import pl.polslhub.ui.components.GlassHeader
-import pl.polslhub.ui.components.SegmentedPillBar
 import pl.polslhub.ui.components.SubtleSegmentSwitch
 import pl.polslhub.ui.components.GlassIconButton
 import pl.polslhub.ui.components.GlassPill
@@ -130,6 +127,7 @@ import androidx.compose.ui.unit.sp
 import pl.polslhub.ui.util.rememberPersistedSections
 import pl.polslhub.ui.theme.LocalCompactTopEndReserve
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.PolslShapes
 import pl.polslhub.ui.theme.PolslColors
 import pl.polslhub.ui.util.DateTimeFormatters
 import pl.polslhub.ui.components.OverlayModalBottomSheet
@@ -470,12 +468,12 @@ private fun PhoneCourseRow(
         actions = actions,
         onClick = { onSelectCourse(course) },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = PolslShapes.Row,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 13.dp),
+                .padding(horizontal = PolslShapes.RowInset, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -904,7 +902,7 @@ private fun CourseDetailView(
                             ModuleContentRow(
                                 mod = mod,
                                 downloadingIds = downloadingIds,
-                                horizontalPadding = 4.dp,
+                                horizontalPadding = PolslShapes.RowInset,
                                 phone = true,
                                 onDownloadFile = onDownloadFile,
                                 onOpenUrl = onOpenUrl,
@@ -1120,7 +1118,7 @@ private fun CourseSectionAccordionCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .interactiveClick(onClick = onToggle)
+                .interactiveClick(highlightInset = 5.dp, onClick = onToggle)
                 .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1243,9 +1241,8 @@ private fun PhoneSectionHeader(
         modifier = modifier
             .fillMaxWidth()
             .padding(top = 14.dp)
-            .clip(RoundedCornerShape(10.dp))
             .interactiveClick(onClick = onToggle)
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .padding(horizontal = PolslShapes.RowInset, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -1339,16 +1336,6 @@ internal fun ModuleFlatRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (wideHover) {
-                    Modifier.wideHoverRow(
-                        enabled = true,
-                        showHandCursor = safeUrl != null || hasFile,
-                    )
-                } else {
-                    Modifier
-                },
-            )
             .padding(horizontal = horizontalPadding, vertical = 11.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -1525,7 +1512,7 @@ internal fun ModuleFlatRow(
         LongPressMenuBox(
             actions = actions,
             onClick = { if (safeUrl != null) onOpenUrl(safeUrl) else if (hasFile) onDownload() },
-            shape = RoundedCornerShape(10.dp),
+            shape = PolslShapes.Row,
         ) { rowContent() }
     } else {
         rowContent()

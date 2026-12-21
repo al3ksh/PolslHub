@@ -79,12 +79,14 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.PolslShapes
 
 // ---------------------------------------------------------------------------------------------
 // Shared building blocks of the "calm" redesign (phase 1: Plan). Reusable by the other screens.
@@ -278,16 +280,20 @@ fun ProminentCard(
     ) { content() }
 }
 
-/** Lightweight list row look: no shadow, optional hairline along the bottom edge. */
+/**
+ * Lightweight list row look: no shadow, optional hairline along the bottom edge. The hairline starts at
+ * the row content ([inset]) so it never runs into the rounded corners of a row highlight. Rows that react
+ * to hover on wide screens have no hairline: under a highlight it reads as a second border.
+ */
 @Composable
-fun Modifier.lightRow(hairline: Boolean = false): Modifier {
+fun Modifier.lightRow(hairline: Boolean = false, inset: Dp = PolslShapes.RowInset): Modifier {
     if (!hairline) return this
     val color = LocalPolslColors.current.divider
     return this.drawBehind {
         drawLine(
             color = color,
-            start = Offset(0f, size.height),
-            end = Offset(size.width, size.height),
+            start = Offset(inset.toPx(), size.height),
+            end = Offset(size.width - inset.toPx(), size.height),
             strokeWidth = 1f,
         )
     }
@@ -314,8 +320,9 @@ data class LongPressAction(
 /**
  * Wraps [content] so that:
  *  - tap -> [onClick];
- *  - long press (touch / mouse) or right click (desktop) -> haptic LongPress, the content scales up
- *    slightly and a rounded popup menu with [actions] opens anchored to the content.
+ *  - long press (touch / mouse) or right click (desktop) -> haptic LongPress, the content is pressed
+ *    in slightly (never past its own bounds) and a rounded popup menu with [actions] opens anchored to the content.
+ * The hover and open highlights are drawn only here, in [shape]; [content] must not add its own.
  * Empty [actions] degrades to a plain clickable with hover + hand cursor.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -324,7 +331,7 @@ fun LongPressMenuBox(
     actions: List<LongPressAction>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(16.dp),
+    shape: Shape = PolslShapes.Row,
     content: @Composable () -> Unit,
 ) {
     val colors = LocalPolslColors.current
@@ -334,8 +341,8 @@ fun LongPressMenuBox(
     var menuOffset by remember { mutableStateOf(DpOffset(24.dp, 0.dp)) }
     var boxHeightPx by remember { mutableStateOf(0) }
     val scale = animateFloatAsState(
-        targetValue = if (expanded) 1.025f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        targetValue = if (expanded) 0.985f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "lpScale",
     )
     val interaction = remember { MutableInteractionSource() }

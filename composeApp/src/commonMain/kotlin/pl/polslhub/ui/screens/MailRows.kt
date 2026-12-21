@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AttachFile
@@ -28,7 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +38,7 @@ import pl.polslhub.ui.components.LongPressAction
 import pl.polslhub.ui.components.LongPressMenuBox
 import pl.polslhub.ui.components.lightRow
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.PolslShapes
 import pl.polslhub.ui.util.DateTimeFormatters
 
 internal fun unreadLabel(n: Int): String = when {
@@ -197,29 +196,20 @@ internal fun MailMessageListRow(
             )
         }
     }
-    val rowShape = if (isWide) RectangleShape else RoundedCornerShape(14.dp)
     LongPressMenuBox(
         actions = actions,
         onClick = onClick,
-        shape = rowShape,
-        modifier = Modifier.fillMaxWidth(),
+        shape = PolslShapes.Row,
+        modifier = if (isWide) Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 2.dp) else Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(
-                    if (isWide) {
-                        Modifier.wideHoverRow(enabled = true, selected = selected, showHandCursor = true)
-                    } else if (selected) {
-                        Modifier.background(colors.glassActivePillTint)
-                    } else {
-                        Modifier
-                    },
-                )
-                .lightRow(hairline)
+                .selectedRow(selected)
+                .lightRow(hairline && !isWide)
                 .padding(
-                    start = if (isWide) 28.dp else 6.dp,
-                    end = if (isWide) 16.dp else 6.dp,
+                    start = if (isWide) 12.dp else PolslShapes.RowInset,
+                    end = if (isWide) 8.dp else PolslShapes.RowInset,
                     top = if (isWide) 12.dp else 11.dp,
                     bottom = if (isWide) 12.dp else 11.dp,
                 ),

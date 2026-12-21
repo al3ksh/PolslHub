@@ -37,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -61,9 +60,9 @@ import pl.polslhub.ui.components.LongPressMenuBox
 import pl.polslhub.ui.components.SkeletonCardList
 import pl.polslhub.ui.components.TypeTag
 import pl.polslhub.ui.components.interactiveClick
-import pl.polslhub.ui.components.lightRow
 import pl.polslhub.ui.util.rememberPersistedSections
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.PolslShapes
 
 /**
  * Wide-screen master-detail layout for Kursy (item 11): course list on the left with hairline
@@ -275,15 +274,14 @@ private fun WideCourseMasterRow(
     LongPressMenuBox(
         actions = actions,
         onClick = onSelect,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RectangleShape,
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 2.dp),
+        shape = PolslShapes.Row,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .wideHoverRow(enabled = true, selected = selected, showHandCursor = true)
-                .lightRow(hairline = true)
-                .padding(start = 28.dp, end = 16.dp, top = 11.dp, bottom = 11.dp),
+                .selectedRow(selected)
+                .padding(start = 12.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
         ) {
             Text(
                 text = course.fullName,
@@ -456,7 +454,7 @@ private fun WideCourseDetailPane(
                                     ModuleFlatRow(
                                         module = mod,
                                         isDownloading = mod.id in downloadingIds,
-                                        horizontalPadding = 4.dp,
+                                        horizontalPadding = PolslShapes.RowInset,
                                         onDownload = { onDownloadFile(mod) },
                                         onOpenUrl = onOpenUrl,
                                         phone = false,
@@ -486,8 +484,7 @@ private fun WideSectionHeader(
             .fillMaxWidth()
             .padding(top = 14.dp)
             .interactiveClick(onClick = onToggle)
-            .lightRow(hairline = true)
-            .padding(horizontal = 2.dp, vertical = 9.dp),
+            .padding(horizontal = PolslShapes.RowInset, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(

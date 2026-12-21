@@ -195,6 +195,10 @@ val LocalBottomChromePadding = compositionLocalOf { 0.dp }
 
 object PolslShapes {
     val Card: Shape = RoundedCornerShape(22.dp)
+    /** Hover, press and selection highlight of every list row. */
+    val Row: Shape = RoundedCornerShape(12.dp)
+    /** Distance from the edge of a row highlight to the row content. */
+    val RowInset = 10.dp
     val InnerCard: Shape = RoundedCornerShape(16.dp)
     val Hero: Shape = RoundedCornerShape(24.dp)
     val Pill: Shape = CircleShape

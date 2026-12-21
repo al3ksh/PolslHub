@@ -35,7 +35,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import pl.polslhub.model.StudentNote
 import pl.polslhub.ui.components.LongPressAction
@@ -44,6 +43,7 @@ import pl.polslhub.ui.components.ProminentCard
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.components.lightRow
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.PolslShapes
 import pl.polslhub.ui.util.DateTimeFormatters
 
 internal class NoteGroup(
@@ -119,19 +119,6 @@ internal fun courseColor(name: String?): Color {
 
 private val Tabular = TextStyle(fontFeatureSettings = "tnum")
 
-private fun Modifier.selectedLeftAccentBar(color: Color, insetY: Dp = 8.dp): Modifier =
-    drawBehind {
-        val barW = 3.dp.toPx()
-        val insetPx = insetY.toPx()
-        val barH = (size.height - insetPx * 2f).coerceAtLeast(0f)
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(-barW, insetPx),
-            size = Size(barW * 2f, barH),
-            cornerRadius = CornerRadius(barW, barW),
-        )
-    }
-
 /** Light list row: title, one/two line preview, subject with colour dot, relative date. No card. */
 @Composable
 internal fun NoteRow(
@@ -142,19 +129,18 @@ internal fun NoteRow(
     enableHover: Boolean = false,
     selected: Boolean = false,
 ) {
-    val colors = LocalPolslColors.current
     if (!enableHover) {
         LongPressMenuBox(
             actions = actions,
             onClick = onOpen,
             modifier = modifier,
-            shape = RoundedCornerShape(12.dp),
+            shape = PolslShapes.Row,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .lightRow(hairline = true)
-                    .padding(horizontal = 4.dp, vertical = 12.dp),
+                    .padding(horizontal = PolslShapes.RowInset, vertical = 12.dp),
             ) {
                 NoteRowContent(note = note, selected = false)
             }
@@ -162,28 +148,18 @@ internal fun NoteRow(
         return
     }
 
-    val rowShape = RoundedCornerShape(10.dp)
-    val selectedBg = colors.accent.copy(alpha = if (colors.isLight) 0.10f else 0.14f)
-    val accentColor = colors.accent
     // The hover/selection tile is rounded, so a hairline under it would read as a second border.
     Column(modifier = modifier) {
         LongPressMenuBox(
             actions = actions,
             onClick = onOpen,
             modifier = Modifier.fillMaxWidth(),
-            shape = rowShape,
+            shape = PolslShapes.Row,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(rowShape)
-                    .then(
-                        if (selected) {
-                            Modifier.background(selectedBg).selectedLeftAccentBar(accentColor)
-                        } else {
-                            Modifier
-                        },
-                    )
+                    .selectedRow(selected)
                     .padding(start = 12.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
             ) {
                 NoteRowContent(note = note, selected = selected)

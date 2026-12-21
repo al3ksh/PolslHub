@@ -81,9 +81,9 @@ import pl.polslhub.ui.components.LargeTitleHeader
 import pl.polslhub.ui.components.SubtleSegmentSwitch
 import pl.polslhub.ui.components.SkeletonCardList
 import pl.polslhub.ui.components.interactiveClick
-import pl.polslhub.ui.components.lightRow
 import pl.polslhub.ui.util.rememberPersistedSections
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.ui.theme.PolslShapes
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -545,8 +545,8 @@ internal fun WhatIfSimulatorCard(grades: List<UsosGrade>, flat: Boolean = false)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .interactiveClick { expanded = !expanded }
-                .padding(horizontal = if (flat) 4.dp else 16.dp, vertical = 14.dp),
+                .interactiveClick(highlightInset = if (flat) 0.dp else 5.dp) { expanded = !expanded }
+                .padding(horizontal = if (flat) PolslShapes.RowInset else 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -604,7 +604,7 @@ internal fun WhatIfSimulatorCard(grades: List<UsosGrade>, flat: Boolean = false)
             exit = shrinkVertically(animationSpec = tween(160, easing = FastOutSlowInEasing)) + fadeOut(tween(110)),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = if (flat) 4.dp else 16.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = if (flat) PolslShapes.RowInset else 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 HairlineDivider()
@@ -815,7 +815,7 @@ internal fun WhatIfSimulatorCard(grades: List<UsosGrade>, flat: Boolean = false)
         }
     }
     if (flat) {
-        Column(modifier = Modifier.fillMaxWidth().lightRow(hairline = true)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             simulatorBody()
         }
     } else {

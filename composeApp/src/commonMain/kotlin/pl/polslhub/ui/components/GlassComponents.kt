@@ -1,5 +1,8 @@
 package pl.polslhub.ui.components
 
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -204,9 +207,20 @@ fun lessonStyleFor(classType: String?, isLight: Boolean = false): LessonTypeStyl
     }
 }
 
+/** Rounded highlight behind a row or button. Containers with a rounder clip still cut it to their own shape. */
+private fun Modifier.rowHighlight(color: Color, inset: Dp): Modifier = drawBehind {
+    val outline = PolslShapes.Row.createOutline(
+        Size((size.width - inset.toPx() * 2f).coerceAtLeast(0f), (size.height - inset.toPx() * 2f).coerceAtLeast(0f)),
+        layoutDirection,
+        this,
+    )
+    translate(inset.toPx(), inset.toPx()) { drawOutline(outline, color) }
+}
+
 @Composable
 fun Modifier.interactiveClick(
     enabled: Boolean = true,
+    highlightInset: Dp = 0.dp,
     onClick: (() -> Unit)?,
 ): Modifier {
     if (onClick == null) return this
@@ -216,7 +230,7 @@ fun Modifier.interactiveClick(
     return this
         .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
         .hoverable(interactionSource = interactionSource, enabled = enabled)
-        .then(if (hovered && enabled) Modifier.background(colors.hoverFill) else Modifier)
+        .then(if (hovered && enabled) Modifier.rowHighlight(colors.hoverFill, highlightInset) else Modifier)
         .clickable(
             interactionSource = interactionSource,
             indication = null,
