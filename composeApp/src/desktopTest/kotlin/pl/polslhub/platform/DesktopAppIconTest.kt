@@ -24,32 +24,32 @@ class DesktopAppIconTest {
     @Test
     fun exactlyFourIconsInRequiredOrder() {
         assertEquals(
-            listOf("Czarna", "Biała", "Klasyczna", "Ciemna"),
+            listOf("Klasyczna", "Czarna", "Biała", "Ciemna"),
             AppIconVariant.entries.map { it.label },
         )
         assertEquals(
-            listOf(AppIconVariant.DEFAULT, AppIconVariant.WHITE, AppIconVariant.CLASSIC, AppIconVariant.DARK),
+            listOf(AppIconVariant.DEFAULT, AppIconVariant.BLACK, AppIconVariant.WHITE, AppIconVariant.DARK),
             AppIconVariant.entries,
         )
-        assertTrue(AppIconVariant.DEFAULT.isMonochrome)
+        assertFalse(AppIconVariant.DEFAULT.isMonochrome)
+        assertTrue(AppIconVariant.BLACK.isMonochrome)
         assertTrue(AppIconVariant.WHITE.isMonochrome)
-        assertFalse(AppIconVariant.CLASSIC.isMonochrome)
         assertFalse(AppIconVariant.DARK.isMonochrome)
     }
 
     @Test
     fun storedIdAndAliasMigrationMappingsCoverEveryCase() {
-        // Missing, blank, default, and unknown map to black (DEFAULT).
+        // Missing, blank, default, and unknown keep the classic navy icon (DEFAULT).
         assertEquals(AppIconVariant.DEFAULT, AppIconVariant.fromId(null))
         assertEquals(AppIconVariant.DEFAULT, AppIconVariant.fromId(""))
         assertEquals(AppIconVariant.DEFAULT, AppIconVariant.fromId("   "))
         assertEquals(AppIconVariant.DEFAULT, AppIconVariant.fromId("default"))
-        assertEquals(AppIconVariant.DEFAULT, AppIconVariant.fromId("black"))
+        assertEquals(AppIconVariant.BLACK, AppIconVariant.fromId("black"))
         assertEquals(AppIconVariant.DEFAULT, AppIconVariant.fromId("unknown_id"))
 
         // Kept live ids.
         assertEquals(AppIconVariant.WHITE, AppIconVariant.fromId("white"))
-        assertEquals(AppIconVariant.CLASSIC, AppIconVariant.fromId("classic"))
+        assertEquals(AppIconVariant.DEFAULT, AppIconVariant.fromId("classic"))
         assertEquals(AppIconVariant.DARK, AppIconVariant.fromId("dark"))
 
         // Retired ids map to the matching kept icon.
@@ -63,7 +63,7 @@ class DesktopAppIconTest {
         assertEquals(AppIconVariant.DEFAULT, AppIconVariant.migrateEnabledAlias("IconUnknown"))
         assertEquals(AppIconVariant.DEFAULT, AppIconVariant.migrateEnabledAlias("IconDefault"))
         assertEquals(AppIconVariant.WHITE, AppIconVariant.migrateEnabledAlias("IconWhite"))
-        assertEquals(AppIconVariant.CLASSIC, AppIconVariant.migrateEnabledAlias("IconClassic"))
+        assertEquals(AppIconVariant.BLACK, AppIconVariant.migrateEnabledAlias("IconBlack"))
         assertEquals(AppIconVariant.DARK, AppIconVariant.migrateEnabledAlias("IconDark"))
         assertEquals(AppIconVariant.WHITE, AppIconVariant.migrateEnabledAlias("IconMinimal"))
         assertEquals(AppIconVariant.DEFAULT, AppIconVariant.migrateEnabledAlias("IconEmerald"))
@@ -76,7 +76,7 @@ class DesktopAppIconTest {
         assertTrue(AppIconVariant.isRetiredAlias("IconPeach"))
         assertFalse(AppIconVariant.isRetiredAlias("IconDefault"))
         assertFalse(AppIconVariant.isRetiredAlias("IconWhite"))
-        assertFalse(AppIconVariant.isRetiredAlias("IconClassic"))
+        assertFalse(AppIconVariant.isRetiredAlias("IconBlack"))
         assertFalse(AppIconVariant.isRetiredAlias("IconDark"))
         assertEquals(8, AppIconVariant.allAliasNames.toSet().size)
     }
@@ -106,7 +106,7 @@ class DesktopAppIconTest {
 
         assertEquals(AppIconVariant.DEFAULT.background.toInt(), cornerRgbByVariant[AppIconVariant.DEFAULT])
         assertEquals(AppIconVariant.WHITE.background.toInt(), cornerRgbByVariant[AppIconVariant.WHITE])
-        assertEquals(AppIconVariant.CLASSIC.background.toInt(), cornerRgbByVariant[AppIconVariant.CLASSIC])
+        assertEquals(AppIconVariant.BLACK.background.toInt(), cornerRgbByVariant[AppIconVariant.BLACK])
         assertEquals(AppIconVariant.DARK.background.toInt(), cornerRgbByVariant[AppIconVariant.DARK])
         assertNotEquals(cornerRgbByVariant[AppIconVariant.DEFAULT], cornerRgbByVariant[AppIconVariant.WHITE])
     }
@@ -151,12 +151,12 @@ class DesktopAppIconTest {
             )
             assertEquals(AppIconVariant.WHITE, initialStore.read())
 
-            assertTrue(initialStore.write(AppIconVariant.CLASSIC))
+            assertTrue(initialStore.write(AppIconVariant.BLACK))
             val restartedStore = DesktopIconPreferenceStore(
                 file = file,
                 prefsFallbackRead = { null },
             )
-            assertEquals(AppIconVariant.CLASSIC, restartedStore.read())
+            assertEquals(AppIconVariant.BLACK, restartedStore.read())
 
             file.writeText("emerald", Charsets.UTF_8)
             assertEquals(AppIconVariant.DEFAULT, restartedStore.read())
@@ -172,7 +172,7 @@ class DesktopAppIconTest {
         if (GraphicsEnvironment.isHeadless()) return
         val frame = JFrame()
         try {
-            applyDesktopWindowIcon(frame, AppIconVariant.CLASSIC)
+            applyDesktopWindowIcon(frame, AppIconVariant.BLACK)
             javax.swing.SwingUtilities.invokeAndWait {}
             assertEquals(9, frame.iconImages.size)
             val largest = frame.iconImages.last()

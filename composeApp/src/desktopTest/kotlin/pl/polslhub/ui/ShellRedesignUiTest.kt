@@ -17,7 +17,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
@@ -121,7 +123,6 @@ class ShellRedesignUiTest {
                         onOpenMailSetup = {},
                         onLogoutOutlook = {},
                         onOpenOutlookWeb = {},
-                        onSelectTheme = {},
                         onSelectSyncIntervalDays = {},
                         onSyncAllNow = {},
                         onExportIcs = {},
@@ -131,11 +132,8 @@ class ShellRedesignUiTest {
         }
         waitForIdle()
 
-        val verticalScroll = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
-        repeat(6) {
-            onNode(verticalScroll).performTouchInput { swipeUp() }
-            waitForIdle()
-        }
+        onNodeWithText("O aplikacji").performClick()
+        waitForIdle()
         onNodeWithText("Sprawdź aktualizacje").assertIsDisplayed()
 
         // Simulate manual update check completing with an available release.
@@ -154,7 +152,7 @@ class ShellRedesignUiTest {
         waitForIdle()
 
         // No jump to the top: the single update row switches state in place (stays on screen).
-        onNodeWithText("Dostępna wersja 9.9.9").assertIsDisplayed()
+        onNode(hasText("Dostępna wersja 9.9.9") and hasText("Obecnie 1.4.0")).assertIsDisplayed()
         onNodeWithText("Automatycznie sprawdzaj aktualizacje").assertIsDisplayed()
     }
 
@@ -194,7 +192,6 @@ class ShellRedesignUiTest {
                         onOpenMailSetup = {},
                         onLogoutOutlook = {},
                         onOpenOutlookWeb = {},
-                        onSelectTheme = {},
                         onSelectSyncIntervalDays = {},
                         onSyncAllNow = {},
                         onExportIcs = {},
@@ -205,7 +202,8 @@ class ShellRedesignUiTest {
         mainClock.advanceTimeBy(3000)
         waitForIdle()
 
-        onNodeWithText("PLANY ZAJĘĆ").assertIsDisplayed()
+        onNodeWithText("Plany zajęć").assertIsDisplayed()
+        onNodeWithText("Mój plan").assertIsDisplayed()
         assertTrue(consumed)
     }
 }

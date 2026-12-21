@@ -98,7 +98,6 @@ class DialogsVisualQaRenderTest {
                             onOpenMailSetup = {},
                             onLogoutOutlook = {},
                             onOpenOutlookWeb = {},
-                            onSelectTheme = {},
                             onSelectSyncIntervalDays = {},
                             onSyncAllNow = {},
                             onExportIcs = {},

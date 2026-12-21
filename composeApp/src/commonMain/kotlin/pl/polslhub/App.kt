@@ -484,6 +484,8 @@ fun App(
                                     when {
                                         isMailReaderOpen -> viewModel.selectMailMessage(null)
                                         state.currentDestination == AppDestination.COURSES -> viewModel.selectCourse(null)
+                                        state.currentDestination == AppDestination.SETTINGS && state.settingsCategory != null ->
+                                            viewModel.selectSettingsCategory(null)
                                         else -> navigateBack()
                                     }
                                 }
@@ -932,6 +934,8 @@ private fun ScreenContent(
                     onBack = if (!isWide) onSettingsBack else null,
                     scrollTarget = state.settingsScrollTarget,
                     onScrollTargetConsumed = viewModel::consumeSettingsScrollTarget,
+                    selectedCategory = state.settingsCategory,
+                    onSelectCategory = viewModel::selectSettingsCategory,
                     onUnlockDevOptions = viewModel::unlockDevOptions,
                     onLockDevOptions = viewModel::lockDevOptions,
                     onCheckUpdates = viewModel::checkForUpdatesNow,

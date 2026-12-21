@@ -8,8 +8,8 @@
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
     </style>
     <style name="Theme.PolslHub.Splash.Dark" parent="Theme.PolslHub">
-        <item name="android:windowBackground">#0A0B0F</item>
-        <item name="android:windowSplashScreenBackground">#0A0B0F</item>
+        <item name="android:windowBackground">#0B0B0B</item>
+        <item name="android:windowSplashScreenBackground">#0B0B0B</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
     </style>
 </resources>

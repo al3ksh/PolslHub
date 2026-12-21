@@ -62,7 +62,7 @@ import pl.polslhub.ui.components.LessonTypeTag
 import pl.polslhub.ui.components.LongPressAction
 import pl.polslhub.ui.components.LongPressMenuBox
 import pl.polslhub.ui.components.ProminentCard
-import pl.polslhub.ui.components.rememberEmptyDayArt
+import pl.polslhub.ui.components.rememberEmptyDayScene
 import pl.polslhub.ui.components.roomForClipboard
 import pl.polslhub.ui.components.shortLocation
 import pl.polslhub.ui.components.shortTeachers
@@ -252,7 +252,7 @@ internal fun lessonLongPressActions(
 @Composable
 private fun FreeDayState(hint: String?, selectedDate: LocalDate, bottomPadding: Dp = 0.dp) {
     EmptyDayPhoneState(
-        art = rememberEmptyDayArt(selectedDate),
+        scene = rememberEmptyDayScene(selectedDate),
         title = "Wolne",
         hint = hint,
         modifier = Modifier.padding(bottom = bottomPadding),

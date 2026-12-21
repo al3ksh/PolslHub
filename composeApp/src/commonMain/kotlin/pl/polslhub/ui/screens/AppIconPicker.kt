@@ -189,7 +189,7 @@ private fun AppIconChoice(
 internal fun AppIconPreview(variant: AppIconVariant, size: Dp, modifier: Modifier = Modifier) {
     val colors = LocalPolslColors.current
     val shape = RoundedCornerShape(size * 0.27f)
-    val needsEdge = (!colors.isLight && (variant == AppIconVariant.DEFAULT || variant == AppIconVariant.DARK)) ||
+    val needsEdge = (!colors.isLight && (variant == AppIconVariant.BLACK || variant == AppIconVariant.DARK)) ||
         (colors.isLight && variant == AppIconVariant.WHITE)
     Canvas(
         modifier = modifier

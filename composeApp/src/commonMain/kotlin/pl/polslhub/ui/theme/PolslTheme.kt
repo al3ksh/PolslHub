@@ -136,19 +136,19 @@ fun polslPalette(preset: ThemePreset, accent: ThemeAccent = ThemeAccent.BLUE): P
         PolslColors(
             preset = preset,
             isLight = false,
-            surfaceGlass = Color(0xFF11141B).copy(alpha = 0.88f),
-            surfaceCard = Color(0xFF141821).copy(alpha = 0.90f),
-            surfaceElevated = Color(0xFF191E2A).copy(alpha = 0.94f),
-            glassPillTint = Color(0xFF11141B).copy(alpha = 0.90f),
+            surfaceGlass = Color(0xFF141414).copy(alpha = 0.88f),
+            surfaceCard = Color(0xFF181818).copy(alpha = 0.90f),
+            surfaceElevated = Color(0xFF1F1F1F).copy(alpha = 0.94f),
+            glassPillTint = Color(0xFF141414).copy(alpha = 0.90f),
             glassActivePillTint = accentColor.copy(alpha = 0.22f),
             glassSubtleTint = Color.White.copy(alpha = 0.045f),
             hoverFill = Color.White.copy(alpha = 0.05f),
-            inputFill = Color(0xFF090B10).copy(alpha = 0.90f),
+            inputFill = Color(0xFF0B0B0B).copy(alpha = 0.90f),
             inputBorder = Color.White.copy(alpha = 0.11f),
-            dialogSurface = Color(0xF80D1016),
-            textPrimary = Color(0xFFF1F5F9),
-            textSecondary = Color(0xFF94A3B8),
-            textTertiary = Color(0xFF64748B),
+            dialogSurface = Color(0xF8101010),
+            textPrimary = Color(0xFFF4F4F5),
+            textSecondary = Color(0xFFA1A1A6),
+            textTertiary = Color(0xFF7A7A80),
             onAccent = onAccent,
             textShadow = Shadow.None,
             borderTop = borderTop,
@@ -205,7 +205,7 @@ object PolslShapes {
 /** Base window/root background for a polarity (used by the theme and by platform window/splash backgrounds). */
 fun presetBackgroundColor(preset: ThemePreset): Color = when (preset) {
     ThemePreset.LIGHT -> Color(0xFFF6F7F9)
-    ThemePreset.OBSIDIAN -> Color(0xFF0A0B0F)
+    ThemePreset.OBSIDIAN -> Color(0xFF0B0B0B)
 }
 
 @Composable

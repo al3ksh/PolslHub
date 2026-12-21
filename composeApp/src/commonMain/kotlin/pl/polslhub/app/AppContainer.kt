@@ -116,7 +116,7 @@ enum class ThemeAccent(
     val lightHex: Long,
     val darkHex: Long,
 ) {
-    MONO("mono", "Mono", 0xFF0F172A, 0xFFF1F5F9),
+    MONO("mono", "Mono", 0xFF0F172A, 0xFFF4F4F5),
     BLUE("blue", "Niebieski", 0xFF2563EB, 0xFF60A5FA),
     GREEN("green", "Zielony", 0xFF059669, 0xFF34D399),
     VIOLET("violet", "Fioletowy", 0xFF7C3AED, 0xFFA78BFA),

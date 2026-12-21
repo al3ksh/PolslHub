@@ -60,7 +60,7 @@ class UpdateUiVisualQaRenderTest {
                             onStartUsosLogin = {}, onLogoutUsos = {}, onSaveConsumerKeys = { _, _ -> },
                             onClearConsumerOverride = {}, onSelectPlan = {}, onDeletePlan = {}, onOpenAddPlan = {},
                             onOpenMoodleLogin = {}, onSyncMoodleInstance = {}, onLogoutMoodleInstance = {},
-                            onOpenMailSetup = {}, onLogoutOutlook = {}, onOpenOutlookWeb = {}, onSelectTheme = {},
+                            onOpenMailSetup = {}, onLogoutOutlook = {}, onOpenOutlookWeb = {},
                             onSelectSyncIntervalDays = {}, onSyncAllNow = {}, onExportIcs = {},
                         )
                     }

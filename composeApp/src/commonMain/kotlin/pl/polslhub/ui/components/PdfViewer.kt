@@ -130,7 +130,7 @@ private fun PdfViewerContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (colors.isLight) Color(0xFFE9EBF0) else Color(0xFF0E1016))
+            .background(if (colors.isLight) Color(0xFFE9EBF0) else Color(0xFF101010))
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when {

@@ -381,7 +381,7 @@ private fun NotificationRow(
         NotificationFilter.ALL -> colors.accent
     }
     val rowShape = RoundedCornerShape(if (isWide) 10.dp else 12.dp)
-    Column(modifier = Modifier.fillMaxWidth().lightRow(hairline)) {
+    Column(modifier = Modifier.fillMaxWidth().lightRow(hairline && !isWide)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -454,7 +454,7 @@ private fun ChangeRow(
         )
     }
     val rowShape = RoundedCornerShape(if (isWide) 10.dp else 12.dp)
-    Column(modifier = Modifier.fillMaxWidth().lightRow(hairline)) {
+    Column(modifier = Modifier.fillMaxWidth().lightRow(hairline && !isWide)) {
         LongPressMenuBox(
             actions = actions,
             onClick = { if (!change.seen) onMarkSeen() },

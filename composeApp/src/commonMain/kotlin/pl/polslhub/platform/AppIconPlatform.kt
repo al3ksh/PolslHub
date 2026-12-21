@@ -14,9 +14,9 @@ enum class AppIconVariant(
     val gear: Long,
     val pivot: Long?,
 ) {
-    DEFAULT("default", "Czarna", 0xFF0B0C10, 0xFFFFFFFF, pivot = null),
+    DEFAULT("default", "Klasyczna", 0xFF114484, 0xFFFFFFFF, pivot = 0xFFF59E0B),
+    BLACK("black", "Czarna", 0xFF0B0C10, 0xFFFFFFFF, pivot = null),
     WHITE("white", "Biała", 0xFFFFFFFF, 0xFF0B0C10, pivot = null),
-    CLASSIC("classic", "Klasyczna", 0xFF114484, 0xFFFFFFFF, pivot = 0xFFF59E0B),
     DARK("dark", "Ciemna", 0xFF0B0F1A, 0xFFE2E8F0, pivot = 0xFF60A5FA),
     ;
 
@@ -26,8 +26,8 @@ enum class AppIconVariant(
         /** Maps Android live [AppIconVariant] values to their manifest `<activity-alias>` simple names. */
         val liveAliasNames: Map<AppIconVariant, String> = mapOf(
             DEFAULT to "IconDefault",
+            BLACK to "IconBlack",
             WHITE to "IconWhite",
-            CLASSIC to "IconClassic",
             DARK to "IconDark",
         )
 
@@ -51,10 +51,9 @@ enum class AppIconVariant(
         /** Maps any stored icon id (including retired, missing, or unknown ids) to a live variant. */
         fun fromId(id: String?): AppIconVariant = when (id?.trim()?.lowercase()) {
             "white", "minimal" -> WHITE
-            "classic" -> CLASSIC
+            "black" -> BLACK
             "dark" -> DARK
-            "default", "black", "emerald", "amethyst", "peach", null, "" -> DEFAULT
-            else -> DEFAULT
+            else -> DEFAULT // also the retired "emerald", "amethyst" and "peach"
         }
 
         /** Maps any enabled Android activity-alias simple name (live, retired, or unknown) to a live variant. */

@@ -8,20 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,100 +28,9 @@ import pl.polslhub.app.ThemeMode
 import pl.polslhub.platform.AppIconPlatform
 import pl.polslhub.platform.AppIconVariant
 import pl.polslhub.platform.PlatformInfo
-import pl.polslhub.ui.components.GlassDialog
-import pl.polslhub.ui.components.OverlayModalBottomSheet
 import pl.polslhub.ui.components.SubtleSegmentSwitch
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.theme.LocalPolslColors
-
-/**
- * Settings "Wygląd": one compact row (accent dot + app icon thumbnail) that opens
- * [AppearanceContent] in a dialog (wide) or bottom sheet (phone).
- */
-@Composable
-internal fun AppearanceRow(
-    selectedMode: ThemeMode,
-    selectedAccent: ThemeAccent,
-    isWide: Boolean,
-    onSelectMode: (ThemeMode) -> Unit,
-    onSelectAccent: (ThemeAccent) -> Unit,
-    allowIconSwitch: Boolean = true,
-) {
-    val colors = LocalPolslColors.current
-    var open by remember { mutableStateOf(false) }
-    var iconRevision by remember { mutableStateOf(0) }
-    val iconSupported = allowIconSwitch && AppIconPlatform.isSupported
-    val iconVariant = if (iconSupported) remember(iconRevision) { AppIconPlatform.current() } else null
-    val modeLabel = selectedMode.label(PlatformInfo.systemThemeModeLabel)
-    SettingsRow(
-        title = "Wygląd",
-        subtitle = if (iconVariant != null) {
-            "$modeLabel · ${selectedAccent.displayName} · ikona ${iconVariant.label.lowercase()}"
-        } else {
-            "$modeLabel · ${selectedAccent.displayName}"
-        },
-        icon = Icons.Outlined.Palette,
-        iconTint = colors.textPrimary,
-        onClick = { open = true },
-        trailing = {
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(colors.accent)
-                    .border(
-                        width = 1.dp,
-                        color = colors.divider,
-                        shape = CircleShape,
-                    ),
-            )
-            if (iconVariant != null) AppIconPreview(iconVariant, size = 24.dp)
-        },
-    )
-    val dismiss: () -> Unit = {
-        open = false
-        iconRevision += 1
-    }
-    if (isWide) {
-        GlassDialog(visible = open, onDismissRequest = dismiss, title = "Wygląd") {
-            AppearanceContent(
-                selectedMode = selectedMode,
-                selectedAccent = selectedAccent,
-                onSelectMode = onSelectMode,
-                onSelectAccent = onSelectAccent,
-                onIconChanged = { iconRevision += 1 },
-                allowIconSwitch = allowIconSwitch,
-            )
-        }
-    } else if (open) {
-        @OptIn(ExperimentalMaterial3Api::class)
-        OverlayModalBottomSheet(onDismissRequest = dismiss) {
-            Text(
-                text = "Wygląd",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    color = colors.textPrimary,
-                    fontWeight = FontWeight.Bold,
-                ),
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
-            )
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .padding(bottom = 16.dp),
-            ) {
-                AppearanceContent(
-                    selectedMode = selectedMode,
-                    selectedAccent = selectedAccent,
-                    onSelectMode = onSelectMode,
-                    onSelectAccent = onSelectAccent,
-                    onIconChanged = { iconRevision += 1 },
-                    allowIconSwitch = allowIconSwitch,
-                )
-            }
-        }
-    }
-}
 
 /**
  * Reusable appearance controls hostable as a full Settings page, dialog, or bottom sheet:

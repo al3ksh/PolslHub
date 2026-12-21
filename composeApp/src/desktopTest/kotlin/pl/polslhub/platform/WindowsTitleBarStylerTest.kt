@@ -239,7 +239,7 @@ class WindowsTitleBarStylerTest {
     @Test
     fun monoAccentInDarkAndLightHasReadableOnAccent() {
         val darkMono = polslColorsFor(ThemePreset.OBSIDIAN, ThemeAccent.MONO)
-        assertEquals(0xFFF1F5F9.toInt(), darkMono.accent.toArgbCompat())
+        assertEquals(0xFFF4F4F5.toInt(), darkMono.accent.toArgbCompat())
         assertEquals(0xFF0A0A0C.toInt(), darkMono.onAccent.toArgbCompat())
 
         val lightMono = polslColorsFor(ThemePreset.LIGHT, ThemeAccent.MONO)

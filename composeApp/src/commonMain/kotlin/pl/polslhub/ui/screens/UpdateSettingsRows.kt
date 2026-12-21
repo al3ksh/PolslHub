@@ -2,37 +2,35 @@ package pl.polslhub.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
-import pl.polslhub.ui.components.GlassPill
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import pl.polslhub.ui.components.GlassActionButton
+import pl.polslhub.ui.components.FlatTextAction
+import pl.polslhub.ui.components.GlassPill
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.update.UpdateCheckOutcome
 import pl.polslhub.update.UpdatePhase
 import pl.polslhub.update.UpdateUiState
 
-/** True when the "Aktualizacja" card should be shown in Settings. */
+/** True when an update is available or actively downloading/downloaded/errored. */
 fun UpdateUiState.showsUpdateCard(): Boolean = supported && (available != null || phase !is UpdatePhase.Idle)
 
 /** Subtitle of the "Sprawdź aktualizacje" row. */
@@ -43,10 +41,7 @@ internal fun UpdateUiState.checkRowSubtitle(): String = when {
     else -> "Wersja $currentVersion"
 }
 
-/**
- * "Aktualizacja" card content. States: available (Pobierz), downloading (progress),
- * downloaded (Zainstaluj), installing, error (Ponów).
- */
+/** Update status row: available (Pobierz), downloading (progress), downloaded (Zainstaluj), installing, error (Ponów). */
 @Composable
 fun UpdateStatusCard(
     update: UpdateUiState,
@@ -87,31 +82,17 @@ fun UpdateStatusCard(
         subtitle = subtitle,
         icon = Icons.Outlined.Info,
         onClick = if (update.available != null && !update.isBusy) onShowDetails else null,
+        chevron = false,
         trailing = {
             when (phase) {
-                is UpdatePhase.Idle -> GlassActionButton(
-                    text = "Pobierz",
-                    compact = true,
-                    accent = colors.accent,
-                    onClick = onDownload,
-                )
+                is UpdatePhase.Idle -> FlatTextAction(text = "Pobierz", onClick = onDownload)
                 is UpdatePhase.Downloading, is UpdatePhase.Installing -> CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
                     color = colors.accent,
                     strokeWidth = 2.dp,
                 )
-                is UpdatePhase.Downloaded -> GlassActionButton(
-                    text = "Zainstaluj",
-                    compact = true,
-                    accent = colors.accent,
-                    onClick = onInstall,
-                )
-                is UpdatePhase.Error -> GlassActionButton(
-                    text = "Ponów",
-                    compact = true,
-                    accent = colors.accent,
-                    onClick = onDownload,
-                )
+                is UpdatePhase.Downloaded -> FlatTextAction(text = "Zainstaluj", onClick = onInstall)
+                is UpdatePhase.Error -> FlatTextAction(text = "Ponów", onClick = onDownload)
             }
         },
     )
@@ -136,10 +117,7 @@ fun UpdateStatusCard(
     }
 }
 
-/**
- * Small pill for the Settings header: "Aktualizacja 1.6.0" with a dot (or progress / ready / error state).
- * Opens the update details dialog, where download / install are reachable.
- */
+/** Small pill for the Settings header when an update is available or active. */
 @Composable
 fun UpdateHeaderPill(update: UpdateUiState, compact: Boolean, onClick: () -> Unit) {
     val colors = LocalPolslColors.current
@@ -169,7 +147,7 @@ fun UpdateHeaderPill(update: UpdateUiState, compact: Boolean, onClick: () -> Uni
     }
 }
 
-/** Update rows for the settings "ZAAWANSOWANE I INFORMACJE" group: ONE state-driven update row + auto-check toggle. */
+/** Update rows for the "O aplikacji" section: one state-driven update row + auto-check toggle. */
 @Composable
 fun UpdateSettingsRows(
     update: UpdateUiState,
@@ -180,42 +158,31 @@ fun UpdateSettingsRows(
     onShowDetails: () -> Unit = {},
 ) {
     if (!update.supported) return
-    val colors = LocalPolslColors.current
     val isDevBuild = update.currentVersion == "1.0.0"
     if (isDevBuild) {
         SettingsRow(
             title = "Aktualizacje",
             subtitle = "Wyłączone w wersji deweloperskiej",
-            icon = Icons.Filled.Refresh,
+            icon = Icons.Outlined.CloudDownload,
         )
         return
     }
     if (update.showsUpdateCard()) {
         UpdateStatusCard(update = update, onDownload = onDownload, onInstall = onInstall, onShowDetails = onShowDetails)
     } else {
-        SettingsRow(
-            title = "Sprawdź aktualizacje",
+        SettingsActionLinkRow(
+            text = "Sprawdź aktualizacje",
             subtitle = update.checkRowSubtitle(),
-            icon = Icons.Filled.Refresh,
-            onClick = onCheck,
+            icon = Icons.Outlined.CloudDownload,
+            isLoading = update.isChecking,
             enabled = !update.isChecking,
-            trailing = {
-                if (update.isChecking) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = colors.accent,
-                        strokeWidth = 2.dp,
-                    )
-                } else {
-                    GlassActionButton(text = "Sprawdź", compact = true, onClick = onCheck)
-                }
-            },
+            onClick = onCheck,
         )
     }
     SettingsDivider()
     SwitchRow(
         title = "Automatycznie sprawdzaj aktualizacje",
-        subtitle = "Raz na dobę po uruchomieniu aplikacji (GitHub Releases)",
+        subtitle = "Raz na dobę po uruchomieniu aplikacji",
         icon = Icons.Outlined.Schedule,
         checked = update.autoCheckEnabled,
         onCheckedChange = onAutoCheckChange,
