@@ -1309,22 +1309,6 @@ class UsosRepository(
         return getLessonsInRange(planId, dayStart, dayEnd)
     }
 
-    fun observeLessonsForDay(planId: String, date: LocalDate): Flow<List<Lesson>> {
-        val (dayStart, dayEnd) = dayBoundsEpochMs(date)
-        return observeLessonsInRange(planId, dayStart, dayEnd)
-    }
-
-    fun getUpcomingLessons(
-        planId: String,
-        fromEpochMs: Long = clockMillis(),
-        limit: Int = 5,
-    ): List<Lesson> =
-        planQueries.selectUpcomingLessons(
-            plan_id = planId,
-            end_epoch_ms = fromEpochMs,
-            value_ = limit.toLong(),
-        ).executeAsList().map { it.toDomain() }
-
     fun getAllChanges(): List<PlanChange> =
         planQueries.selectAllChanges().executeAsList().map { it.toDomain() }
 
@@ -1333,9 +1317,6 @@ class UsosRepository(
 
     fun observeAllChanges(): Flow<List<PlanChange>> =
         planQueries.selectAllChanges().observeList(queryContext) { it.toDomain() }
-
-    fun observeChangesByPlan(planId: String): Flow<List<PlanChange>> =
-        planQueries.selectChangesByPlan(planId).observeList(queryContext) { it.toDomain() }
 
     fun getUnseenChangesCount(): Long =
         planQueries.selectUnseenChangesCount().executeAsOne()
@@ -1375,9 +1356,6 @@ class UsosRepository(
 
     fun observeAllTestNodes(): Flow<List<UsosTestNode>> =
         testQueries.selectAllTestNodes().observeList(queryContext) { it.toDomain() }
-
-    fun getTestNodesByRoot(rootId: String): List<UsosTestNode> =
-        testQueries.selectTestNodesByRoot(rootId).executeAsList().map { it.toDomain() }
 
     private fun <T : Any, R> Query<T>.observeList(
         context: CoroutineContext,

@@ -76,15 +76,6 @@ class UsosApiClient(
         return decodeOrThrow(raw, "services/terms/terms_index")
     }
 
-    suspend fun getTerm(termId: String): UsosTermDto {
-        val raw = signedGet(
-            path = "services/terms/term",
-            queryParams = mapOf("term_id" to termId),
-            requireConsumer = false,
-        )
-        return decodeOrThrow(raw, "services/terms/term")
-    }
-
     suspend fun getUserTimetable(startDate: LocalDate, days: Int = 7): List<UsosActivityDto> {
         validateDays(days)
         val raw = signedGet(
