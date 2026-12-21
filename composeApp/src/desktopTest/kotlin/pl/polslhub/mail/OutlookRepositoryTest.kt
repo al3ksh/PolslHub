@@ -13,30 +13,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import pl.polslhub.db.InMemoryDatabaseDriverFactory
 import pl.polslhub.db.createPolslHubDatabase
+import pl.polslhub.demo.InMemorySecretStore
 import pl.polslhub.model.SyncResult
-import pl.polslhub.platform.SecretStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-
-private class RepoTestSecretStore : SecretStore {
-    private val map = linkedMapOf<String, String>()
-    override suspend fun get(key: String): String? = map[key]
-    override suspend fun put(key: String, value: String) {
-        map[key] = value
-    }
-
-    override suspend fun delete(key: String) {
-        map.remove(key)
-    }
-
-    override suspend fun clearAll() {
-        map.clear()
-    }
-}
 
 class OutlookRepositoryTest {
 
@@ -147,7 +131,7 @@ class OutlookRepositoryTest {
         }
 
         val httpClient = HttpClient(engine)
-        val secretStore = RepoTestSecretStore()
+        val secretStore = InMemorySecretStore()
         val db = createPolslHubDatabase(InMemoryDatabaseDriverFactory())
         val authClient = OutlookAuthClient(httpClient, secretStore, clockMillis = { nowMs })
         val graphClient = OutlookGraphClient(httpClient, retryDelaysMs = listOf(0L, 0L), clockMillis = { nowMs })

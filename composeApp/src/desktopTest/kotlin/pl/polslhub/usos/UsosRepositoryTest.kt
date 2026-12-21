@@ -13,33 +13,15 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.toInstant
 import pl.polslhub.db.InMemoryDatabaseDriverFactory
 import pl.polslhub.db.createPolslHubDatabase
+import pl.polslhub.demo.InMemorySecretStore
 import pl.polslhub.model.ChangeKind
 import pl.polslhub.model.PlanKind
 import pl.polslhub.model.SyncResult
-import pl.polslhub.platform.SecretStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-
-private class InMemorySecretStore(
-    initial: Map<String, String> = emptyMap(),
-) : SecretStore {
-    private val store = LinkedHashMap(initial)
-    override suspend fun get(key: String): String? = store[key]
-    override suspend fun put(key: String, value: String) {
-        store[key] = value
-    }
-
-    override suspend fun delete(key: String) {
-        store.remove(key)
-    }
-
-    override suspend fun clearAll() {
-        store.clear()
-    }
-}
 
 class UsosRepositoryTest {
 

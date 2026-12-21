@@ -9,7 +9,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
-import pl.polslhub.platform.SecretStore
+import pl.polslhub.demo.InMemorySecretStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -19,28 +19,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-internal class FakeSecretStore(
-    initial: Map<String, String> = emptyMap(),
-) : SecretStore {
-    private val map = LinkedHashMap<String, String>(initial)
-
-    override suspend fun get(key: String): String? = map[key]
-    override suspend fun put(key: String, value: String) {
-        map[key] = value
-    }
-
-    override suspend fun delete(key: String) {
-        map.remove(key)
-    }
-
-    override suspend fun clearAll() {
-        map.clear()
-    }
-}
-
 class UsosApiClientTest {
 
-    private fun defaultSecrets(): FakeSecretStore = FakeSecretStore(
+    private fun defaultSecrets(): InMemorySecretStore = InMemorySecretStore(
         mapOf(
             UsosOAuthClient.KEY_CONSUMER_KEY to "test_consumer_key",
             UsosOAuthClient.KEY_CONSUMER_SECRET to "test_consumer_secret",
@@ -200,7 +181,7 @@ class UsosApiClientTest {
             )
         }
         val http400 = HttpClient(engine400)
-        val api400 = UsosApiClient(http400, UsosOAuthClient(http400, FakeSecretStore(mapOf(
+        val api400 = UsosApiClient(http400, UsosOAuthClient(http400, InMemorySecretStore(mapOf(
             UsosOAuthClient.KEY_CONSUMER_KEY to "k",
             UsosOAuthClient.KEY_CONSUMER_SECRET to "s",
         ))), retryDelaysMs = listOf(0L, 0L))
@@ -397,7 +378,7 @@ class UsosApiClientTest {
             }
         }
 
-        val secrets = FakeSecretStore(
+        val secrets = InMemorySecretStore(
             mapOf(
                 UsosOAuthClient.KEY_CONSUMER_KEY to "ck",
                 UsosOAuthClient.KEY_CONSUMER_SECRET to "cs",
