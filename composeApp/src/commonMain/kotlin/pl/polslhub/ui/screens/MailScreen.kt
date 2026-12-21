@@ -79,11 +79,9 @@ import pl.polslhub.ui.components.GlassBadge
 import pl.polslhub.ui.components.GlassDialog
 import pl.polslhub.ui.components.EmptyState
 import pl.polslhub.ui.components.SubtleSearchField
-import pl.polslhub.ui.components.GlassGroupCard
 import pl.polslhub.ui.components.GlassHeader
 import pl.polslhub.ui.components.GlassIconButton
 import pl.polslhub.ui.theme.LocalChromeHazeState
-import pl.polslhub.ui.components.GlassPill
 import pl.polslhub.ui.components.GlassTextField
 import pl.polslhub.ui.components.HairlineDivider
 import pl.polslhub.ui.components.LargeTitleHeader
@@ -160,7 +158,9 @@ fun MailScreen(
             MailReaderPane(
                 message = state.selectedMailMessage,
                 isLoadingBody = state.isLoadingMailBody,
-                showBackButton = true,
+                compact = true,
+                // Phones get the floating back button from App; wider windows without a split keep their own.
+                showBackButton = isWide,
                 contentBottomPadding = contentBottomPadding,
                 onBack = { onSelectMessage(null) },
                 onOpenInBrowser = { onOpenMailInBrowser(state.selectedMailMessage.webLink) },
@@ -276,7 +276,6 @@ fun MailScreen(
                                 message = activeMessage,
                                 isLoadingBody = state.isLoadingMailBody && state.selectedMailMessage?.id == activeMessage.id,
                                 showBackButton = false,
-                                flat = true,
                                 contentBottomPadding = contentBottomPadding,
                                 onBack = {},
                                 onOpenInBrowser = { onOpenMailInBrowser(activeMessage.webLink) },
@@ -902,207 +901,161 @@ private fun MailReaderPane(
     onBack: () -> Unit,
     onOpenInBrowser: () -> Unit,
     modifier: Modifier = Modifier,
-    flat: Boolean = showBackButton,
+    /** Single-pane reader (no split layout): tighter paddings and a heavier subject. */
+    compact: Boolean = false,
 ) {
     val colors = LocalPolslColors.current
     val scrollState = rememberScrollState()
 
     Column(
         modifier = modifier
+            .padding(top = if (compact) 12.dp else 0.dp)
+            .verticalScroll(scrollState)
             .padding(
-                top = if (showBackButton) 12.dp else 0.dp,
+                if (compact) {
+                    PaddingValues(
+                        start = 4.dp,
+                        end = 4.dp,
+                        top = 6.dp,
+                        bottom = contentBottomPadding.calculateBottomPadding() + 18.dp,
+                    )
+                } else {
+                    PaddingValues(
+                        start = 28.dp,
+                        end = 28.dp,
+                        top = 20.dp,
+                        bottom = contentBottomPadding.calculateBottomPadding() + 24.dp,
+                    )
+                },
             ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (showBackButton) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(end = LocalCompactTopEndReserve.current),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                GlassPill(
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            if (showBackButton) {
+                GlassIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Wróć",
                     onClick = onBack,
-                    tint = colors.surfaceElevated,
-                    strongBorder = true,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                    size = 34.dp,
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+            }
+            // Keeps the badges and subject clear of the floating buttons on phones.
+            Column(modifier = Modifier.weight(1f).padding(end = LocalCompactTopEndReserve.current)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = null,
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Skrzynka",
-                        style = MaterialTheme.typography.labelLarge.copy(color = colors.textPrimary),
-                    )
+                    if (!message.isRead) {
+                        GlassBadge(
+                            text = "Nieprzeczytana",
+                            backgroundColor = colors.accent.copy(alpha = if (colors.isLight) 0.14f else 0.24f),
+                            textColor = colors.accent,
+                        )
+                    }
+                    if (message.hasAttachments) {
+                        GlassBadge(
+                            text = "Załącznik",
+                            icon = Icons.Outlined.AttachFile,
+                        )
+                    }
                 }
+                if (!message.isRead || message.hasAttachments) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                Text(
+                    text = message.subject,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        color = colors.textPrimary,
+                        fontWeight = if (compact) FontWeight.ExtraBold else null,
+                        fontSize = if (compact) 24.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+                        lineHeight = if (compact) 30.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+                    ),
+                )
             }
         }
 
-        MailReaderSurface(
-            flat = flat,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(scrollState)
-                    .padding(
-                        when {
-                            showBackButton -> PaddingValues(
-                                start = 4.dp,
-                                end = 4.dp,
-                                top = 6.dp,
-                                bottom = contentBottomPadding.calculateBottomPadding() + 18.dp,
-                            )
-                            flat -> PaddingValues(
-                                start = 28.dp,
-                                end = 28.dp,
-                                top = 20.dp,
-                                bottom = contentBottomPadding.calculateBottomPadding() + 24.dp,
-                            )
-                            else -> PaddingValues(22.dp)
-                        },
+            MailAvatar(message.senderName, 40.dp, !message.isRead)
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = message.senderName,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
                     ),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (!message.isRead) {
-                                GlassBadge(
-                                    text = "Nieprzeczytana",
-                                    backgroundColor = colors.accent.copy(alpha = if (colors.isLight) 0.14f else 0.24f),
-                                    textColor = colors.accent,
-                                )
-                            }
-                            if (message.hasAttachments) {
-                                GlassBadge(
-                                    text = "Załącznik",
-                                    icon = Icons.Outlined.AttachFile,
-                                )
-                            }
-                        }
-                        if (!message.isRead || message.hasAttachments) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                        }
-                        Text(
-                            text = message.subject,
-                            style = MaterialTheme.typography.headlineMedium.copy(
-                                color = colors.textPrimary,
-                                fontWeight = if (showBackButton) FontWeight.ExtraBold else null,
-                                fontSize = if (showBackButton) 24.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
-                                lineHeight = if (showBackButton) 30.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
-                            ),
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (flat) {
-                                Modifier
-                            } else {
-                                Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(colors.glassSubtleTint)
-                                    .padding(horizontal = 14.dp, vertical = 10.dp)
-                            },
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    if (flat) {
-                        MailAvatar(message.senderName, 40.dp, !message.isRead)
-                        Spacer(modifier = Modifier.width(12.dp))
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = message.senderName,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                color = colors.textPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (message.senderEmail.isNotBlank()) {
-                            Text(
-                                text = message.senderEmail,
-                                style = MaterialTheme.typography.labelMedium.copy(color = colors.textSecondary),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (message.senderEmail.isNotBlank()) {
                     Text(
-                        text = DateTimeFormatters.formatShortDateTime(message.receivedEpochMs),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = colors.textTertiary,
-                            fontFeatureSettings = "tnum",
-                        ),
-                    )
-                }
-
-                HairlineDivider()
-
-                if (isLoadingBody) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        SkeletonLine(height = 13.dp)
-                        SkeletonLine(height = 13.dp, modifier = Modifier.fillMaxWidth(0.92f))
-                        SkeletonLine(height = 13.dp, modifier = Modifier.fillMaxWidth(0.85f))
-                        SkeletonLine(height = 13.dp, modifier = Modifier.fillMaxWidth(0.6f))
-                        Spacer(modifier = Modifier.height(6.dp))
-                        SkeletonLine(height = 13.dp, modifier = Modifier.fillMaxWidth(0.95f))
-                        SkeletonLine(height = 13.dp, modifier = Modifier.fillMaxWidth(0.4f))
-                    }
-                } else {
-                    val bodyDisplay = message.bodyText?.takeIf { it.isNotBlank() }
-                        ?: message.preview.ifBlank { "(Brak treści tekstowej wiadomości)" }
-                    Text(
-                        text = bodyDisplay,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            color = colors.textPrimary,
-                            lineHeight = 22.sp,
-                        ),
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    GlassActionButton(
-                        text = "Otwórz w Outlooku",
-                        icon = Icons.AutoMirrored.Outlined.OpenInNew,
-                        onClick = onOpenInBrowser,
-                        accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.30f),
+                        text = message.senderEmail,
+                        style = MaterialTheme.typography.labelMedium.copy(color = colors.textSecondary),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = DateTimeFormatters.formatShortDateTime(message.receivedEpochMs),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    color = colors.textTertiary,
+                    fontFeatureSettings = "tnum",
+                ),
+            )
+        }
+
+        HairlineDivider()
+
+        if (isLoadingBody) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SkeletonLine(height = 13.dp)
+                SkeletonLine(height = 13.dp, modifier = Modifier.fillMaxWidth(0.92f))
+                SkeletonLine(height = 13.dp, modifier = Modifier.fillMaxWidth(0.85f))
+                SkeletonLine(height = 13.dp, modifier = Modifier.fillMaxWidth(0.6f))
+                Spacer(modifier = Modifier.height(6.dp))
+                SkeletonLine(height = 13.dp, modifier = Modifier.fillMaxWidth(0.95f))
+                SkeletonLine(height = 13.dp, modifier = Modifier.fillMaxWidth(0.4f))
+            }
+        } else {
+            val bodyDisplay = message.bodyText?.takeIf { it.isNotBlank() }
+                ?: message.preview.ifBlank { "(Brak treści tekstowej wiadomości)" }
+            Text(
+                text = bodyDisplay,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    color = colors.textPrimary,
+                    lineHeight = 22.sp,
+                ),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            GlassActionButton(
+                text = "Otwórz w Outlooku",
+                icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                onClick = onOpenInBrowser,
+                accent = if (colors.isLight) colors.accent else colors.accent.copy(alpha = 0.30f),
+            )
         }
     }
 }

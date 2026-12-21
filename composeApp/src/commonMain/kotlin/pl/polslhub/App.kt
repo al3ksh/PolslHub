@@ -286,8 +286,13 @@ fun App(
                 state.currentDestination != AppDestination.SETTINGS &&
                 state.currentDestination != AppDestination.CHANGES
 
-            // Pushed sub-screens (phone): floating back button top-left, no bottom nav.
+            // The native mail reader replaces the inbox on phones.
+            val isMailReaderOpen = !isWide && state.currentDestination == AppDestination.MAIL &&
+                state.isOutlookLoggedIn && state.selectedMailMessage != null
+
+            // Pushed sub-screens (phone): floating back button top-right, no bottom nav.
             val isPushedScreen = !isWide && (
+                isMailReaderOpen ||
                 state.currentDestination == AppDestination.SETTINGS ||
                     state.currentDestination == AppDestination.CHANGES ||
                     (state.currentDestination == AppDestination.COURSES && state.selectedCourseKey != null)
@@ -474,11 +479,14 @@ fun App(
                     ) {
                         PhoneFloatingTopActions(
                             showBell = showTopBell,
-                            showSettings = !(state.currentDestination == AppDestination.SETTINGS || (state.currentDestination == AppDestination.COURSES && state.selectedCourseKey != null)),
+                            showSettings = !(isMailReaderOpen || state.currentDestination == AppDestination.SETTINGS || (state.currentDestination == AppDestination.COURSES && state.selectedCourseKey != null)),
                             onBack = if (isPushedScreen) {
                                 {
-                                    if (state.currentDestination == AppDestination.COURSES) viewModel.selectCourse(null)
-                                    else navigateBack()
+                                    when {
+                                        isMailReaderOpen -> viewModel.selectMailMessage(null)
+                                        state.currentDestination == AppDestination.COURSES -> viewModel.selectCourse(null)
+                                        else -> navigateBack()
+                                    }
                                 }
                             } else null,
                             unseenNotificationsCount = state.unseenNotificationsCount,

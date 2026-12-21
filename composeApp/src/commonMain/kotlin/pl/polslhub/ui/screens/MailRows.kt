@@ -302,22 +302,3 @@ internal fun MailMessageListRow(
         }
     }
 }
-
-/** Phone reader is flat (no card); the wide split view keeps the glass card. */
-@Composable
-internal fun MailReaderSurface(
-    flat: Boolean,
-    modifier: Modifier = Modifier,
-    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
-) {
-    if (flat) {
-        Column(modifier = modifier, content = content)
-    } else {
-        pl.polslhub.ui.components.GlassGroupCard(
-            modifier = modifier,
-            shape = RoundedCornerShape(22.dp),
-            tint = LocalPolslColors.current.surfaceCard,
-            content = content,
-        )
-    }
-}
