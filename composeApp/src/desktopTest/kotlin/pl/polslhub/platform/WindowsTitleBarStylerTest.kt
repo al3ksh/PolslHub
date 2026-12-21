@@ -100,6 +100,61 @@ class WindowsTitleBarStylerTest {
         assertTrue(toggled)
     }
 
+    private fun trayLine(now: Long, vararg starts: Long): String =
+        DesktopPlatformBridge.formatTrayNextLessonLine(
+            lessons = starts.map { start ->
+                Lesson(
+                    id = "l$start",
+                    planId = "me",
+                    courseName = "Bazy Danych",
+                    startEpochMs = start,
+                    endEpochMs = start + 90 * 60_000L,
+                    room = "204",
+                    fetchedAtEpochMs = 0L,
+                )
+            },
+            nowMs = now,
+        )
+
+    private fun warsawMs(date: LocalDate, hour: Int, minute: Int): Long =
+        date.atTime(hour, minute, 0).toInstant(DateTimeFormatters.WARSAW_TZ).toEpochMilliseconds()
+
+    @Test
+    fun trayLineOnSaturdayShowsMondayLesson() {
+        assertEquals(
+            "Pon. 08:00 Bazy Danych · s. 204",
+            trayLine(warsawMs(LocalDate(2026, 12, 5), 10, 0), warsawMs(LocalDate(2026, 12, 7), 8, 0)),
+        )
+    }
+
+    @Test
+    fun trayLineOnSundayShowsTomorrowLesson() {
+        assertEquals(
+            "Jutro 08:00 Bazy Danych · s. 204",
+            trayLine(warsawMs(LocalDate(2026, 12, 6), 23, 30), warsawMs(LocalDate(2026, 12, 7), 8, 0)),
+        )
+    }
+
+    @Test
+    fun trayLineAddsDateFromSevenDaysAhead() {
+        val monday = warsawMs(LocalDate(2026, 12, 28), 12, 0)
+        assertEquals(
+            "Nd. 08:00 Bazy Danych · s. 204",
+            trayLine(monday, warsawMs(LocalDate(2027, 1, 3), 8, 0)),
+        )
+        assertEquals(
+            "Pon. 04.01, 08:00 Bazy Danych · s. 204",
+            trayLine(monday, warsawMs(LocalDate(2027, 1, 4), 8, 0)),
+        )
+    }
+
+    @Test
+    fun trayLineReportsNoUpcomingLessons() {
+        val now = warsawMs(LocalDate(2026, 12, 5), 10, 0)
+        assertEquals("Brak nadchodzących zajęć", trayLine(now))
+        assertEquals("Brak nadchodzących zajęć", trayLine(now, warsawMs(LocalDate(2026, 12, 4), 8, 0)))
+    }
+
     @Test
     fun trayNextLessonLineAndMenuItemsMatchAllStates() {
         fun ms(date: LocalDate, hour: Int, minute: Int): Long =
@@ -144,14 +199,14 @@ class WindowsTitleBarStylerTest {
             ),
         )
         assertEquals(
-            "Dziś brak zajęć",
+            "Jutro 10:00 Bazy Danych · s. 204",
             DesktopPlatformBridge.formatTrayNextLessonLine(
-                lessons = listOf(upcomingToday, laterWeek),
+                lessons = listOf(nextWeek, laterWeek, upcomingToday),
                 nowMs = ms(tuesday, 15, 0),
             ),
         )
         assertEquals(
-            "Brak zajęć do końca tygodnia",
+            "Pon. 08:30 Bazy Danych · s. 204",
             DesktopPlatformBridge.formatTrayNextLessonLine(
                 lessons = listOf(upcomingToday, nextWeek),
                 nowMs = ms(tuesday, 15, 0),
@@ -176,7 +231,7 @@ class WindowsTitleBarStylerTest {
         assertTrue((withAutostart[6] as NativeTrayMenuItem.Checkbox).checked)
 
         val withoutAutostart = DesktopPlatformBridge.buildTrayMenuItems(
-            nextLessonLine = "Dziś brak zajęć",
+            nextLessonLine = "Brak nadchodzących zajęć",
             autostartAvailable = false,
             autostartEnabled = false,
             onOpen = {},

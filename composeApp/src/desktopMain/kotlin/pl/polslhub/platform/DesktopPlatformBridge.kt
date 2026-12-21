@@ -13,8 +13,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.swing.Swing
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.plus
+import kotlinx.datetime.daysUntil
 import pl.polslhub.model.Lesson
 import pl.polslhub.ui.util.DateTimeFormatters
 import java.awt.CheckboxMenuItem
@@ -613,33 +612,26 @@ class DesktopPlatformBridge :
             lessons: List<Lesson>,
             nowMs: Long = DateTimeFormatters.nowMs(),
         ): String {
-            val today = DateTimeFormatters.today(nowMs)
-            val weekEnd = DateTimeFormatters.weekMonday(today).plus(6, DateTimeUnit.DAY)
-            val nextToday = lessons
-                .filter { lesson ->
-                    DateTimeFormatters.toLocalDate(lesson.startEpochMs) == today &&
-                        lesson.startEpochMs > nowMs
-                }
+            val next = lessons
+                .filter { it.startEpochMs > nowMs }
                 .minByOrNull { it.startEpochMs }
+                ?: return "Brak nadchodzących zajęć"
 
-            if (nextToday != null) {
-                val time = DateTimeFormatters.formatTime(nextToday.startEpochMs)
-                val title = nextToday.courseName.trim().let {
-                    if (it.length > 42) it.take(41).trimEnd() + "…" else it
-                }
-                val room = nextToday.room?.trim()?.takeIf { it.isNotEmpty() }?.let { " · s. $it" }.orEmpty()
-                return "Następne: $time $title$room"
+            val date = DateTimeFormatters.toLocalDate(next.startEpochMs)
+            val daysAhead = DateTimeFormatters.today(nowMs).daysUntil(date)
+            val time = DateTimeFormatters.formatTime(next.startEpochMs)
+            val weekday = DateTimeFormatters.shortWeekdayTitle(date.dayOfWeek) + "."
+            val moment = when {
+                daysAhead == 0 -> "Następne: $time"
+                daysAhead == 1 -> "Jutro $time"
+                daysAhead < 7 -> "$weekday $time"
+                else -> "$weekday ${DateTimeFormatters.formatShortDateTime(next.startEpochMs)}"
             }
-
-            val hasLaterThisWeek = lessons.any { lesson ->
-                val date = DateTimeFormatters.toLocalDate(lesson.startEpochMs)
-                date > today && date <= weekEnd
+            val title = next.courseName.trim().let {
+                if (it.length > 42) it.take(41).trimEnd() + "…" else it
             }
-            return if (hasLaterThisWeek) {
-                "Dziś brak zajęć"
-            } else {
-                "Brak zajęć do końca tygodnia"
-            }
+            val room = next.room?.trim()?.takeIf { it.isNotEmpty() }?.let { " · s. $it" }.orEmpty()
+            return "$moment $title$room"
         }
 
         internal fun buildTrayMenuItems(
