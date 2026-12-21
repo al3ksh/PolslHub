@@ -116,7 +116,7 @@ import pl.polslhub.ui.components.WeekPickerPopup
 import pl.polslhub.ui.components.interactiveClick
 import pl.polslhub.ui.components.lessonStyleFor
 import pl.polslhub.ui.components.overlayCard
-import pl.polslhub.ui.components.rememberEmptyDayArt
+import pl.polslhub.ui.components.rememberEmptyDayScene
 import pl.polslhub.ui.components.rememberOverlayBlur
 import pl.polslhub.ui.components.shortLocation
 import pl.polslhub.ui.components.shortTeachers
@@ -1442,7 +1442,7 @@ internal fun WideDayDiaryView(
 ) {
     if (dayLessons.isEmpty() && dayAssignments.isEmpty()) {
         EmptyDayWideCard(
-            art = rememberEmptyDayArt(selectedDate),
+            scene = rememberEmptyDayScene(selectedDate),
             title = "Brak zajęć",
             dateLine = DateTimeFormatters.formatEmptyDayDateLine(selectedDate, todayDate),
         )
