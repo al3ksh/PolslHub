@@ -266,7 +266,11 @@ fun NotesScreen(
                             quickFilter = NotesQuickFilter.PINNED
                             courseFilter = null
                         },
-                        onCourse = { courseFilter = it },
+                        onCourse = {
+                            // The course list is not limited to pinned notes, so drop that filter.
+                            quickFilter = NotesQuickFilter.ALL
+                            courseFilter = it
+                        },
                     )
                 }
             }
