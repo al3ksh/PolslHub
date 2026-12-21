@@ -369,7 +369,10 @@ class SyncCoordinator(
         } else {
             usosRepository.lightCheckCrstests(discoverNewRoots = discover)
         }
-        writeSetting(AppContainer.KEY_CRSTESTS_SCOPE_MISSING, result.missingScope.toString())
+        when {
+            result.missingScope -> writeSetting(AppContainer.KEY_CRSTESTS_SCOPE_MISSING, "true")
+            result.syncResult is SyncResult.Success -> writeSetting(AppContainer.KEY_CRSTESTS_SCOPE_MISSING, "false")
+        }
         if (result.syncResult is SyncResult.Success) {
             if (full || discover) writeSetting(AppContainer.KEY_CRSTESTS_LAST_DISCOVERY_AT, nowMs.toString())
             if (!baselineDone) {

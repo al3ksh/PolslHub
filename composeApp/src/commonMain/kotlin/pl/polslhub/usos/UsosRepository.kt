@@ -895,13 +895,17 @@ class UsosRepository(
                 }
             }
 
+            val existingById = getAllTestNodes().associateBy { it.id }
             val pointsByNodeId = linkedMapOf<String, UsosTestPointDto>()
             val gradesByNodeId = linkedMapOf<String, UsosTestPointDto>()
             val detailsByNodeId = linkedMapOf<String, UsosCrstestsNodeDto>()
+            val failedPointsRoots = mutableSetOf<String>()
+            val failedGradesRoots = mutableSetOf<String>()
+            val warnings = mutableListOf<String>()
 
             // USOS `user_points` / `user_grades` require all `node_ids` in a single request
             // to belong to the SAME test tree (`rootId`).
-            for ((_, treeItems) in pendingNodes.groupBy { it.rootId }) {
+            for ((rootId, treeItems) in pendingNodes.groupBy { it.rootId }) {
                 val treeNodeIds = treeItems.mapNotNull { it.dto.resolvedId() }.distinct()
                 val treeTaskIds = treeItems
                     .filter { it.dto.type.trim().equals("task", ignoreCase = true) }
@@ -923,22 +927,26 @@ class UsosRepository(
                         throw e
                     } catch (e: UsosNetworkException) {
                         throw e
-                    } catch (_: UsosApiException) {
+                    } catch (e: UsosApiException) {
                         if (treeTaskIds.isNotEmpty() && treeTaskIds.size != treeNodeIds.size) {
                             try {
                                 apiClient.getCrstestsUserPoints(treeTaskIds)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: UsosAuthExpiredException) {
-                                throw e
-                            } catch (e: UsosScopeMissingException) {
-                                throw e
-                            } catch (e: UsosNetworkException) {
-                                throw e
-                            } catch (_: UsosApiException) {
+                            } catch (e2: CancellationException) {
+                                throw e2
+                            } catch (e2: UsosAuthExpiredException) {
+                                throw e2
+                            } catch (e2: UsosScopeMissingException) {
+                                throw e2
+                            } catch (e2: UsosNetworkException) {
+                                throw e2
+                            } catch (e2: UsosApiException) {
+                                failedPointsRoots += rootId
+                                warnings += "Nie udało się pobrać punktów ($rootId): ${e2.message ?: "błąd API"}"
                                 emptyList()
                             }
                         } else {
+                            failedPointsRoots += rootId
+                            warnings += "Nie udało się pobrać punktów ($rootId): ${e.message ?: "błąd API"}"
                             emptyList()
                         }
                     }
@@ -959,7 +967,9 @@ class UsosRepository(
                         throw e
                     } catch (e: UsosNetworkException) {
                         throw e
-                    } catch (_: UsosApiException) {
+                    } catch (e: UsosApiException) {
+                        failedGradesRoots += rootId
+                        warnings += "Nie udało się pobrać ocen cząstkowych ($rootId): ${e.message ?: "błąd API"}"
                         emptyList()
                     }
                     for (grade in fetchedGrades) {
@@ -1003,6 +1013,11 @@ class UsosRepository(
                 val nodeName = item.dto.name?.localized()
                     ?: if (nodeId == item.rootId) item.courseName else "Element"
 
+                val prev = existingById[nodeId]
+                val pointsFailed = item.rootId in failedPointsRoots
+                val gradesFailed = item.rootId in failedGradesRoots
+                val isGradeNode = nodeType == "grade"
+
                 UsosTestNode(
                     id = nodeId,
                     rootId = item.rootId,
@@ -1014,16 +1029,20 @@ class UsosRepository(
                     nodeOrder = item.dto.order,
                     name = nodeName,
                     nodeType = nodeType,
-                    points = point?.points,
-                    maxPoints = item.dto.resolvedMaxPoints() ?: detail?.resolvedMaxPoints(),
+                    points = if (pointsFailed) prev?.points else point?.points,
+                    maxPoints = item.dto.resolvedMaxPoints() ?: detail?.resolvedMaxPoints() ?: prev?.maxPoints,
                     gradeSymbol = grade?.resolvedGradeSymbol()
+                        ?: (if (gradesFailed && isGradeNode) prev?.gradeSymbol else null)
                         ?: point?.resolvedGradeSymbol()
+                        ?: (if (pointsFailed && !isGradeNode) prev?.gradeSymbol else null)
                         ?: item.dto.resolvedGradeSymbol()
                         ?: detail?.resolvedGradeSymbol(),
                     comment = point?.comment?.trim()?.takeIf { it.isNotEmpty() }
-                        ?: grade?.comment?.trim()?.takeIf { it.isNotEmpty() },
+                        ?: grade?.comment?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: (if (pointsFailed || (gradesFailed && isGradeNode)) prev?.comment else null),
                     lastChanged = point?.lastChanged?.trim()?.takeIf { it.isNotEmpty() }
-                        ?: grade?.lastChanged?.trim()?.takeIf { it.isNotEmpty() },
+                        ?: grade?.lastChanged?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: (if (pointsFailed || (gradesFailed && isGradeNode)) prev?.lastChanged else null),
                     fetchedAtEpochMs = nowMs,
                 )
             }
@@ -1058,11 +1077,20 @@ class UsosRepository(
                 }
             }
 
-            UsosTestsSyncResult(
-                syncResult = SyncResult.Success(
+            val syncResult = if (warnings.isEmpty()) {
+                SyncResult.Success(
                     syncedAtEpochMs = nowMs,
                     itemsUpdated = domainNodes.size,
-                ),
+                )
+            } else {
+                SyncResult.Partial(
+                    syncedAtEpochMs = nowMs,
+                    itemsUpdated = domainNodes.size,
+                    warnings = warnings,
+                )
+            }
+            UsosTestsSyncResult(
+                syncResult = syncResult,
                 totalNodesCount = domainNodes.size,
                 missingScope = false,
             )
@@ -1126,12 +1154,16 @@ class UsosRepository(
                     .toSet()
                 val newRoots = remoteRoots - getAllTestNodes().map { it.rootId }.toSet()
                 if (newRoots.isNotEmpty()) {
-                    syncCrstests(onlyRootIds = newRoots, participantOverride = participant)
+                    val newResult = syncCrstests(onlyRootIds = newRoots, participantOverride = participant)
+                    if (newResult.syncResult !is SyncResult.Success) return newResult
                 }
             }
 
             val stored = getAllTestNodes()
-            val recentTerms = stored.map { it.termId }.distinct().sortedDescending().take(LIGHT_CHECK_CRSTESTS_TERMS)
+            val recentTerms = stored.map { it.termId }
+                .distinct()
+                .sortedWith(TERM_ID_DESCENDING_COMPARATOR)
+                .take(LIGHT_CHECK_CRSTESTS_TERMS)
             val byRoot = stored.filter { it.termId in recentTerms }.groupBy { it.rootId }
             val points = linkedMapOf<String, UsosTestPointDto>()
             val grades = linkedMapOf<String, UsosTestPointDto>()
@@ -1214,7 +1246,7 @@ class UsosRepository(
             .sortedWith(
                 compareByDescending<String> { participant.terms[it]?.orderKey ?: 0.0 }
                     .thenByDescending { participant.terms[it]?.startDate.orEmpty() }
-                    .thenByDescending { it },
+                    .thenWith(TERM_ID_DESCENDING_COMPARATOR),
             )
             .take(MAX_CRSTESTS_TERMS)
     }
@@ -1398,6 +1430,31 @@ class UsosRepository(
         internal const val MAX_CRSTESTS_TERMS = 6
         internal const val LIGHT_CHECK_CRSTESTS_TERMS = 2
         internal const val MAX_CRSTESTS_DETAIL_FETCHES = 40
+
+        private val TERM_ID_PATTERN = Regex("""^(\d{4})(?:/\d{2,4})?[-_ ]?([A-Za-z0-9]+)?$""")
+
+        private fun termChronoRank(termId: String): Pair<Int, Int> {
+            val match = TERM_ID_PATTERN.matchEntire(termId.trim()) ?: return 0 to 0
+            val year = match.groupValues[1].toIntOrNull() ?: return 0 to 0
+            val season = when (match.groupValues[2].uppercase()) {
+                "Z", "SZ", "ZIM", "ZIMOWY", "1" -> 1
+                "L", "SL", "LET", "LETNI", "2" -> 2
+                "R", "S", "ROK", "3" -> 3
+                else -> 0
+            }
+            return year to season
+        }
+
+        // Within an academic year winter (Z) comes before summer (L), which differs from lexicographic order.
+        internal val TERM_ID_DESCENDING_COMPARATOR: Comparator<String> = Comparator { a, b ->
+            val (yearA, seasonA) = termChronoRank(a)
+            val (yearB, seasonB) = termChronoRank(b)
+            when {
+                yearA != yearB -> yearB.compareTo(yearA)
+                seasonA != seasonB -> seasonB.compareTo(seasonA)
+                else -> b.compareTo(a)
+            }
+        }
     }
 }
 
