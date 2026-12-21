@@ -1246,7 +1246,7 @@ class UsosRepository(
             .sortedWith(
                 compareByDescending<String> { participant.terms[it]?.orderKey ?: 0.0 }
                     .thenByDescending { participant.terms[it]?.startDate.orEmpty() }
-                    .thenWith(TERM_ID_DESCENDING_COMPARATOR),
+                    .then(TERM_ID_DESCENDING_COMPARATOR),
             )
             .take(MAX_CRSTESTS_TERMS)
     }
