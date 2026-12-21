@@ -165,7 +165,8 @@ internal fun NoteRow(
     val rowShape = RoundedCornerShape(10.dp)
     val selectedBg = colors.accent.copy(alpha = if (colors.isLight) 0.10f else 0.14f)
     val accentColor = colors.accent
-    Column(modifier = modifier.lightRow(hairline = true)) {
+    // The hover/selection tile is rounded, so a hairline under it would read as a second border.
+    Column(modifier = modifier) {
         LongPressMenuBox(
             actions = actions,
             onClick = onOpen,

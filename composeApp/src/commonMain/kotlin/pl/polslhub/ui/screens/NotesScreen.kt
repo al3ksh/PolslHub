@@ -65,7 +65,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.ui.graphics.Color
-import pl.polslhub.ui.components.lightRow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -812,7 +811,6 @@ private fun CoursePickerRow(name: String, selected: Boolean, muted: Boolean, onC
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) colors.accent.copy(alpha = if (colors.isLight) 0.10f else 0.16f) else Color.Transparent)
             .interactiveClick(onClick = onClick)
-            .lightRow(hairline = true)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
