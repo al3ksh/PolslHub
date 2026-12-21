@@ -207,6 +207,11 @@ class NotesRepository(
 
             database.transaction {
                 for (note in merged) {
+                    // Keep local edits written while the HTTP sync request was in flight.
+                    val current = noteQueries.selectNoteById(note.id).executeAsOneOrNull()
+                    if (current != null && current.updated_at > note.updatedAtEpochMs) {
+                        continue
+                    }
                     noteQueries.upsertNote(
                         id = note.id,
                         title = note.title,

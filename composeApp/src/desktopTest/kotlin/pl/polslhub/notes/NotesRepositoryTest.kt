@@ -286,4 +286,54 @@ class NotesRepositoryTest {
         assertTrue(remoteJson!!.contains(n1.id))
         assertTrue(remoteJson!!.contains("other-device"))
     }
+
+    @Test
+    fun syncDoesNotOverwriteLocalEditMadeDuringHttpRequest() = runTest {
+        val db = createPolslHubDatabase(InMemoryDatabaseDriverFactory())
+        var nowMs = 1_795_000_000_000L
+        lateinit var repo: NotesRepository
+        lateinit var noteId: String
+
+        val engine = MockEngine {
+            // Simulate a concurrent local edit arriving while the remote sync request is in flight.
+            nowMs = 1_795_000_010_000L
+            repo.saveNote(id = noteId, title = "Lokalna", body = "nowa edycja")
+            respond(
+                content = """
+                    {
+                      "version": 1,
+                      "notes": [
+                        {
+                          "id": "$noteId",
+                          "title": "Zdalna",
+                          "body": "starsza kopia",
+                          "pinned": false,
+                          "updatedAtEpochMs": 1795000005000,
+                          "deleted": false
+                        }
+                      ]
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = jsonHeaders,
+            )
+        }
+
+        repo = NotesRepository(
+            database = db,
+            secretStore = InMemorySecretStore(),
+            syncClient = NotesSyncClient(HttpClient(engine)),
+            clockMillis = { nowMs },
+        )
+        noteId = repo.saveNote(title = "Start", body = "poczatek").id
+        repo.saveSyncConfig(NotesSyncMode.REST_JSON, "https://notes.example.pl/api/notes", "tok")
+
+        val res = repo.syncWithServer()
+        assertIs<SyncResult.Success>(res)
+
+        val stored = assertNotNull(repo.getNoteById(noteId))
+        assertEquals("nowa edycja", stored.body)
+        assertEquals(1_795_000_010_000L, stored.updatedAtEpochMs)
+        assertNull(stored.syncedAtEpochMs)
+    }
 }
