@@ -51,6 +51,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -120,6 +122,9 @@ import pl.polslhub.ui.components.TypeTag
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import pl.polslhub.ui.util.rememberPersistedSections
@@ -782,36 +787,10 @@ private fun CourseDetailView(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(3.dp))
-                val canSwitch = allCourses.size > 1
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (canSwitch) Modifier.clip(RoundedCornerShape(10.dp)).interactiveClick { switcherExpanded = true } else Modifier),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = course.fullName,
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            color = colors.textPrimary,
-                            fontSize = 24.sp,
-                            lineHeight = 29.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.4).sp,
-                        ),
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (canSwitch) {
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Outlined.KeyboardArrowDown,
-                            contentDescription = "Zmień kurs",
-                            tint = colors.textTertiary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                }
+                PhoneCourseTitle(
+                    title = course.fullName,
+                    onSwitch = if (allCourses.size > 1) ({ switcherExpanded = true }) else null,
+                )
                 Text(
                     text = instanceDisplayName,
                     style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary, fontSize = 13.sp),
@@ -1428,6 +1407,7 @@ internal fun ModuleFlatRow(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
+                        .background(colors.glassSubtleTint)
                         .interactiveClick(enabled = !isDownloading, onClick = onDownload),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1435,14 +1415,14 @@ internal fun ModuleFlatRow(
                         imageVector = Icons.Outlined.FileOpen,
                         contentDescription = "Otwórz plik",
                         tint = colors.textSecondary.copy(alpha = if (isDownloading) 0.4f else 1f),
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
                 Box(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(colors.accent.copy(alpha = if (colors.isLight) 0.10f else 0.18f))
+                        .background(colors.glassSubtleTint)
                         .interactiveClick(enabled = !isDownloading, onClick = { saveFile(module) }),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1457,7 +1437,7 @@ internal fun ModuleFlatRow(
                             imageVector = Icons.Outlined.Download,
                             contentDescription = "Pobierz do folderu Pobrane",
                             tint = colors.accent,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(19.dp),
                         )
                     }
                 }
@@ -1546,3 +1526,70 @@ internal fun ModuleFlatRow(
         rowContent()
     }
 }
+
+/**
+ * Phone course title. The switcher chevron is inline content glued to the last word, so it follows
+ * the text when the title wraps. A title too long for three lines is shortened by hand, because the
+ * built-in ellipsis would cut the chevron off.
+ */
+@Composable
+private fun PhoneCourseTitle(title: String, onSwitch: (() -> Unit)?) {
+    val colors = LocalPolslColors.current
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        var shownLength by remember(title, maxWidth) { mutableStateOf(title.length) }
+        val text = buildAnnotatedString {
+            if (shownLength < title.length) {
+                append(title.take(shownLength).trimEnd())
+                append('…')
+            } else {
+                append(title)
+            }
+            if (onSwitch != null) {
+                append('\u2060') // word joiner: no line break between the last word and the chevron
+                appendInlineContent(SwitcherChevronId, " ")
+            }
+        }
+        val inline = mapOf(
+            SwitcherChevronId to InlineTextContent(
+                Placeholder(28.sp, 24.sp, PlaceholderVerticalAlign.TextCenter),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = "Zmień kurs",
+                    tint = colors.textTertiary,
+                    modifier = Modifier.fillMaxSize().padding(start = 4.dp),
+                )
+            },
+        )
+        Text(
+            text = text,
+            inlineContent = inline,
+            style = MaterialTheme.typography.headlineMedium.copy(
+                color = colors.textPrimary,
+                fontSize = 24.sp,
+                lineHeight = 29.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.4).sp,
+            ),
+            maxLines = 3,
+            overflow = if (onSwitch != null) TextOverflow.Clip else TextOverflow.Ellipsis,
+            onTextLayout = { layout ->
+                if (onSwitch != null && layout.hasVisualOverflow && shownLength > 0) {
+                    val visibleEnd = layout.getLineEnd(layout.lineCount - 1, visibleEnd = true)
+                    shownLength = (minOf(visibleEnd, shownLength) - 3).coerceAtLeast(0)
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (onSwitch != null) {
+                        Modifier.clip(RoundedCornerShape(10.dp)).interactiveClick(onClick = onSwitch)
+                    } else {
+                        Modifier
+                    },
+                ),
+        )
+    }
+}
+
+private const val SwitcherChevronId = "course-switcher"
