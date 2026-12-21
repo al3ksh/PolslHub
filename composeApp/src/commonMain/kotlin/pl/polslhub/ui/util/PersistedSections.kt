@@ -73,7 +73,8 @@ class PersistedSections(private val store: SectionStateStore, private val storeK
             keys.filter { isExpanded(it, it in defaultExpanded) }.toSet()
 
         operator fun setValue(thisRef: Any?, property: KProperty<*>, value: Set<String>) {
-            for (k in keys) set(k, k in value)
+            val current = getValue(thisRef, property)
+            for (k in keys) if ((k in value) != (k in current)) set(k, k in value)
         }
     }
 

@@ -30,6 +30,20 @@ class PersistedSectionsTest {
     }
 
     @Test
+    fun expandedSetPersistsOnlyChangedKeys() {
+        val store = InMemorySectionStateStore()
+        val sections = PersistedSections(store, "e")
+        var expanded by sections.expandedSet(listOf("a", "b", "c"), setOf("a"))
+        expanded = expanded + "b"
+
+        assertEquals(mapOf("b" to true), SectionOverrides.decode(store.get("e")))
+        // Untouched keys still follow whatever default the screen passes later.
+        val restarted = PersistedSections(store, "e")
+        assertFalse(restarted.isExpanded("a", false))
+        assertTrue(restarted.isExpanded("c", true))
+    }
+
+    @Test
     fun collapsedKeysTrackExplicitCollapses() {
         val store = InMemorySectionStateStore()
         val s = PersistedSections(store, "c")
