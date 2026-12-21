@@ -7,6 +7,7 @@ import java.util.UUID
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -113,5 +114,20 @@ class DesktopSecretStoreTest {
         store.clearAll()
         assertNull(store.get("k2"))
         assertFalse(Files.exists(fallbackFile))
+    }
+
+    @Test
+    fun localAesGcmProtectorNeverOverwritesUnreadableExistingKeyFile() {
+        val tempDir = Files.createTempDirectory("polslhub-badkey-test-")
+        tempDirs.add(tempDir)
+        val keyFile = tempDir.resolve(".vault.key")
+        val original = "corrupted-not-base64-key!!!"
+        Files.writeString(keyFile, original, Charsets.UTF_8)
+
+        val protector = LocalAesGcmProtector(keyFile)
+        assertFailsWith<Exception> {
+            protector.protect("secret".toByteArray(Charsets.UTF_8))
+        }
+        assertEquals(original, Files.readString(keyFile, Charsets.UTF_8))
     }
 }
