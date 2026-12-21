@@ -1,5 +1,7 @@
 package pl.polslhub.usos
 
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.random.Random
 
 /**
@@ -105,6 +107,7 @@ class OAuth1Signer(
         return "${method.uppercase()}&${percentEncode(baseUrl)}&${percentEncode(normalizedParams)}"
     }
 
+    @OptIn(ExperimentalEncodingApi::class)
     internal fun sign(
         method: String,
         url: String,
@@ -116,7 +119,7 @@ class OAuth1Signer(
         val baseString = buildSignatureBaseString(method, url, oauthParams, formParams)
         val signingKey = "${percentEncode(consumerSecret)}&${percentEncode(tokenSecret.orEmpty())}"
         val digest = hmacSha1(signingKey.encodeToByteArray(), baseString.encodeToByteArray())
-        return base64Encode(digest)
+        return Base64.Default.encode(digest)
     }
 
     companion object {
@@ -408,27 +411,6 @@ class OAuth1Signer(
             }
         }
 
-        fun base64Encode(bytes: ByteArray): String {
-            if (bytes.isEmpty()) return ""
-            val sb = StringBuilder(((bytes.size + 2) / 3) * 4)
-            var i = 0
-            while (i < bytes.size) {
-                val b0 = bytes[i].toInt() and 0xFF
-                val hasB1 = i + 1 < bytes.size
-                val hasB2 = i + 2 < bytes.size
-                val b1 = if (hasB1) bytes[i + 1].toInt() and 0xFF else 0
-                val b2 = if (hasB2) bytes[i + 2].toInt() and 0xFF else 0
-
-                val triple = (b0 shl 16) or (b1 shl 8) or b2
-                sb.append(BASE64_CHARS[(triple ushr 18) and 0x3F])
-                sb.append(BASE64_CHARS[(triple ushr 12) and 0x3F])
-                sb.append(if (hasB1) BASE64_CHARS[(triple ushr 6) and 0x3F] else '=')
-                sb.append(if (hasB2) BASE64_CHARS[triple and 0x3F] else '=')
-                i += 3
-            }
-            return sb.toString()
-        }
-
         private fun isUnreserved(code: Int): Boolean =
             (code in 'A'.code..'Z'.code) ||
                 (code in 'a'.code..'z'.code) ||
@@ -458,6 +440,5 @@ class OAuth1Signer(
         }
 
         private const val HEX_CHARS = "0123456789ABCDEF"
-        private const val BASE64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
     }
 }
