@@ -2,8 +2,7 @@ package pl.polslhub.platform
 
 /**
  * Official public CA PEM certificates required for Politechnika Śląska academic hosts
- * (`platforma.polsl.pl` uses `CN=GEANT TLS RSA 1` -> `CN=HARICA TLS RSA Root CA 2021`),
- * matching `composeApp/src/commonMain/resources/certs/`.
+ * (`platforma.polsl.pl` uses `CN=GEANT TLS RSA 1` -> `CN=HARICA TLS RSA Root CA 2021`).
  *
  * Embedded as constants so both Android APK and Windows jpackage EXE load them without
  * classpath resource-packaging issues.
