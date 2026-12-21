@@ -88,13 +88,9 @@ internal class LocalAesGcmProtector(
 
     @Synchronized
     private fun loadOrCreateKey(): ByteArray {
-        if (Files.isRegularFile(keyFile)) {
-            val existing = runCatching {
-                Base64.getDecoder().decode(Files.readString(keyFile, Charsets.UTF_8).trim())
-            }.getOrNull()
-            if (existing != null && existing.size == AES_KEY_BYTES) {
-                return existing
-            }
+        // Never regenerate over an existing key file: doing so permanently orphans encrypted secrets.
+        if (Files.exists(keyFile)) {
+            return loadKeyOrThrow()
         }
         val key = ByteArray(AES_KEY_BYTES).also { random.nextBytes(it) }
         keyFile.parent?.let { parent ->

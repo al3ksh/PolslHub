@@ -13,9 +13,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import pl.polslhub.db.InMemoryDatabaseDriverFactory
 import pl.polslhub.db.createPolslHubDatabase
+import pl.polslhub.demo.InMemorySecretStore
 import pl.polslhub.model.StudentNote
 import pl.polslhub.model.SyncResult
-import pl.polslhub.platform.SecretStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -24,22 +24,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-
-private class InMemoryNotesSecretStore : SecretStore {
-    private val store = LinkedHashMap<String, String>()
-    override suspend fun get(key: String): String? = store[key]
-    override suspend fun put(key: String, value: String) {
-        store[key] = value
-    }
-
-    override suspend fun delete(key: String) {
-        store.remove(key)
-    }
-
-    override suspend fun clearAll() {
-        store.clear()
-    }
-}
 
 class NotesRepositoryTest {
 
@@ -51,7 +35,7 @@ class NotesRepositoryTest {
         var nowMs = 1_795_000_000_000L
         val repo = NotesRepository(
             database = db,
-            secretStore = InMemoryNotesSecretStore(),
+            secretStore = InMemorySecretStore(),
             syncClient = NotesSyncClient(HttpClient(MockEngine { respond("[]", HttpStatusCode.OK) })),
             clockMillis = { nowMs },
         )
@@ -96,7 +80,7 @@ class NotesRepositoryTest {
         var nowMs = 1_795_000_000_000L
         val repo = NotesRepository(
             database = db,
-            secretStore = InMemoryNotesSecretStore(),
+            secretStore = InMemorySecretStore(),
             syncClient = NotesSyncClient(HttpClient(MockEngine { respond("[]", HttpStatusCode.OK) })),
             clockMillis = { nowMs },
         )
@@ -150,7 +134,7 @@ class NotesRepositoryTest {
     @Test
     fun syncConfigValidatesUrlsAndDisabledSyncIsLocalOnly() = runTest {
         val db = createPolslHubDatabase(InMemoryDatabaseDriverFactory())
-        val secrets = InMemoryNotesSecretStore()
+        val secrets = InMemorySecretStore()
         val repo = NotesRepository(
             database = db,
             secretStore = secrets,
@@ -216,7 +200,7 @@ class NotesRepositoryTest {
 
         val repo = NotesRepository(
             database = db,
-            secretStore = InMemoryNotesSecretStore(),
+            secretStore = InMemorySecretStore(),
             syncClient = NotesSyncClient(HttpClient(engine)),
             clockMillis = { nowMs },
         )
@@ -265,7 +249,7 @@ class NotesRepositoryTest {
 
         val repo = NotesRepository(
             database = db,
-            secretStore = InMemoryNotesSecretStore(),
+            secretStore = InMemorySecretStore(),
             syncClient = NotesSyncClient(HttpClient(engine)),
             clockMillis = { nowMs },
         )
@@ -301,5 +285,55 @@ class NotesRepositoryTest {
         assertEquals(2, repo.getActiveNotes().size)
         assertTrue(remoteJson!!.contains(n1.id))
         assertTrue(remoteJson!!.contains("other-device"))
+    }
+
+    @Test
+    fun syncDoesNotOverwriteLocalEditMadeDuringHttpRequest() = runTest {
+        val db = createPolslHubDatabase(InMemoryDatabaseDriverFactory())
+        var nowMs = 1_795_000_000_000L
+        lateinit var repo: NotesRepository
+        lateinit var noteId: String
+
+        val engine = MockEngine {
+            // Simulate a concurrent local edit arriving while the remote sync request is in flight.
+            nowMs = 1_795_000_010_000L
+            repo.saveNote(id = noteId, title = "Lokalna", body = "nowa edycja")
+            respond(
+                content = """
+                    {
+                      "version": 1,
+                      "notes": [
+                        {
+                          "id": "$noteId",
+                          "title": "Zdalna",
+                          "body": "starsza kopia",
+                          "pinned": false,
+                          "updatedAtEpochMs": 1795000005000,
+                          "deleted": false
+                        }
+                      ]
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = jsonHeaders,
+            )
+        }
+
+        repo = NotesRepository(
+            database = db,
+            secretStore = InMemorySecretStore(),
+            syncClient = NotesSyncClient(HttpClient(engine)),
+            clockMillis = { nowMs },
+        )
+        noteId = repo.saveNote(title = "Start", body = "poczatek").id
+        repo.saveSyncConfig(NotesSyncMode.REST_JSON, "https://notes.example.pl/api/notes", "tok")
+
+        val res = repo.syncWithServer()
+        assertIs<SyncResult.Success>(res)
+
+        val stored = assertNotNull(repo.getNoteById(noteId))
+        assertEquals("nowa edycja", stored.body)
+        assertEquals(1_795_000_010_000L, stored.updatedAtEpochMs)
+        assertNull(stored.syncedAtEpochMs)
     }
 }

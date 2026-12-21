@@ -230,22 +230,6 @@ object WindowsNativeTrayMenu {
         }
     }
 
-    /**
-     * Ensures the hidden Win32 owner window can be created/themed on the menu thread.
-     * Primarily useful in tests and warm-up paths.
-     */
-    internal fun warmUpForTheme(isLight: Boolean) {
-        if (!isWindows) return
-        val api = user32 ?: return
-        val exec = ensureExecutor()
-        val future = exec.submit {
-            val hwnd = getOrCreateOwnerWindow(api)
-            WindowsTitleBarStyler.applyNativeMenuThemeForWindow(hwnd = hwnd, isLight = isLight)
-            pumpMessages(api)
-        }
-        runCatching { future.get(2, TimeUnit.SECONDS) }
-    }
-
     fun dispose() {
         val execToClose: ExecutorService?
         synchronized(this) {

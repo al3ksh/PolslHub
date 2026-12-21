@@ -329,6 +329,10 @@ class MoodleApiClientTest {
             "Oddanie\nkodu & raportu",
             MoodleApiClient.stripHtml("<p>Oddanie<br/>kodu &amp; raportu</p>"),
         )
+        assertEquals(
+            "\uD83D\uDE00 \uD83D\uDE00 &#xD800; &#55296; &#x110000; A",
+            MoodleApiClient.stripHtml("<p>&#x1F600; &#128512; &#xD800; &#55296; &#x110000; &#65;</p>"),
+        )
     }
 
     @Test

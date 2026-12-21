@@ -8,8 +8,6 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import javax.swing.SwingUtilities
 
-private const val CRLF = "\r\n"
-
 /** File sink in the temp dir hashing bytes while writing. */
 internal class FileUpdateSink(private val file: File) : UpdateSink {
     private val digest = MessageDigest.getInstance("SHA-256")
@@ -74,18 +72,41 @@ internal class DesktopUpdateInstaller(
     }
 
     /**
-     * Runs the installer from a detached cmd script that waits for msiexec and then starts the installed
-     * launcher again (jpackage exposes its path as `jpackage.app-path`; absent when run from Gradle).
+     * Runs msiexec and relaunches the app via a detached PowerShell process with paths passed
+     * through environment variables so spaces and shell metacharacters are never interpreted.
      */
     private fun startInstallerAndRelaunch(msiPath: String) {
         val launcher = System.getProperty("jpackage.app-path")?.takeIf { File(it).isFile }
-        val script = File(File(msiPath).parentFile, "install-update.cmd")
-        val lines = buildList {
-            add("@echo off")
-            add("start \"\" /wait msiexec /i \"$msiPath\" /passive")
-            if (launcher != null) add("start \"\" \"$launcher\"")
+        buildUpdateProcessBuilder(msiPath, launcher).start()
+    }
+
+    internal companion object {
+        internal fun buildUpdateProcessBuilder(msiPath: String, launcherPath: String?): ProcessBuilder {
+            val command = buildString {
+                append("Start-Process -Wait -FilePath 'msiexec.exe' -ArgumentList '/i', ")
+                append("('\"' + \$env:POLSLHUB_MSI_PATH + '\"'), '/passive'")
+                if (launcherPath != null) {
+                    append("; Start-Process -FilePath \$env:POLSLHUB_LAUNCHER_PATH")
+                }
+            }
+            return ProcessBuilder(
+                "powershell.exe",
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                command,
+            ).apply {
+                environment()["POLSLHUB_MSI_PATH"] = msiPath
+                if (launcherPath != null) {
+                    environment()["POLSLHUB_LAUNCHER_PATH"] = launcherPath
+                } else {
+                    environment().remove("POLSLHUB_LAUNCHER_PATH")
+                }
+            }
         }
-        script.writeText(lines.joinToString(CRLF, postfix = CRLF))
-        ProcessBuilder("cmd", "/c", script.absolutePath).start()
     }
 }

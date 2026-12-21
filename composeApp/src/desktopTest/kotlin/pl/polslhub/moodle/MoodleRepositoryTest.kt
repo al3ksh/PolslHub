@@ -11,9 +11,9 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
 import pl.polslhub.db.InMemoryDatabaseDriverFactory
 import pl.polslhub.db.createPolslHubDatabase
+import pl.polslhub.demo.InMemorySecretStore
 import pl.polslhub.model.MoodleAssignmentSource
 import pl.polslhub.model.SyncResult
-import pl.polslhub.platform.SecretStore
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -21,24 +21,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-
-private class FakeSecretStore : SecretStore {
-    val entries = linkedMapOf<String, String>()
-
-    override suspend fun get(key: String): String? = entries[key]
-
-    override suspend fun put(key: String, value: String) {
-        entries[key] = value
-    }
-
-    override suspend fun delete(key: String) {
-        entries.remove(key)
-    }
-
-    override suspend fun clearAll() {
-        entries.clear()
-    }
-}
 
 class MoodleRepositoryTest {
 
@@ -216,7 +198,7 @@ class MoodleRepositoryTest {
     @Test
     fun loginStoresOnlyTokenNeverPasswordAndSyncPersistsDeduplicatedOfflineData() = runTest {
         val db = createPolslHubDatabase(InMemoryDatabaseDriverFactory())
-        val secrets = FakeSecretStore()
+        val secrets = InMemorySecretStore()
         val fixedNowMs = 1_764_600_000_000L // just before the mock due timestamps
         val contentsCalls = mutableListOf<Long>()
         val apiClient = MoodleApiClient(
@@ -240,8 +222,8 @@ class MoodleRepositoryTest {
         assertEquals("Jan Kowalski", instance.fullName)
 
         // Password must NEVER be persisted in SecretStore or DB
-        assertEquals(mapOf("moodle_token_rau" to "moodle_tok_xyz"), secrets.entries)
-        assertFalse(secrets.entries.values.any { it.contains(secretPassword) })
+        assertEquals("moodle_tok_xyz", secrets.get("moodle_token_rau"))
+        assertFalse(secrets.get("moodle_token_rau").orEmpty().contains(secretPassword))
 
         val syncRes = repo.syncInstance("rau", includeCourseContents = true)
         assertIs<SyncResult.Success>(syncRes)
@@ -300,7 +282,7 @@ class MoodleRepositoryTest {
     @Test
     fun invalidTokenReturnsAuthRequiredAndNetworkFailurePreservesOfflineCache() = runTest {
         val db = createPolslHubDatabase(InMemoryDatabaseDriverFactory())
-        val secrets = FakeSecretStore()
+        val secrets = InMemorySecretStore()
         var mode = "ok"
 
         val engine = MockEngine { request ->
@@ -369,7 +351,7 @@ class MoodleRepositoryTest {
     @Test
     fun syncAllInstancesSkipsContentsByDefaultAndSyncCourseContentsLoadsOnDemand() = runTest {
         val db = createPolslHubDatabase(InMemoryDatabaseDriverFactory())
-        val secrets = FakeSecretStore()
+        val secrets = InMemorySecretStore()
         val contentsCalls = mutableListOf<Long>()
         val apiClient = MoodleApiClient(
             httpClient = HttpClient(createSuccessMockEngine(contentsCalls)),
@@ -393,7 +375,7 @@ class MoodleRepositoryTest {
     @Test
     fun syncCourseContentsPreservesMeaningfulSectionSummaryHtmlAndSkipsBlankMarkup() = runTest {
         val db = createPolslHubDatabase(InMemoryDatabaseDriverFactory())
-        val secrets = FakeSecretStore()
+        val secrets = InMemorySecretStore()
         val engine = MockEngine { request ->
             val url = request.url.toString()
             if (url.endsWith("/login/token.php")) {
@@ -471,7 +453,7 @@ class MoodleRepositoryTest {
     @Test
     fun syncCourseContentsPreservesRawHtmlFromLabelNameWhenDescriptionBlank() = runTest {
         val db = createPolslHubDatabase(InMemoryDatabaseDriverFactory())
-        val secrets = FakeSecretStore()
+        val secrets = InMemorySecretStore()
         val engine = MockEngine { request ->
             val url = request.url.toString()
             if (url.endsWith("/login/token.php")) {

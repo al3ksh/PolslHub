@@ -18,6 +18,7 @@ import kotlinx.datetime.LocalDate
 import pl.polslhub.AppDestination
 import pl.polslhub.app.AppContainer
 import pl.polslhub.db.InMemoryDatabaseDriverFactory
+import pl.polslhub.demo.InMemorySecretStore
 import pl.polslhub.model.ChangeKind
 import pl.polslhub.model.MoodleAssignmentSource
 import pl.polslhub.model.PlanKind
@@ -30,14 +31,6 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-
-private class NtSecretStore : SecretStore {
-    private val map = linkedMapOf<String, String>()
-    override suspend fun get(key: String): String? = map[key]
-    override suspend fun put(key: String, value: String) { map[key] = value }
-    override suspend fun delete(key: String) { map.remove(key) }
-    override suspend fun clearAll() { map.clear() }
-}
 
 private class NtPlatformBridge : PlatformBridge, FileSaver {
     override fun openBrowser(url: String) = Unit
@@ -160,7 +153,7 @@ class NotificationTargetMapperTest {
         }
         val container = AppContainer(
             driverFactory = InMemoryDatabaseDriverFactory(),
-            secretStore = NtSecretStore(),
+            secretStore = InMemorySecretStore(),
             platformBridge = NtPlatformBridge(),
             fileSaver = NtPlatformBridge(),
             oauthCallbackProvider = NtOAuthCallbackProvider(),
@@ -366,7 +359,7 @@ class NotificationTargetMapperTest {
         }
         val container = AppContainer(
             driverFactory = InMemoryDatabaseDriverFactory(),
-            secretStore = NtSecretStore(),
+            secretStore = InMemorySecretStore(),
             platformBridge = NtPlatformBridge(),
             fileSaver = NtPlatformBridge(),
             oauthCallbackProvider = NtOAuthCallbackProvider(),

@@ -78,9 +78,6 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 deleteLessonsByPlan:
 DELETE FROM lesson WHERE plan_id = ?;
 
-deleteLessonById:
-DELETE FROM lesson WHERE id = ?;
-
 -- Timetable changes detected across syncs
 CREATE TABLE plan_change (
     id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,

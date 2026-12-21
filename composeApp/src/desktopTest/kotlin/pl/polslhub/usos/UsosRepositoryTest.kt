@@ -13,33 +13,15 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.toInstant
 import pl.polslhub.db.InMemoryDatabaseDriverFactory
 import pl.polslhub.db.createPolslHubDatabase
+import pl.polslhub.demo.InMemorySecretStore
 import pl.polslhub.model.ChangeKind
 import pl.polslhub.model.PlanKind
 import pl.polslhub.model.SyncResult
-import pl.polslhub.platform.SecretStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-
-private class InMemorySecretStore(
-    initial: Map<String, String> = emptyMap(),
-) : SecretStore {
-    private val store = LinkedHashMap(initial)
-    override suspend fun get(key: String): String? = store[key]
-    override suspend fun put(key: String, value: String) {
-        store[key] = value
-    }
-
-    override suspend fun delete(key: String) {
-        store.remove(key)
-    }
-
-    override suspend fun clearAll() {
-        store.clear()
-    }
-}
 
 class UsosRepositoryTest {
 
@@ -889,5 +871,147 @@ class UsosRepositoryTest {
         assertEquals(30L * 60_000L, next("2026-12-01T19:30:00"))
         assertEquals(6L * 3_600_000L, next("2026-12-02T00:00:00"))
         assertEquals(30L * 60_000L, next("2026-12-01T07:30:00"))
+    }
+
+    @Test
+    fun syncCrstestsPreservesStoredPointsAndGradesOnPartialApiFailure() = runTest {
+        val db = createPolslHubDatabase(InMemoryDatabaseDriverFactory())
+        val nowMs = LocalDateTime.parse("2026-11-28T12:00:00").toInstant(tz).toEpochMilliseconds()
+        var failPointsAndGrades = false
+
+        val engine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/services/crstests/participant" -> respond(
+                    content = """
+                    {
+                      "tests": {
+                        "2026/2027-Z": {
+                          "100": {"node_id": 100, "name": {"pl": "Algorytmy"}, "course_edition": {"course_id": "INF-1", "course_name": {"pl": "Algorytmy"}, "term_id": "2026/2027-Z"}}
+                        }
+                      },
+                      "terms": {
+                        "2026/2027-Z": {"id":"2026/2027-Z","name":{"pl":"Semestr zimowy 2026/2027"},"start_date":"2026-10-01","order_key":95.0,"is_active":true}
+                      }
+                    }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = jsonHeaders,
+                )
+                "/services/crstests/node2" -> respond(
+                    content = """{"id":100,"parent_id":null,"order":0,"name":{"pl":"Algorytmy"},"type":"root","subnodes_deep":[{"id":101,"parent_id":100,"order":1,"name":{"pl":"Kolokwium 1"},"type":"task","points_max":30.0},{"id":102,"parent_id":100,"order":2,"name":{"pl":"Ocena"},"type":"grade"}]}""",
+                    status = HttpStatusCode.OK,
+                    headers = jsonHeaders,
+                )
+                "/services/crstests/user_points" -> if (failPointsAndGrades) {
+                    respond("""{"message":"Bad request"}""", HttpStatusCode.BadRequest, jsonHeaders)
+                } else {
+                    respond("""{"101":{"points":24.0,"comment":"OK"}}""", HttpStatusCode.OK, jsonHeaders)
+                }
+                "/services/crstests/user_grades" -> if (failPointsAndGrades) {
+                    respond("""{"message":"Bad request"}""", HttpStatusCode.BadRequest, jsonHeaders)
+                } else {
+                    respond("""{"102":{"value_symbol":"4.5","comment":"Zaliczone"}}""", HttpStatusCode.OK, jsonHeaders)
+                }
+                else -> respond("Not found", HttpStatusCode.NotFound)
+            }
+        }
+
+        val http = HttpClient(engine)
+        val oauth = UsosOAuthClient(http, loggedInSecrets())
+        val api = UsosApiClient(http, oauth, retryDelaysMs = listOf(0L, 0L))
+        val repo = UsosRepository(db, api, oauth, clockMillis = { nowMs })
+
+        assertIs<SyncResult.Success>(repo.syncCrstests().syncResult)
+        assertEquals(24.0, repo.getAllTestNodes().first { it.id == "101" }.points)
+        assertEquals("4.5", repo.getAllTestNodes().first { it.id == "102" }.gradeSymbol)
+
+        failPointsAndGrades = true
+        val partialRes = repo.syncCrstests()
+        assertIs<SyncResult.Partial>(partialRes.syncResult)
+        val after = repo.getAllTestNodes().associateBy { it.id }
+        assertEquals(24.0, after["101"]?.points)
+        assertEquals("OK", after["101"]?.comment)
+        assertEquals("4.5", after["102"]?.gradeSymbol)
+        assertEquals("Zaliczone", after["102"]?.comment)
+    }
+
+    @Test
+    fun lightCheckCrstestsPropagatesFailureForNewRootsAndOrdersTermsChronologically() = runTest {
+        val db = createPolslHubDatabase(InMemoryDatabaseDriverFactory())
+        val nowMs = LocalDateTime.parse("2026-11-28T12:00:00").toInstant(tz).toEpochMilliseconds()
+
+        // Seed 3 terms where alphabetical descending picks 2025/2026-Z over 2025/2026-L (wrong).
+        for ((rootId, termId) in listOf("10" to "2025/2026-Z", "20" to "2025/2026-L", "30" to "2026/2027-Z")) {
+            db.usosTestQueries.upsertTestNode(
+                id = rootId,
+                root_id = rootId,
+                term_id = termId,
+                term_name = termId,
+                course_id = "C-$rootId",
+                course_name = "Course $rootId",
+                parent_id = null,
+                node_order = 0L,
+                name = "Root $rootId",
+                node_type = "root",
+                points = null,
+                max_points = null,
+                grade_symbol = null,
+                comment = null,
+                last_changed = null,
+                fetched_at = nowMs,
+            )
+        }
+
+        val queriedRoots = mutableListOf<String>()
+        var failScopeOnNewRoot = false
+        val engine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/services/crstests/participant" -> respond(
+                    content = """
+                    {
+                      "tests": {
+                        "2026/2027-Z": {
+                          "99": {"node_id": 99, "name": {"pl": "Nowy"}, "course_edition": {"course_id": "NEW", "course_name": {"pl": "Nowy"}, "term_id": "2026/2027-Z"}}
+                        }
+                      },
+                      "terms": {
+                        "2026/2027-Z": {"id":"2026/2027-Z","name":{"pl":"Z"},"start_date":"2026-10-01","order_key":95.0,"is_active":true}
+                      }
+                    }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = jsonHeaders,
+                )
+                "/services/crstests/node2" -> if (failScopeOnNewRoot) {
+                    respond(
+                        """{"message":"Scope crstests is missing","error":"method_forbidden","reason":"scope_missing","missing_scopes":["crstests"]}""",
+                        HttpStatusCode.BadRequest,
+                        jsonHeaders,
+                    )
+                } else {
+                    respond("""{"id":99,"type":"root","name":{"pl":"Nowy"}}""", HttpStatusCode.OK, jsonHeaders)
+                }
+                "/services/crstests/user_points" -> {
+                    val ids = request.url.parameters["node_ids"].orEmpty()
+                    queriedRoots += ids
+                    respond("{}", HttpStatusCode.OK, jsonHeaders)
+                }
+                else -> respond("Not found", HttpStatusCode.NotFound)
+            }
+        }
+
+        val http = HttpClient(engine)
+        val oauth = UsosOAuthClient(http, loggedInSecrets())
+        val api = UsosApiClient(http, oauth, retryDelaysMs = listOf(0L, 0L))
+        val repo = UsosRepository(db, api, oauth, clockMillis = { nowMs })
+
+        val chronoRes = repo.lightCheckCrstests(discoverNewRoots = false)
+        assertIs<SyncResult.Success>(chronoRes.syncResult)
+        assertEquals(listOf("30", "20"), queriedRoots, "Chronological top-2 must pick 2026/2027-Z and 2025/2026-L")
+
+        failScopeOnNewRoot = true
+        val scopeRes = repo.lightCheckCrstests(discoverNewRoots = true)
+        assertTrue(scopeRes.missingScope, "New-root scope failure must propagate instead of returning Success")
+        assertIs<SyncResult.AuthRequired>(scopeRes.syncResult)
     }
 }

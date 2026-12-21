@@ -6,6 +6,7 @@ import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -69,16 +70,28 @@ class UpdateChecker(
         release.takeIf { SemVer.isNewer(it.version, currentVersion) }
     }
 
-    /** Downloads and parses SHA256SUMS.txt; null when the release has none or it cannot be read. */
+    /**
+     * Downloads and parses SHA256SUMS.txt. Returns null only when the release lists no checksums
+     * asset; throws when the asset is listed but untrusted or cannot be fetched.
+     */
     suspend fun fetchChecksums(release: ReleaseInfo): Map<String, String>? = withContext(Dispatchers.IO) {
         val asset = release.assets.firstOrNull { it.name == CHECKSUMS_ASSET_NAME } ?: return@withContext null
-        if (!isTrustedDownloadUrl(asset.downloadUrl)) return@withContext null
-        runCatching {
-            val response = httpClient.get(asset.downloadUrl) {
+        if (!isTrustedDownloadUrl(asset.downloadUrl)) {
+            error("Nieprawidłowy adres pliku sum kontrolnych ($CHECKSUMS_ASSET_NAME).")
+        }
+        val response = try {
+            httpClient.get(asset.downloadUrl) {
                 header(HttpHeaders.UserAgent, "PolslHub-Updater")
             }
-            if (response.status.isSuccess()) parseSha256Sums(response.bodyAsText()) else null
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            throw IllegalStateException("Nie udało się pobrać pliku sum kontrolnych ($CHECKSUMS_ASSET_NAME).", t)
+        }
+        if (!response.status.isSuccess()) {
+            error("Nie udało się pobrać pliku sum kontrolnych ($CHECKSUMS_ASSET_NAME, HTTP ${response.status.value}).")
+        }
+        parseSha256Sums(response.bodyAsText())
     }
 
     companion object {

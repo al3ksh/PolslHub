@@ -9,8 +9,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
+import pl.polslhub.demo.InMemorySecretStore
 import pl.polslhub.platform.OAuth2CallbackResult
-import pl.polslhub.platform.SecretStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -19,29 +19,13 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private class InMemoryMailSecretStore : SecretStore {
-    val data = linkedMapOf<String, String>()
-    override suspend fun get(key: String): String? = data[key]
-    override suspend fun put(key: String, value: String) {
-        data[key] = value
-    }
-
-    override suspend fun delete(key: String) {
-        data.remove(key)
-    }
-
-    override suspend fun clearAll() {
-        data.clear()
-    }
-}
-
 class OutlookAuthClientTest {
 
     @Test
     fun buildsAuthorizeUrlWithMinimalScopesAndPkceParams() {
         val client = OutlookAuthClient(
             httpClient = HttpClient(MockEngine) { engine { addHandler { respond("{}") } } },
-            secretStore = InMemoryMailSecretStore(),
+            secretStore = InMemorySecretStore(),
         )
         val url = client.buildAuthorizeUrl(
             clientId = "app-client-123",
@@ -66,7 +50,7 @@ class OutlookAuthClientTest {
     @Test
     fun exchangesCodeAndSilentlyRefreshesWithin60SecondsOfExpiry() = runTest {
         var nowMs = 1_700_000_000_000L
-        val secretStore = InMemoryMailSecretStore()
+        val secretStore = InMemorySecretStore()
         val grantTypesSeen = mutableListOf<String>()
 
         val engine = MockEngine { request ->
@@ -136,7 +120,7 @@ class OutlookAuthClientTest {
 
     @Test
     fun detectsAdminConsentRequiredFromTokenErrorAndCallback() = runTest {
-        val secretStore = InMemoryMailSecretStore()
+        val secretStore = InMemorySecretStore()
         val engine = MockEngine {
             respond(
                 content = """

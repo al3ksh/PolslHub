@@ -1,9 +1,7 @@
 package pl.polslhub.platform
 
-import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
-import java.util.concurrent.TimeUnit
 
 actual object DesktopAutostart {
     internal const val WINDOWS_RUN_KEY = """HKCU\Software\Microsoft\Windows\CurrentVersion\Run"""
@@ -72,16 +70,8 @@ actual object DesktopAutostart {
     }
 
     private fun runProcess(command: List<String>): Pair<Int, String> = runCatching {
-        val process = ProcessBuilder(command)
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }
-        val finished = process.waitFor(REG_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        if (!finished) {
-            process.destroyForcibly()
-            return -1 to ""
-        }
-        process.exitValue() to output
+        val result = runProcessWithTimeout(command, timeoutSeconds = REG_TIMEOUT_SECONDS)
+        if (result.timedOut) -1 to "" else result.exitCode to result.output
     }.getOrDefault(-1 to "")
 
     internal fun linuxAutostartFile(

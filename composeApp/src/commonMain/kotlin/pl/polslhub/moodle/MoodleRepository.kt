@@ -1,12 +1,10 @@
 package pl.polslhub.moodle
 
 import app.cash.sqldelight.Query
+import app.cash.sqldelight.coroutines.asFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.Clock
@@ -525,9 +523,6 @@ class MoodleRepository(
     fun getInstances(): List<MoodleInstance> =
         queries.selectAllMoodleInstances().executeAsList().map { it.toDomain() }
 
-    fun getInstance(instanceId: String): MoodleInstance? =
-        queries.selectMoodleInstanceById(instanceId).executeAsOneOrNull()?.toDomain()
-
     fun getCourses(instanceId: String? = null): List<MoodleCourse> {
         val rows = if (instanceId != null) {
             queries.selectMoodleCoursesByInstance(instanceId).executeAsList()
@@ -597,14 +592,10 @@ class MoodleRepository(
     fun observeCourseModules(instanceId: String, courseId: Long): Flow<List<MoodleModule>> =
         queries.selectMoodleModulesByCourse(instanceId, courseId).observeList { it.toDomain() }
 
-    private fun <T : Any, R> Query<T>.observeList(mapper: (T) -> R): Flow<List<R>> = callbackFlow {
-        val listener = Query.Listener { trySend(Unit) }
-        addListener(listener)
-        trySend(Unit)
-        awaitClose { removeListener(listener) }
-    }.conflate().map {
-        withContext(Dispatchers.IO) { executeAsList().map(mapper) }
-    }
+    private fun <T : Any, R> Query<T>.observeList(mapper: (T) -> R): Flow<List<R>> =
+        asFlow().map { query ->
+            withContext(Dispatchers.IO) { query.executeAsList().map(mapper) }
+        }
 
     // --- Internal helpers ---
 
@@ -920,7 +911,6 @@ class MoodleRepository(
         const val KEY_MOODLE_HTML_CACHE_VERSION: String = "moodle_html_cache_v"
         const val TARGET_MOODLE_HTML_CACHE_VERSION: String = "2"
         private const val SECONDS_IN_24H: Long = 86_400L
-        private const val MILLIS_IN_24H: Long = 86_400_000L
 
         fun tokenKey(instanceId: String): String = "moodle_token_$instanceId"
 

@@ -704,22 +704,25 @@ class MoodleApiClient(
                 .replace("&raquo;", "»")
 
             out = Regex("&#(\\d+);").replace(out) { match ->
-                val code = match.groupValues[1].toIntOrNull()
-                if (code != null && code in 1..0x10FFFF) {
-                    Char(code).toString()
-                } else {
-                    match.value
-                }
+                codePointToString(match.groupValues[1].toIntOrNull()) ?: match.value
             }
             out = Regex("&#x([0-9a-fA-F]+);").replace(out) { match ->
-                val code = match.groupValues[1].toIntOrNull(16)
-                if (code != null && code in 1..0x10FFFF) {
-                    Char(code).toString()
-                } else {
-                    match.value
-                }
+                codePointToString(match.groupValues[1].toIntOrNull(16)) ?: match.value
             }
             return out
+        }
+
+        private fun codePointToString(code: Int?): String? {
+            if (code == null || code !in 1..0x10FFFF || code in 0xD800..0xDFFF) return null
+            return if (code <= 0xFFFF) {
+                code.toChar().toString()
+            } else {
+                val offset = code - 0x10000
+                charArrayOf(
+                    (0xD800 + (offset ushr 10)).toChar(),
+                    (0xDC00 + (offset and 0x3FF)).toChar(),
+                ).concatToString()
+            }
         }
     }
 }

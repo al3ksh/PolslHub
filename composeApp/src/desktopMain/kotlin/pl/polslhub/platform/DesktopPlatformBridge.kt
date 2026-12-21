@@ -1,5 +1,6 @@
 package pl.polslhub.platform
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -323,7 +324,7 @@ class DesktopPlatformBridge :
                 }.getOrDefault(false)
                 if (!rundllOk) {
                     runCatching {
-                        ProcessBuilder("cmd", "/c", "start", "", url).start()
+                        buildWindowsOpenUrlProcessBuilder(url).start()
                     }
                 }
             }
@@ -424,14 +425,15 @@ class DesktopPlatformBridge :
     private fun resolveDownloadsDir(): String {
         val registryValue = if (DesktopOs.isWindows) {
             runCatching {
-                val proc = ProcessBuilder(
-                    "reg", "query",
-                    "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders",
-                    "/v", DownloadsFolder.WINDOWS_KNOWN_FOLDER_ID,
-                ).redirectErrorStream(true).start()
-                val out = proc.inputStream.bufferedReader().readText()
-                proc.waitFor()
-                DownloadsFolder.parseRegQueryValue(out)
+                val result = runProcessWithTimeout(
+                    command = listOf(
+                        "reg", "query",
+                        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders",
+                        "/v", DownloadsFolder.WINDOWS_KNOWN_FOLDER_ID,
+                    ),
+                    timeoutSeconds = PROCESS_TIMEOUT_SECONDS,
+                )
+                if (result.timedOut) null else DownloadsFolder.parseRegQueryValue(result.output)
             }.getOrNull()
         } else null
         return DownloadsFolder.resolve(registryValue, System.getenv(), System.getProperty("user.home", "."))
@@ -446,17 +448,18 @@ class DesktopPlatformBridge :
         if (!DesktopOs.isLinux) return
         scope.launch {
             val notifySendOk = runCatching {
-                val proc = ProcessBuilder(buildLinuxNotifySendCommand(notification.title, notification.body))
-                    .redirectErrorStream(true)
-                    .start()
-                proc.waitFor() == 0
+                val result = runProcessWithTimeout(
+                    command = buildLinuxNotifySendCommand(notification.title, notification.body),
+                    timeoutSeconds = PROCESS_TIMEOUT_SECONDS,
+                )
+                !result.timedOut && result.exitCode == 0
             }.getOrDefault(false)
             if (!notifySendOk) {
                 runCatching {
-                    ProcessBuilder(buildLinuxGdbusNotifyCommand(notification.title, notification.body))
-                        .redirectErrorStream(true)
-                        .start()
-                        .waitFor()
+                    runProcessWithTimeout(
+                        command = buildLinuxGdbusNotifyCommand(notification.title, notification.body),
+                        timeoutSeconds = PROCESS_TIMEOUT_SECONDS,
+                    )
                 }
             }
         }
@@ -517,10 +520,10 @@ class DesktopPlatformBridge :
         cancelBackgroundSync()
 
         periodicSyncJob = scope.launch {
-            runCatching { BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_SCHEDULE) }
+            runBackgroundSyncSafely(SyncTrigger.PERIODIC_SCHEDULE)
             while (isActive) {
                 delay(safeIntervalMs)
-                runCatching { BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_SCHEDULE) }
+                runBackgroundSyncSafely(SyncTrigger.PERIODIC_SCHEDULE)
             }
         }
 
@@ -528,8 +531,18 @@ class DesktopPlatformBridge :
         dailySyncJob = scope.launch {
             while (isActive) {
                 delay(BackgroundSyncRegistry.millisUntilNextLightCheck(System.currentTimeMillis()))
-                runCatching { BackgroundSyncRegistry.triggerSync(SyncTrigger.PERIODIC_DAILY) }
+                runBackgroundSyncSafely(SyncTrigger.PERIODIC_DAILY)
             }
+        }
+    }
+
+    private suspend fun runBackgroundSyncSafely(trigger: SyncTrigger) {
+        try {
+            BackgroundSyncRegistry.triggerSync(trigger)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // Keep the scheduler loop alive after a transient sync failure.
         }
     }
 
@@ -607,6 +620,20 @@ class DesktopPlatformBridge :
 
     companion object {
         private const val LINUX_NOTIFY_EXPIRE_MS = 6_500
+        private const val PROCESS_TIMEOUT_SECONDS = 5L
+
+        internal fun buildWindowsOpenUrlProcessBuilder(url: String): ProcessBuilder =
+            ProcessBuilder(
+                "powershell.exe",
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                "Start-Process -FilePath \$env:POLSLHUB_OPEN_URL",
+            ).apply {
+                environment()["POLSLHUB_OPEN_URL"] = url
+            }
 
         internal fun formatTrayNextLessonLine(
             lessons: List<Lesson>,

@@ -270,7 +270,6 @@ class UsosOAuthClient(
         const val DEFAULT_BASE_URL = "https://usosapi.polsl.pl/"
         const val REQUIRED_SCOPES = "studies|grades|crstests|offline_access"
         const val CALLBACK_OOB = "oob"
-        const val CALLBACK_ANDROID = "polslhub://oauth"
 
         const val KEY_CONSUMER_KEY = "usos_consumer_key"
         const val KEY_CONSUMER_SECRET = "usos_consumer_secret"

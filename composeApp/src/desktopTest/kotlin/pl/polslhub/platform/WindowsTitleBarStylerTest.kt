@@ -5,7 +5,6 @@ import kotlinx.datetime.atTime
 import kotlinx.datetime.toInstant
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.model.Lesson
-import pl.polslhub.renderPolslHubIconImage
 import pl.polslhub.ui.theme.polslColorsFor
 import pl.polslhub.ui.util.DateTimeFormatters
 import kotlin.test.Test
@@ -23,16 +22,6 @@ class WindowsTitleBarStylerTest {
         WindowsTitleBarStyler.applyNativeMenuTheme(isLight = false)
         WindowsTitleBarStyler.applyNativeMenuThemeForWindow(hwnd = null, isLight = true)
         WindowsTitleBarStyler.applyNativeMenuThemeForWindow(hwnd = null, isLight = false)
-    }
-
-    @Test
-    fun windowsNativeTrayMenuInitializationAndDisposalDoNotThrow() {
-        try {
-            WindowsNativeTrayMenu.warmUpForTheme(isLight = false)
-            WindowsNativeTrayMenu.warmUpForTheme(isLight = true)
-        } finally {
-            WindowsNativeTrayMenu.dispose()
-        }
     }
 
     @Test
@@ -253,13 +242,14 @@ class WindowsTitleBarStylerTest {
     }
 
     @Test
-    fun renderPolslHubIconImageSupportsAllTenThemes() {
-        assertEquals(10, ThemePreset.entries.size)
+    fun captionColorMatchesAwtBackgroundForAllPresetsIncludingLightPeach() {
         for (preset in ThemePreset.entries) {
-            val image = renderPolslHubIconImage(preset, 64)
-            assertEquals(64, image.width)
-            assertEquals(64, image.height)
+            val bg = WindowsTitleBarStyler.awtBackgroundColorFor(preset)
+            val expected = ((bg.blue and 0xFF) shl 16) or ((bg.green and 0xFF) shl 8) or (bg.red and 0xFF)
+            assertEquals(expected, WindowsTitleBarStyler.captionColorRefFor(preset), "Mismatch for $preset")
         }
+        // LIGHT_PEACH COLORREF (0x00BBGGRR) must be warm peach (#FFF7F2), not light blue (#EAF2FF).
+        assertEquals(0x00F2F7FF, WindowsTitleBarStyler.captionColorRefFor(ThemePreset.LIGHT_PEACH))
     }
 
     private fun androidx.compose.ui.graphics.Color.toArgbCompat(): Int {
