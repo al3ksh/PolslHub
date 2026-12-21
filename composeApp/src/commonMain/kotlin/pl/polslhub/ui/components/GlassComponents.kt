@@ -477,12 +477,13 @@ fun GlassPill(
             .frostedGlass(
                 hazeState = hazeState,
                 shape = PolslShapes.Pill,
-                tint = resolvedTint,
-                bevelBrush = if (enableLiveBlur) {
-                    if (strongBorder) colors.strongBevelBrush else colors.bevelBrush
-                } else {
-                    // Non-live (inside sheets/cards): clean flat hairline instead of a gradient bevel.
-                    SolidColor(colors.textPrimary.copy(alpha = if (strongBorder) 0.16f else 0.10f))
+                // Non-live (inside sheets/cards): no outline, so the fill is deepened a little to keep
+                // surface-coloured pills readable as buttons.
+                tint = if (enableLiveBlur) resolvedTint else colors.glassSubtleTint.compositeOver(resolvedTint),
+                bevelBrush = when {
+                    !enableLiveBlur -> SolidColor(Color.Transparent)
+                    strongBorder -> colors.strongBevelBrush
+                    else -> colors.bevelBrush
                 },
                 blurRadius = blurRadius,
                 enableLiveBlur = enableLiveBlur,
@@ -565,7 +566,6 @@ fun GlassBadge(
         modifier = modifier
             .clip(CircleShape)
             .background(bg, CircleShape)
-            .border(0.75.dp, colors.textPrimary.copy(alpha = 0.10f), CircleShape)
             .padding(horizontal = 9.dp, vertical = 3.5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
