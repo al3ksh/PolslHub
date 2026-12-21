@@ -7,10 +7,11 @@
 - **Ustawienia:** nowy układ z podstronami Konta, Plany zajęć, Powiadomienia, Synchronizacja, Wygląd i O aplikacji. Na górze widać konto i stan synchronizacji, a rzadsze akcje są pod „⋯”.
 - **Wolny dzień:** nowe rysunki w kolorach motywu oraz sceny na Juwenalia, Halloween, Boże Narodzenie, Nowy Rok i Wielkanoc.
 - **Plan na komputerze:** cały tydzień mieści się w oknie bez przewijania.
+- **Listy:** podświetlony i przytrzymany wiersz wygląda wszędzie tak samo: zaokrąglony, z jedną krawędzią. Przytrzymane zajęcia w Planie nie wychodzą już poza ekran telefonu.
 - **Zasobnik na komputerze:** pokazuje najbliższe zajęcia także wtedy, gdy są dopiero w kolejnych dniach, np. w sobotę te z poniedziałku.
 - **Notatki:** zmiany zapisane w trakcie synchronizacji nie giną; wybór przedmiotu wyłącza filtr „Przypięte”.
 - **Aktualizacje:** instalator jest sprawdzany z sumą kontrolną wydania, a nieudane sprawdzenie nie udaje już, że wersja jest najnowsza.
-- **Drobne poprawki:** polskie i specjalne znaki w treściach z Moodle, pamiętanie powiadomień o terminach, sprawdziany przy częściowych błędach USOS, spójne przyciski i wyszukiwarki w Kursach i Poczcie, brak podwójnej krawędzi pod podświetlonym wierszem listy.
+- **Drobne poprawki:** polskie i specjalne znaki w treściach z Moodle, pamiętanie powiadomień o terminach, sprawdziany przy częściowych błędach USOS, spójne przyciski i wyszukiwarki w Kursach i Poczcie.
 
 ## 1.7.0 — 2026-12-20
 
