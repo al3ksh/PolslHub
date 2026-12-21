@@ -150,17 +150,9 @@ object WindowsTitleBarStyler {
         }
     }
 
-    private fun captionColorRefFor(preset: ThemePreset): Int = when (preset) {
-        ThemePreset.LIGHT -> rgbToColorRef(0xEE, 0xF3, 0xFA)
-        ThemePreset.LIGHT_PEACH -> rgbToColorRef(0xEA, 0xF2, 0xFF)
-        ThemePreset.LIGHT_MINT -> rgbToColorRef(0xEC, 0xF8, 0xF4)
-        ThemePreset.LIGHT_LAVENDER -> rgbToColorRef(0xF4, 0xEF, 0xFD)
-        ThemePreset.LIGHT_PAPER -> rgbToColorRef(0xF7, 0xF4, 0xED)
-        ThemePreset.OBSIDIAN -> rgbToColorRef(0x04, 0x05, 0x07)
-        ThemePreset.GRAPHITE -> rgbToColorRef(0x10, 0x10, 0x10)
-        ThemePreset.MIDNIGHT -> rgbToColorRef(0x07, 0x0D, 0x1C)
-        ThemePreset.EMERALD -> rgbToColorRef(0x05, 0x12, 0x10)
-        ThemePreset.AMETHYST -> rgbToColorRef(0x0B, 0x07, 0x14)
+    internal fun captionColorRefFor(preset: ThemePreset): Int {
+        val bg = awtBackgroundColorFor(preset)
+        return rgbToColorRef(bg.red, bg.green, bg.blue)
     }
 
     private fun textColorRefFor(preset: ThemePreset): Int = when {

@@ -186,6 +186,17 @@ class WindowsTitleBarStylerTest {
         assertEquals(0xFF111111.toInt(), graphite.onAccent.toArgbCompat())
     }
 
+    @Test
+    fun captionColorMatchesAwtBackgroundForAllPresetsIncludingLightPeach() {
+        for (preset in ThemePreset.entries) {
+            val bg = WindowsTitleBarStyler.awtBackgroundColorFor(preset)
+            val expected = ((bg.blue and 0xFF) shl 16) or ((bg.green and 0xFF) shl 8) or (bg.red and 0xFF)
+            assertEquals(expected, WindowsTitleBarStyler.captionColorRefFor(preset), "Mismatch for $preset")
+        }
+        // LIGHT_PEACH COLORREF (0x00BBGGRR) must be warm peach (#FFF7F2), not light blue (#EAF2FF).
+        assertEquals(0x00F2F7FF, WindowsTitleBarStyler.captionColorRefFor(ThemePreset.LIGHT_PEACH))
+    }
+
     private fun androidx.compose.ui.graphics.Color.toArgbCompat(): Int {
         val a = (alpha * 255f + 0.5f).toInt() and 0xFF
         val r = (red * 255f + 0.5f).toInt() and 0xFF
