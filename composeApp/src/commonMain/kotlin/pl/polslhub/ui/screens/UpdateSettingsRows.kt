@@ -28,11 +28,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import pl.polslhub.ui.components.GlassActionButton
 import pl.polslhub.ui.theme.LocalPolslColors
+import pl.polslhub.update.UpdateCheckOutcome
 import pl.polslhub.update.UpdatePhase
 import pl.polslhub.update.UpdateUiState
 
 /** True when the "Aktualizacja" card should be shown in Settings. */
 fun UpdateUiState.showsUpdateCard(): Boolean = supported && (available != null || phase !is UpdatePhase.Idle)
+
+/** Subtitle of the "Sprawdź aktualizacje" row. */
+internal fun UpdateUiState.checkRowSubtitle(): String = when {
+    isChecking -> "Sprawdzanie…"
+    lastCheck == UpdateCheckOutcome.UP_TO_DATE -> "Masz najnowszą wersję · $currentVersion"
+    lastCheck == UpdateCheckOutcome.FAILED -> "Nie udało się sprawdzić · $currentVersion"
+    else -> "Wersja $currentVersion"
+}
 
 /**
  * "Aktualizacja" card content. States: available (Pobierz), downloading (progress),
@@ -181,20 +190,12 @@ fun UpdateSettingsRows(
         )
         return
     }
-    var checkedOnce by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(update.isChecking) {
-        if (update.isChecking) checkedOnce = true
-    }
     if (update.showsUpdateCard()) {
         UpdateStatusCard(update = update, onDownload = onDownload, onInstall = onInstall, onShowDetails = onShowDetails)
     } else {
         SettingsRow(
             title = "Sprawdź aktualizacje",
-            subtitle = when {
-                update.isChecking -> "Sprawdzanie…"
-                checkedOnce -> "Masz najnowszą wersję · ${update.currentVersion}"
-                else -> "Wersja ${update.currentVersion}"
-            },
+            subtitle = update.checkRowSubtitle(),
             icon = Icons.Filled.Refresh,
             onClick = onCheck,
             enabled = !update.isChecking,

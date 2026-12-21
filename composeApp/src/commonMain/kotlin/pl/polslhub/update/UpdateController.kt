@@ -37,6 +37,9 @@ sealed interface UpdatePhase {
     data class Error(val message: String) : UpdatePhase
 }
 
+/** Result of the most recent finished check. */
+enum class UpdateCheckOutcome { UP_TO_DATE, NEWER_FOUND, FAILED }
+
 /** UI-facing state of the updater. */
 data class UpdateUiState(
     /** False when the platform bridge has no updater (tests, unknown platform): the whole feature is hidden. */
@@ -44,6 +47,8 @@ data class UpdateUiState(
     val currentVersion: String = "",
     val autoCheckEnabled: Boolean = true,
     val isChecking: Boolean = false,
+    /** Null until a check has finished in this session. A skipped version still counts as [UpdateCheckOutcome.NEWER_FOUND]. */
+    val lastCheck: UpdateCheckOutcome? = null,
     val available: ReleaseInfo? = null,
     val showDetails: Boolean = false,
     val phase: UpdatePhase = UpdatePhase.Idle,
@@ -116,6 +121,8 @@ class UpdateController(
                 val release = withContext(Dispatchers.IO) { checker.checkForUpdate() }
                 settings.put(KEY_LAST_CHECK_MS, clockMillis().toString())
                 val skipped = settings.get(KEY_SKIPPED_VERSION)
+                val outcome = if (release == null) UpdateCheckOutcome.UP_TO_DATE else UpdateCheckOutcome.NEWER_FOUND
+                _state.update { it.copy(lastCheck = outcome) }
                 when {
                     release == null -> {
                         _state.update { it.copy(available = null) }
@@ -130,6 +137,7 @@ class UpdateController(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
+                _state.update { it.copy(lastCheck = UpdateCheckOutcome.FAILED) }
                 if (manual) onMessage("Nie udało się sprawdzić aktualizacji. Spróbuj ponownie później.", true)
             } finally {
                 _state.update { it.copy(isChecking = false) }
