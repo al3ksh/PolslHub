@@ -72,7 +72,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import pl.polslhub.app.ThemePreset
+import pl.polslhub.app.ThemeAccent
+import pl.polslhub.app.ThemeMode
 import pl.polslhub.demo.DemoModeSupport
 import pl.polslhub.platform.NotificationPreferences
 import pl.polslhub.platform.PlatformInfo
@@ -84,7 +85,6 @@ import pl.polslhub.ui.components.ProminentCard
 import pl.polslhub.ui.components.lightRow
 import pl.polslhub.ui.theme.LocalPolslColors
 import pl.polslhub.ui.theme.PolslShapes
-import pl.polslhub.ui.theme.polslPalette
 import pl.polslhub.ui.theme.presetBackgroundColor
 
 private enum class OnboardingStep { WELCOME, THEME, USOS, MOODLE, MAIL, NOTIFICATIONS, DONE }
@@ -98,7 +98,8 @@ private enum class OnboardingStep { WELCOME, THEME, USOS, MOODLE, MAIL, NOTIFICA
 fun OnboardingScreen(
     state: PolslHubUiState,
     isWide: Boolean,
-    onSelectTheme: (ThemePreset) -> Unit,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    onSelectThemeAccent: (ThemeAccent) -> Unit,
     onStartUsosLogin: () -> Unit,
     onOpenMoodleLogin: () -> Unit,
     onOpenOutlookWeb: () -> Unit,
@@ -223,7 +224,12 @@ fun OnboardingScreen(
                             OnboardingStep.WELCOME -> WelcomeStep(
                                 onEnterDemoMode = if (DemoModeSupport.isAvailable && !state.isDemoMode && state.devOptionsUnlocked) onEnterDemoMode else null,
                             )
-                            OnboardingStep.THEME -> ThemeStep(state.themePreset, onSelectTheme)
+                            OnboardingStep.THEME -> ThemeStep(
+                                selectedMode = state.themeMode,
+                                selectedAccent = state.themeAccent,
+                                onSelectMode = onSelectThemeMode,
+                                onSelectAccent = onSelectThemeAccent,
+                            )
                             OnboardingStep.USOS -> UsosStep(state, onStartUsosLogin)
                             OnboardingStep.MOODLE -> MoodleStep(state, onOpenMoodleLogin)
                             OnboardingStep.MAIL -> MailStep(state, onOpenOutlookWeb)
@@ -341,62 +347,72 @@ private fun WelcomeStep(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ThemeStep(selected: ThemePreset, onSelect: (ThemePreset) -> Unit) {
+private fun ThemeStep(
+    selectedMode: ThemeMode,
+    selectedAccent: ThemeAccent,
+    onSelectMode: (ThemeMode) -> Unit,
+    onSelectAccent: (ThemeAccent) -> Unit,
+) {
     val colors = LocalPolslColors.current
     StepHeader(
         step = OnboardingStep.THEME,
         title = "Wybierz wygląd",
         subtitle = "Motyw zmienia się od razu, więc zobaczysz efekt w tle. Zawsze możesz go zmienić w Ustawieniach.",
     )
-    FlowRow(
-        modifier = Modifier.reveal(1),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    Column(
+        modifier = Modifier.reveal(1).fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ThemePreset.entries.forEach { preset ->
-            val palette = polslPalette(preset)
-            val isSelected = preset == selected
-            Row(
-                modifier = Modifier
-                    .clip(PolslShapes.InnerCard)
-                    .background(if (isSelected) colors.accent.copy(alpha = 0.14f) else colors.glassSubtleTint)
-                    .border(
-                        width = 1.5.dp,
-                        color = if (isSelected) colors.accent else Color.Transparent,
-                        shape = PolslShapes.InnerCard,
-                    )
-                    .clickable { onSelect(preset) }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(presetBackgroundColor(preset))
-                        .border(1.dp, colors.borderTop, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(palette.accent))
-                }
-                Text(
-                    text = preset.displayName,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        color = colors.textPrimary,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    ),
-                )
-            }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.surfaceCard)
+                .padding(14.dp),
+        ) {
+            Text(
+                text = "Motyw",
+                style = MaterialTheme.typography.titleSmall.copy(
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                modifier = Modifier.padding(bottom = 10.dp),
+            )
+            ThemeModePicker(selectedMode = selectedMode, onSelectMode = onSelectMode)
+            Text(
+                text = selectedMode.hint(colors.isLight, PlatformInfo.systemThemeSubject),
+                style = MaterialTheme.typography.bodySmall.copy(color = colors.textSecondary),
+                modifier = Modifier.padding(top = 9.dp),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.surfaceCard)
+                .padding(14.dp),
+        ) {
+            Text(
+                text = "Akcent",
+                style = MaterialTheme.typography.titleSmall.copy(
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                modifier = Modifier.padding(bottom = 10.dp),
+            )
+            ThemeAccentDots(
+                selectedAccent = selectedAccent,
+                isLight = colors.isLight,
+                onSelectAccent = onSelectAccent,
+            )
+            Text(
+                text = selectedAccent.displayName,
+                style = MaterialTheme.typography.bodySmall.copy(color = colors.textSecondary),
+                modifier = Modifier.padding(top = 9.dp),
+            )
         }
     }
-    Text(
-        text = selected.subtitle,
-        style = MaterialTheme.typography.bodyMedium.copy(color = colors.textSecondary),
-        modifier = Modifier.padding(top = 14.dp).reveal(2),
-    )
 }
 
 @Composable
@@ -528,7 +544,12 @@ private fun DoneStep(state: PolslHubUiState) {
         subtitle = "Tak wygląda Twoja konfiguracja. Resztę ustawisz w dowolnej chwili w Ustawieniach, a wprowadzenie wywołasz ponownie przyciskiem „Pokaż wprowadzenie”.",
     )
     Hero(1) { DoneHero() }
-    SummaryRow(2, "Motyw", state.themePreset.displayName, true)
+    SummaryRow(
+        2,
+        "Motyw",
+        "${state.themeMode.label(PlatformInfo.systemThemeModeLabel)} · ${state.themeAccent.displayName}",
+        true,
+    )
     SummaryRow(
         3,
         "USOS",

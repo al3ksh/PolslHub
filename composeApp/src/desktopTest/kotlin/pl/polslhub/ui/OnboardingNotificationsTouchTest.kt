@@ -30,7 +30,7 @@ class OnboardingNotificationsTouchTest {
             PolslHubTheme(ThemePreset.OBSIDIAN, null, null) {
                 OnboardingScreen(
                     state = s, isWide = false,
-                    onSelectTheme = {}, onStartUsosLogin = {}, onOpenMoodleLogin = {}, onOpenOutlookWeb = {},
+                    onSelectThemeMode = {}, onSelectThemeAccent = {}, onStartUsosLogin = {}, onOpenMoodleLogin = {}, onOpenOutlookWeb = {},
                     onUpdateNotificationPrefs = { f ->
                         val next = f(s.notificationPreferences)
                         s = s.copy(notificationPreferences = next)

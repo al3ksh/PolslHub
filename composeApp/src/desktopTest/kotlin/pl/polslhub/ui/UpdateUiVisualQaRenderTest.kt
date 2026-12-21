@@ -79,13 +79,13 @@ class UpdateUiVisualQaRenderTest {
 
     @Test
     fun renderUpdateUi() {
-        for ((tag, preset) in listOf("graphite" to ThemePreset.GRAPHITE, "light" to ThemePreset.LIGHT)) {
+        for ((tag, preset) in listOf("dark" to ThemePreset.OBSIDIAN, "light" to ThemePreset.LIGHT)) {
             render("desktop_settings_$tag.png", 1100, 2300, 1.25f, preset, true, update())
             render("phone_settings_$tag.png", 390, 2400, 2f, preset, false, update())
             render("desktop_dialog_$tag.png", 1100, 760, 1.25f, preset, true, update(details = true))
             render("phone_dialog_$tag.png", 390, 800, 2f, preset, false, update(details = true), withSettings = false)
         }
-        render("desktop_settings_downloaded_graphite.png", 1100, 2300, 1.25f, ThemePreset.GRAPHITE, true,
+        render("desktop_settings_downloaded_dark.png", 1100, 2300, 1.25f, ThemePreset.OBSIDIAN, true,
             update(UpdatePhase.Downloaded("x")))
     }
 }

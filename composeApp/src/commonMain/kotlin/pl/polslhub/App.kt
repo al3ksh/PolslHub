@@ -271,6 +271,7 @@ fun App(
         preset = state.themePreset,
         backdropHazeState = null,
         chromeHazeState = chromeHazeState,
+        accent = state.themeAccent,
     ) {
       CompositionLocalProvider(
         LocalOverlayHazeState provides overlayHaze,
@@ -690,7 +691,8 @@ fun App(
                 OnboardingScreen(
                     state = state,
                     isWide = isWide,
-                    onSelectTheme = viewModel::setThemePreset,
+                    onSelectThemeMode = viewModel::setThemeMode,
+                    onSelectThemeAccent = viewModel::setThemeAccent,
                     onStartUsosLogin = { viewModel.startUsosLogin() },
                     onOpenMoodleLogin = { viewModel.openMoodleLoginDialog() },
                     onOpenOutlookWeb = viewModel::openOutlookWeb,
@@ -950,7 +952,8 @@ private fun ScreenContent(
                     onOpenMailSetup = { viewModel.selectDestination(AppDestination.MAIL) },
                     onLogoutOutlook = viewModel::logoutOutlook,
                     onOpenOutlookWeb = viewModel::openOutlookWeb,
-                    onSelectTheme = viewModel::setThemePreset,
+                    onSelectThemeMode = viewModel::setThemeMode,
+                    onSelectThemeAccent = viewModel::setThemeAccent,
                     onSelectSyncIntervalDays = viewModel::setSyncIntervalDays,
                     onSyncAllNow = viewModel::syncAllNow,
                     onExportIcs = viewModel::exportActivePlanToIcs,
@@ -1167,31 +1170,20 @@ internal fun FloatingGlassPillBottomBar(
             .background(if (colors.isLight) Color.White else colors.surfaceElevated.copy(alpha = 1f), barShape)
             .border(0.75.dp, colors.divider, barShape)
     }
-    val isGraphite = colors.preset == ThemePreset.GRAPHITE
-    val selectedContentColor = if (isGraphite) Color.White else colors.accent
+    val selectedContentColor = colors.accent
     val unselectedContentColor = if (useLiveGlass) {
-        colors.textPrimary.copy(
-            alpha = when {
-                colors.isLight -> 0.74f
-                isGraphite -> 0.56f
-                else -> 0.78f
-            },
-        )
+        colors.textPrimary.copy(alpha = if (colors.isLight) 0.74f else 0.78f)
     } else {
         colors.textTertiary
     }
-    val indicatorFill = if (isGraphite) {
-        Color.White.copy(alpha = if (useLiveGlass) 0.18f else 0.16f)
-    } else {
-        colors.accent.copy(
-            alpha = when {
-                useLiveGlass && colors.isLight -> 0.18f
-                useLiveGlass -> 0.28f
-                colors.isLight -> 0.14f
-                else -> 0.24f
-            },
-        )
-    }
+    val indicatorFill = colors.accent.copy(
+        alpha = when {
+            useLiveGlass && colors.isLight -> 0.18f
+            useLiveGlass -> 0.28f
+            colors.isLight -> 0.14f
+            else -> 0.24f
+        },
+    )
 
     // Every slot is exactly 1/N of the bar width; the pill indicator behind the icon slides between
     // slots (offset lambda + graphicsLayer -> no per-frame recomposition).

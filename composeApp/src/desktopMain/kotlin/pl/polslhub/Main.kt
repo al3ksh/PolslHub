@@ -49,6 +49,7 @@ import pl.polslhub.platform.DesktopBackDispatcher
 import pl.polslhub.platform.DesktopOAuthCallbackProvider
 import pl.polslhub.platform.DesktopPlatformBridge
 import pl.polslhub.platform.DesktopSecretStore
+import pl.polslhub.platform.DesktopSystemTheme
 import pl.polslhub.platform.WindowsTitleBarStyler
 import pl.polslhub.ui.ScheduleViewMode
 import pl.polslhub.ui.UsosOAuthDialogState
@@ -105,16 +106,20 @@ private fun runApp(args: Array<String>) = application {
             )
         }
     }
+    val initialSystemIsDark = remember { DesktopSystemTheme.isDark() }
     val viewModel = remember(container) {
         container.createViewModel().also { vm ->
+            vm.setSystemDark(initialSystemIsDark)
             // Desktop always opens wide (1220x820), so start directly in WEEK mode with no DAY->WEEK flash.
             vm.applyResponsiveDefaultScheduleMode(isWide = true)
         }
     }
     // Collect only the theme here: collecting the whole UiState would recompose the Window on every state change.
-    val themePreset by remember(viewModel) {
-        viewModel.uiState.map { it.themePreset }.distinctUntilChanged()
-    }.collectAsState(initial = viewModel.uiState.value.themePreset)
+    val themePair by remember(viewModel) {
+        viewModel.uiState.map { it.themePreset to it.themeAccent }.distinctUntilChanged()
+    }.collectAsState(initial = viewModel.uiState.value.themePreset to viewModel.uiState.value.themeAccent)
+    val themePreset = themePair.first
+    val themeAccent = themePair.second
     val iconVariant by AppIconPlatform.selectedState
     val windowIcon = remember(iconVariant) { createDesktopWindowPainter(iconVariant) }
 
@@ -319,6 +324,7 @@ private fun runApp(args: Array<String>) = application {
         DesktopToastHost(
             queue = toastQueue,
             preset = themePreset,
+            accent = themeAccent,
             onOpen = { toast ->
                 openMainWindow()
                 if (toast.id != TEST_NOTIFICATION_ID &&
@@ -450,7 +456,10 @@ private fun runApp(args: Array<String>) = application {
             nativeWindow = window
             WindowsTitleBarStyler.apply(window, themePreset)
             val listener = object : WindowAdapter() {
-                override fun windowGainedFocus(e: WindowEvent?) { mainWindowFocused = true }
+                override fun windowGainedFocus(e: WindowEvent?) {
+                    mainWindowFocused = true
+                    viewModel.setSystemDark(DesktopSystemTheme.isDark())
+                }
                 override fun windowLostFocus(e: WindowEvent?) { mainWindowFocused = false }
             }
             window.addWindowFocusListener(listener)
@@ -490,10 +499,11 @@ private fun runApp(args: Array<String>) = application {
             window.contentPane.background = awtBg
             onDispose { }
         }
-        LaunchedEffect(window, themePreset) {
-
+        LaunchedEffect(window, themePreset, themeAccent) {
             WindowsTitleBarStyler.apply(window, themePreset)
-
+            pl.polslhub.platform.webview2.DesktopOutlookWebViewHost.updateThemeBackground(
+                pl.polslhub.ui.theme.polslColorsFor(themePreset, themeAccent).surfaceCard.toArgb(),
+            )
         }
         LaunchedEffect(window, iconVariant) {
             applyDesktopWindowIcon(window, iconVariant)

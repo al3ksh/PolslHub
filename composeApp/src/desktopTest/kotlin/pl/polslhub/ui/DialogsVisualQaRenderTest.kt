@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import org.jetbrains.skia.EncodedImageFormat
+import pl.polslhub.app.ThemeAccent
+import pl.polslhub.app.ThemeMode
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.model.MoodleAssignment
 import pl.polslhub.model.MoodleAssignmentSource
@@ -299,10 +301,12 @@ class DialogsVisualQaRenderTest {
         ) {
             GlassDialog(visible = true, onDismissRequest = {}, title = "Wygląd") {
                 AppearanceContent(
-                    selectedPreset = ThemePreset.LIGHT_PEACH,
-                    onSelectTheme = {},
+                    selectedMode = ThemeMode.SYSTEM,
+                    selectedAccent = ThemeAccent.ORANGE,
+                    onSelectMode = {},
+                    onSelectAccent = {},
                     onIconChanged = {},
-                    initialSelectedIcon = AppIconVariant.PEACH,
+                    initialSelectedIcon = AppIconVariant.DEFAULT,
                 )
             }
         }
@@ -320,10 +324,12 @@ class DialogsVisualQaRenderTest {
                     OverlaySheetBody {
                         Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp)) {
                             AppearanceContent(
-                                selectedPreset = ThemePreset.LIGHT_PEACH,
-                                onSelectTheme = {},
+                                selectedMode = ThemeMode.SYSTEM,
+                                selectedAccent = ThemeAccent.ORANGE,
+                                onSelectMode = {},
+                                onSelectAccent = {},
                                 onIconChanged = {},
-                                initialSelectedIcon = AppIconVariant.PEACH,
+                                initialSelectedIcon = AppIconVariant.DEFAULT,
                             )
                         }
                     }

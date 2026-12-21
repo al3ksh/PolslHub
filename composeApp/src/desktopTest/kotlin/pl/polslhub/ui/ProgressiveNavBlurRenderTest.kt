@@ -477,18 +477,16 @@ class ProgressiveNavBlurRenderTest {
     }
 
     @Test
-    fun renderAndVerifyPillBlurLightDarkAndMidnight() = withBlurFlag(noBlur = false) {
+    fun renderAndVerifyPillBlurLightAndDark() = withBlurFlag(noBlur = false) {
         if (outputDir() != null) {
             renderNavScene(ThemePreset.LIGHT, blurEnabled = true, withNav = true, saveName = "nav-blur-light.png")
             renderNavScene(ThemePreset.OBSIDIAN, blurEnabled = true, withNav = true, saveName = "nav-blur-dark.png")
-            renderNavScene(ThemePreset.MIDNIGHT, blurEnabled = true, withNav = true, saveName = "nav-blur-midnight.png")
             renderNavScene(ThemePreset.LIGHT, blurEnabled = false, withNav = true, saveName = "nav-fallback-light.png")
             renderNavScene(ThemePreset.OBSIDIAN, blurEnabled = false, withNav = true, saveName = "nav-fallback-dark.png")
         }
 
         verifyLiveNavBlur(ThemePreset.LIGHT, "light")
         verifyLiveNavBlur(ThemePreset.OBSIDIAN, "dark")
-        verifyLiveNavBlur(ThemePreset.MIDNIGHT, "midnight")
     }
 
     private fun verifyLiveNavBlur(preset: ThemePreset, label: String) {

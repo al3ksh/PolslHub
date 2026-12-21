@@ -776,8 +776,8 @@ class VisualQaRenderTest {
                         heightDp = 2000,
                         density = 1f,
                         steps = listOf(
-                            "desktop_graphite_settings_tall.png" to {
-                                vm.setThemePreset(ThemePreset.GRAPHITE)
+                            "desktop_dark_settings_tall.png" to {
+                                vm.setThemePreset(ThemePreset.OBSIDIAN)
                                 vm.selectDestination(AppDestination.SETTINGS)
                             },
                         ),
@@ -794,8 +794,8 @@ class VisualQaRenderTest {
                                 vm.selectScheduleMode(ScheduleViewMode.WEEK)
                                 vm.inspectLesson(null)
                             },
-                            "desktop_graphite_settings.png" to {
-                                vm.setThemePreset(ThemePreset.GRAPHITE)
+                            "desktop_dark_settings.png" to {
+                                vm.setThemePreset(ThemePreset.OBSIDIAN)
                                 vm.selectDestination(AppDestination.SETTINGS)
                             },
                             "desktop_obsidian_mail.png" to {
@@ -804,7 +804,7 @@ class VisualQaRenderTest {
                                 vm.selectMailMessage(vm.uiState.value.mailMessages.firstOrNull())
                             },
                             "desktop_courses_table.png" to {
-                                vm.setThemePreset(ThemePreset.MIDNIGHT)
+                                vm.setThemePreset(ThemePreset.OBSIDIAN)
                                 vm.selectDestination(AppDestination.COURSES)
                                 val targetCourse = vm.uiState.value.moodleCourses.firstOrNull {
                                     it.instanceId == "rau" && it.courseId == 10L

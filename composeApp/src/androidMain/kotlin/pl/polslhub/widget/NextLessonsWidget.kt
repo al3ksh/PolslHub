@@ -21,6 +21,9 @@ import kotlinx.coroutines.withContext
 import pl.polslhub.AppDestination
 import pl.polslhub.MainActivity
 import pl.polslhub.R
+import pl.polslhub.app.AppContainer
+import pl.polslhub.app.ThemeMode
+import pl.polslhub.app.ThemePreference
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.db.AndroidDatabaseDriverFactory
 import pl.polslhub.db.PolslHubDatabase
@@ -51,7 +54,6 @@ object NextLessonsWidget {
     const val ACTION_REFRESH = "pl.polslhub.widget.ACTION_REFRESH"
 
     private const val MAX_LESSONS = 8
-    private const val KEY_THEME_PRESET = "theme_preset"
     private val zone: ZoneId = ZoneId.of("Europe/Warsaw")
     private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
     private val dateFormatter = DateTimeFormatter.ofPattern("dd.MM")
@@ -66,7 +68,7 @@ object NextLessonsWidget {
 
     /** What one widget shows: the app's theme and the lessons of its plan. Load once, render many times. */
     class Data internal constructor(
-        internal val preset: ThemePreset,
+        internal val theme: ThemePreference,
         internal val planName: String?,
         internal val lessons: List<Lesson>,
     )
@@ -156,14 +158,12 @@ object NextLessonsWidget {
     }
 
     /** [planId] null = the app's active plan. Falls back to the active plan if that plan was removed. */
-    fun load(context: Context, planId: String?): Data = withDb(context, Data(ThemePreset.OBSIDIAN, null, emptyList())) { db ->
-        val preset = ThemePreset.fromDb(
-            runCatching { db.settingQueries.selectSetting(KEY_THEME_PRESET).executeAsOneOrNull() }.getOrNull(),
-        )
+    fun load(context: Context, planId: String?): Data = withDb(context, Data(ThemePreference(), null, emptyList())) { db ->
+        val theme = AppContainer.loadThemePreference(db)
         val plan = planId?.let { db.planQueries.selectPlanById(it).executeAsOneOrNull() }
             ?: db.planQueries.selectActivePlan().executeAsOneOrNull()
             ?: db.planQueries.selectAllPlans().executeAsList().firstOrNull()
-            ?: return@withDb Data(preset, null, emptyList())
+            ?: return@withDb Data(theme, null, emptyList())
         val lessons = db.planQueries.selectUpcomingLessons(
             plan_id = plan.id,
             end_epoch_ms = System.currentTimeMillis(),
@@ -180,7 +180,7 @@ object NextLessonsWidget {
                 ).joinToString(" ").ifEmpty { null },
             )
         }
-        Data(preset, plan.name, lessons)
+        Data(theme, plan.name, lessons)
     }
 
     private fun <T> withDb(context: Context, fallback: T, block: (PolslHubDatabase) -> T): T {
@@ -196,10 +196,10 @@ object NextLessonsWidget {
 
     // ---------------------------------------------------------------- colours
 
-    /** Every colour the widget uses, for one theme preset. */
-    private class Look(preset: ThemePreset, alpha: Int) {
+    /** Every colour the widget uses, for one polarity + accent. */
+    private class Look(preset: ThemePreset, themeAccent: pl.polslhub.app.ThemeAccent, alpha: Int) {
         val isLight = preset.isLight
-        private val p = polslPalette(preset)
+        private val p = polslPalette(preset, themeAccent)
         val accent = p.accent.toArgb()
         val accentSoft = withAlpha(accent, if (isLight) 0x24 else 0x33)
         val textPrimary = p.textPrimary.toArgb()
@@ -251,18 +251,22 @@ object NextLessonsWidget {
     }
 
     private fun paint(context: Context, v: RemoteViews, data: Data, settings: NextLessonsWidgetSettings): Paint {
-        val app = data.preset
-        val lightPreset = if (app.isLight) app else ThemePreset.LIGHT
-        val darkPreset = if (app.isLight) ThemePreset.OBSIDIAN else app
+        val theme = data.theme
+        val lightPreset = ThemePreset.LIGHT
+        val darkPreset = ThemePreset.OBSIDIAN
         val (l, d) = when (settings.colors) {
-            Colors.APP -> app to app
+            Colors.APP -> when (theme.mode) {
+                ThemeMode.SYSTEM -> lightPreset to darkPreset
+                ThemeMode.LIGHT -> lightPreset to lightPreset
+                ThemeMode.DARK -> darkPreset to darkPreset
+            }
             Colors.SYSTEM -> lightPreset to darkPreset
             Colors.LIGHT -> lightPreset to lightPreset
             Colors.DARK -> darkPreset to darkPreset
         }
         val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
-        return Paint(v, Look(l, settings.alpha), Look(d, settings.alpha), night)
+        return Paint(v, Look(l, theme.accent, settings.alpha), Look(d, theme.accent, settings.alpha), night)
     }
 
     // ---------------------------------------------------------------- rendering

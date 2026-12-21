@@ -361,11 +361,7 @@ fun <T> SegmentedPillBar(
                 label = "segmentSelection",
             )
             val activeBg = (
-                when {
-                    colors.isLight -> colors.accent
-                    colors.preset == ThemePreset.GRAPHITE -> Color.White.copy(alpha = 0.16f)
-                    else -> colors.glassActivePillTint
-                }
+                if (colors.isLight) colors.accent else colors.glassActivePillTint
                 ).let { it.copy(alpha = it.alpha * selection) }
             val activeText = if (colors.isLight) {
                 readableOn(colors.accent)
@@ -1010,7 +1006,7 @@ fun GlassActionButton(
     }
     val fg = when {
         !enabled -> colors.textTertiary
-        // Evaluate contrast against the composited fill (handles both solid and translucent accents, e.g. Graphite).
+        // Evaluate contrast against the composited fill (handles both solid and translucent accents).
         accent != null -> readableOn(accent, backdrop = cardBackdrop)
         else -> colors.textPrimary
     }
@@ -1059,194 +1055,51 @@ fun GlassActionButton(
     }
 }
 
-private data class GearClockPalette(
-    val bg: Color,
-    val fg: Color,
-    val pivot: Color,
-    val border: Color? = null,
-)
+// Exact path from res/drawable/ic_launcher_monochrome.xml (viewport 108x108, gear centered at 54,54).
+internal const val POLSL_GEAR_PATH_DATA =
+    "M50.369,28.800 L50.758,24.156 A30.020,30.020 0 0,1 57.242,24.156 L57.631,28.800 A25.460,25.460 0 0,1 63.455,30.361 L66.114,26.533 A30.020,30.020 0 0,1 71.730,29.775 L69.745,33.992 A25.460,25.460 0 0,1 74.008,38.255 L78.225,36.270 A30.020,30.020 0 0,1 81.467,41.886 L77.639,44.545 A25.460,25.460 0 0,1 79.200,50.369 L83.844,50.758 A30.020,30.020 0 0,1 83.844,57.242 L79.200,57.631 A25.460,25.460 0 0,1 77.639,63.455 L81.467,66.114 A30.020,30.020 0 0,1 78.225,71.730 L74.008,69.745 A25.460,25.460 0 0,1 69.745,74.008 L71.730,78.225 A30.020,30.020 0 0,1 66.114,81.467 L63.455,77.639 A25.460,25.460 0 0,1 57.631,79.200 L57.242,83.844 A30.020,30.020 0 0,1 50.758,83.844 L50.369,79.200 A25.460,25.460 0 0,1 44.545,77.639 L41.886,81.467 A30.020,30.020 0 0,1 36.270,78.225 L38.255,74.008 A25.460,25.460 0 0,1 33.992,69.745 L29.775,71.730 A30.020,30.020 0 0,1 26.533,66.114 L30.361,63.455 A25.460,25.460 0 0,1 28.800,57.631 L24.156,57.242 A30.020,30.020 0 0,1 24.156,50.758 L28.800,50.369 A25.460,25.460 0 0,1 30.361,44.545 L26.533,41.886 A30.020,30.020 0 0,1 29.775,36.270 L33.992,38.255 A25.460,25.460 0 0,1 38.255,33.992 L36.270,29.775 A30.020,30.020 0 0,1 41.886,26.533 L44.545,30.361 Z M34.620,54.000 a19.380,19.380 0 1,0 38.760,0 a19.380,19.380 0 1,0 -38.760,0 Z"
 
-private fun gearClockPaletteFor(preset: ThemePreset): GearClockPalette = when (preset) {
-    ThemePreset.LIGHT -> GearClockPalette(
-        bg = Color(0xFF1D4ED8),
-        fg = Color.White,
-        pivot = Color(0xFFF59E0B),
-    )
-    ThemePreset.LIGHT_PEACH -> GearClockPalette(
-        bg = Color(0xFFEA580C),
-        fg = Color(0xFFFFFBF7),
-        pivot = Color(0xFFFDE047),
-    )
-    ThemePreset.LIGHT_MINT -> GearClockPalette(
-        bg = Color(0xFF059669),
-        fg = Color(0xFFF7FCFA),
-        pivot = Color(0xFFFCD34D),
-    )
-    ThemePreset.LIGHT_LAVENDER -> GearClockPalette(
-        bg = Color(0xFF7C3AED),
-        fg = Color(0xFFFAF8FF),
-        pivot = Color(0xFFFDE047),
-    )
-    ThemePreset.LIGHT_PAPER -> GearClockPalette(
-        bg = Color(0xFFB45309),
-        fg = Color(0xFFFFFDF8),
-        pivot = Color(0xFFFDE68A),
-    )
-    ThemePreset.OBSIDIAN -> GearClockPalette(
-        bg = Color(0xFF121620),
-        fg = Color(0xFFE2E8F0),
-        pivot = Color(0xFF60A5FA),
-        border = Color(0xFF2A3346),
-    )
-    ThemePreset.GRAPHITE -> GearClockPalette(
-        bg = Color(0xFF202020),
-        fg = Color(0xFFF4F4F5),
-        pivot = Color(0xFFD4D4D8),
-    )
-    ThemePreset.MIDNIGHT -> GearClockPalette(
-        bg = Color(0xFF0F2144),
-        fg = Color(0xFFF1F5F9),
-        pivot = Color(0xFF60A5FA),
-    )
-    ThemePreset.EMERALD -> GearClockPalette(
-        bg = Color(0xFF0C2923),
-        fg = Color(0xFFECFDF5),
-        pivot = Color(0xFF34D399),
-    )
-    ThemePreset.AMETHYST -> GearClockPalette(
-        bg = Color(0xFF1D1138),
-        fg = Color(0xFFF5F3FF),
-        pivot = Color(0xFFA78BFA),
-    )
+private val cachedGearPath: Path by lazy {
+    androidx.compose.ui.graphics.vector.PathParser().parsePathString(POLSL_GEAR_PATH_DATA).toPath().apply {
+        fillType = PathFillType.EvenOdd
+    }
 }
 
 /**
- * Crisp theme-adaptive 12-tooth gear-clock emblem for PolslHub (no official university logo).
+ * Monochrome 12-tooth gear-clock mark (same geometry as ic_launcher_monochrome.xml) in text colour.
  */
 @Composable
 fun PolslHubGeometricEmblem(
     modifier: Modifier = Modifier,
     size: Dp = 36.dp,
-    preset: ThemePreset = LocalPolslColors.current.preset,
+    @Suppress("UNUSED_PARAMETER") preset: ThemePreset = LocalPolslColors.current.preset,
+    tint: Color = LocalPolslColors.current.textPrimary,
 ) {
-    val palette = gearClockPaletteFor(preset)
     Canvas(modifier = modifier.size(size)) {
         val s = minOf(this.size.width, this.size.height)
-        val cx = s * 0.5f
-        val cy = s * 0.5f
-        val corner = CornerRadius(s * 0.23f, s * 0.23f)
-
-        // Flat squircle background
-        drawRoundRect(
-            color = palette.bg,
-            size = Size(s, s),
-            cornerRadius = corner,
-        )
-        palette.border?.let { borderColor ->
-            val strokeW = (s * 0.028f).coerceAtLeast(1f)
-            drawRoundRect(
-                color = borderColor,
-                topLeft = Offset(strokeW * 0.5f, strokeW * 0.5f),
-                size = Size(s - strokeW, s - strokeW),
-                cornerRadius = corner,
-                style = Stroke(width = strokeW),
+        val viewSpan = 64f
+        val scale = s / viewSpan
+        val originOffset = 54f - viewSpan / 2f
+        with(drawContext.canvas) {
+            save()
+            scale(scale, scale)
+            translate(-originOffset, -originOffset)
+            drawPath(path = cachedGearPath, color = tint)
+            drawLine(
+                color = tint,
+                start = Offset(54f, 54f),
+                end = Offset(54f, 41.46f),
+                strokeWidth = 3.344f,
+                cap = StrokeCap.Round,
             )
-        }
-
-        // 12-tooth engineering gear ring (EvenOdd outer gear + inner dial hole)
-        val rOuter = s * 0.395f
-        val rRoot = s * 0.335f
-        val rInner = s * 0.255f
-        val toothHalfAngle = 6.2
-        val baseHalfAngle = 8.2
-        val outerRect = Rect(cx - rOuter, cy - rOuter, cx + rOuter, cy + rOuter)
-        val rootRect = Rect(cx - rRoot, cy - rRoot, cx + rRoot, cy + rRoot)
-        val innerRect = Rect(cx - rInner, cy - rInner, cx + rInner, cy + rInner)
-
-        val gearPath = Path().apply {
-            fillType = PathFillType.EvenOdd
-            for (k in 0 until 12) {
-                val centerDeg = -90.0 + k * 30.0
-                val a1 = centerDeg - baseHalfAngle
-                val a2 = centerDeg - toothHalfAngle
-                val a3 = centerDeg + toothHalfAngle
-                val a4 = centerDeg + baseHalfAngle
-
-                val p1x = cx + (rRoot * cos(a1 * PI / 180.0)).toFloat()
-                val p1y = cy + (rRoot * sin(a1 * PI / 180.0)).toFloat()
-                if (k == 0) {
-                    moveTo(p1x, p1y)
-                } else {
-                    arcTo(
-                        rect = rootRect,
-                        startAngleDegrees = (centerDeg - 30.0 + baseHalfAngle).toFloat(),
-                        sweepAngleDegrees = (30.0 - 2.0 * baseHalfAngle).toFloat(),
-                        forceMoveTo = false,
-                    )
-                }
-
-                val p2x = cx + (rOuter * cos(a2 * PI / 180.0)).toFloat()
-                val p2y = cy + (rOuter * sin(a2 * PI / 180.0)).toFloat()
-                lineTo(p2x, p2y)
-
-                arcTo(
-                    rect = outerRect,
-                    startAngleDegrees = a2.toFloat(),
-                    sweepAngleDegrees = (a3 - a2).toFloat(),
-                    forceMoveTo = false,
-                )
-
-                val p4x = cx + (rRoot * cos(a4 * PI / 180.0)).toFloat()
-                val p4y = cy + (rRoot * sin(a4 * PI / 180.0)).toFloat()
-                lineTo(p4x, p4y)
-            }
-            arcTo(
-                rect = rootRect,
-                startAngleDegrees = (-90.0 + 11 * 30.0 + baseHalfAngle).toFloat(),
-                sweepAngleDegrees = (30.0 - 2.0 * baseHalfAngle).toFloat(),
-                forceMoveTo = false,
+            drawLine(
+                color = tint,
+                start = Offset(54f, 54f),
+                end = Offset(64.26f, 48.30f),
+                strokeWidth = 3.344f,
+                cap = StrokeCap.Round,
             )
-            close()
-            addOval(innerRect)
+            restore()
         }
-        drawPath(path = gearPath, color = palette.fg)
-
-        // Subtle 60° pie wedge (90-minute block from 12 o'clock to 2 o'clock)
-        val wedgePath = Path().apply {
-            moveTo(cx, cy)
-            lineTo(cx, cy - rInner)
-            arcTo(
-                rect = innerRect,
-                startAngleDegrees = -90f,
-                sweepAngleDegrees = 60f,
-                forceMoveTo = false,
-            )
-            close()
-        }
-        drawPath(path = wedgePath, color = palette.fg.copy(alpha = 0.20f))
-
-        // Crisp rounded clock hands (12 o'clock + ~2 o'clock)
-        val handStroke = s * 0.044f
-        drawLine(
-            color = palette.fg,
-            start = Offset(cx, cy),
-            end = Offset(cx, cy - s * 0.165f),
-            strokeWidth = handStroke,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = palette.fg,
-            start = Offset(cx, cy),
-            end = Offset(cx + s * 0.135f, cy - s * 0.075f),
-            strokeWidth = handStroke,
-            cap = StrokeCap.Round,
-        )
-
-        // Solid accent circular pivot dot
-        drawCircle(
-            color = palette.pivot,
-            radius = s * 0.042f,
-            center = Offset(cx, cy),
-        )
     }
 }

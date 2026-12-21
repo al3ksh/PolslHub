@@ -32,7 +32,7 @@ class OnboardingRenderTest {
                         OnboardingScreen(
                             state = PolslHubUiState(themePreset = ThemePreset.OBSIDIAN),
                             isWide = false,
-                            onSelectTheme = {}, onStartUsosLogin = {}, onOpenMoodleLogin = {}, onOpenOutlookWeb = {},
+                            onSelectThemeMode = {}, onSelectThemeAccent = {}, onStartUsosLogin = {}, onOpenMoodleLogin = {}, onOpenOutlookWeb = {},
                             onUpdateNotificationPrefs = {}, onSetCloseToTray = {}, onSetAutostart = {},
                             onSendTestNotification = {}, onFinish = {},
                         )

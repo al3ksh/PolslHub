@@ -61,6 +61,7 @@ import androidx.compose.ui.window.Window
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
+import pl.polslhub.app.ThemeAccent
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.platform.AppIconPlatform
 import pl.polslhub.platform.InAppNotification
@@ -110,6 +111,7 @@ private fun PolslColors.overlaySurface(background: Color): Color = dialogSurface
 fun DesktopToastHost(
     queue: SnapshotStateList<InAppNotification>,
     preset: ThemePreset,
+    accent: ThemeAccent = ThemeAccent.BLUE,
     onOpen: (InAppNotification) -> Unit,
 ) {
     var shown by remember { mutableStateOf<InAppNotification?>(null) }
@@ -146,7 +148,7 @@ fun DesktopToastHost(
         create = { overlayWindow(focusable = false, bounds = bounds) },
         dispose = { it.dispose() },
     ) {
-        PolslHubTheme(preset = preset, backdropHazeState = null, chromeHazeState = null) {
+        PolslHubTheme(preset = preset, backdropHazeState = null, chromeHazeState = null, accent = accent) {
             Box(Modifier.fillMaxSize().padding(SHADOW_PAD.dp), contentAlignment = Alignment.CenterEnd) {
                 AnimatedVisibility(
                     visibleState = visibility,

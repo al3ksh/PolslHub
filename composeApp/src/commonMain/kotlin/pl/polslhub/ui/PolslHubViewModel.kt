@@ -34,6 +34,8 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 import pl.polslhub.AppDestination
 import pl.polslhub.app.AppContainer
+import pl.polslhub.app.ThemeAccent
+import pl.polslhub.app.ThemeMode
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.mail.OUTLOOK_WEB_URL
 import pl.polslhub.mail.OutlookAdminConsentRequiredException
@@ -138,6 +140,8 @@ data class PolslHubUiState(
     val todayDate: LocalDate = DateTimeFormatters.today(),
     /** Bumped when "Plan" is re-tapped while open: phone Day timeline scrolls to now. */
     val scrollToNowTick: Int = 0,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeAccent: ThemeAccent = ThemeAccent.BLUE,
     val themePreset: ThemePreset = ThemePreset.OBSIDIAN,
     val syncIntervalDays: Int = AppContainer.DEFAULT_SYNC_INTERVAL_DAYS,
     val notificationPreferences: NotificationPreferences = NotificationPreferences(),
@@ -267,15 +271,18 @@ class PolslHubViewModel(
     private val container: AppContainer,
     private val clockMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     externalScope: CoroutineScope? = null,
+    initialSystemIsDark: Boolean = true,
 ) : AutoCloseable {
 
     private val scope: CoroutineScope = externalScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val ownsScope: Boolean = externalScope == null
+    private var systemIsDark: Boolean = initialSystemIsDark
 
     private val restoredScheduleMode: ScheduleViewMode? =
         ScheduleViewMode.entries.firstOrNull { it.name == container.getScheduleViewModeName() }
 
     private val initialSyncStatus = container.getSyncStatus()
+    private val initialThemePreference = container.getThemePreference()
 
     private val _uiState = MutableStateFlow(
         PolslHubUiState(
@@ -283,7 +290,9 @@ class PolslHubViewModel(
             scheduleModeUserSelected = restoredScheduleMode != null,
             selectedDate = DateTimeFormatters.today(clockMillis()),
             todayDate = DateTimeFormatters.today(clockMillis()),
-            themePreset = container.getThemePreset(),
+            themeMode = initialThemePreference.mode,
+            themeAccent = initialThemePreference.accent,
+            themePreset = initialThemePreference.mode.resolvePreset(initialSystemIsDark),
             syncIntervalDays = container.getSyncIntervalDays(),
             lastLightSyncAtEpochMs = initialSyncStatus.lastLightSyncAtEpochMs,
             lastFullSyncAtEpochMs = initialSyncStatus.lastFullSyncAtEpochMs,
@@ -705,9 +714,37 @@ class PolslHubViewModel(
         _uiState.update { it.copy(overlayBlurEnabled = enabled) }
     }
 
+    fun setThemeMode(mode: ThemeMode) {
+        container.setThemeMode(mode)
+        _uiState.update {
+            it.copy(
+                themeMode = mode,
+                themePreset = mode.resolvePreset(systemIsDark),
+            )
+        }
+    }
+
+    fun setThemeAccent(accent: ThemeAccent) {
+        container.setThemeAccent(accent)
+        _uiState.update { it.copy(themeAccent = accent) }
+    }
+
+    fun setSystemDark(isDark: Boolean) {
+        if (systemIsDark == isDark) return
+        systemIsDark = isDark
+        _uiState.update {
+            if (it.themeMode == ThemeMode.SYSTEM) {
+                it.copy(themePreset = it.themeMode.resolvePreset(isDark))
+            } else {
+                it
+            }
+        }
+    }
+
     fun setThemePreset(preset: ThemePreset) {
+        val mode = if (preset == ThemePreset.LIGHT) ThemeMode.LIGHT else ThemeMode.DARK
         container.setThemePreset(preset)
-        _uiState.update { it.copy(themePreset = preset) }
+        _uiState.update { it.copy(themeMode = mode, themePreset = preset) }
     }
 
     fun setSyncIntervalDays(days: Int) {

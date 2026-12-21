@@ -16,6 +16,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import pl.polslhub.AppDestination
 import pl.polslhub.app.AppContainer
+import pl.polslhub.app.ThemeAccent
+import pl.polslhub.app.ThemeMode
+import pl.polslhub.app.ThemePreference
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.db.InMemoryDatabaseDriverFactory
 import pl.polslhub.mail.OutlookAuthClient
@@ -289,18 +292,39 @@ class PolslHubViewModelTest {
                 }
                 assertEquals(0, afterGradesSeen.newUsosGradesCount)
 
-                // 5. Theme preset persistence (5 light + 5 dark) & legacy DB migration + sync interval update
-                assertEquals(5, ThemePreset.entries.count { it.isLight })
-                assertEquals(5, ThemePreset.entries.count { !it.isLight })
-                assertEquals(ThemePreset.LIGHT_PEACH, ThemePreset.fromDb("sunset"))
-                assertEquals(ThemePreset.MIDNIGHT, ThemePreset.fromDb("aurora"))
+                // 5. Theme mode + accent persistence & legacy DB migration + sync interval update
+                assertEquals(2, ThemePreset.entries.size)
+                assertEquals(ThemePreset.LIGHT, ThemePreset.fromDb("sunset"))
+                assertEquals(ThemePreset.OBSIDIAN, ThemePreset.fromDb("aurora"))
                 assertEquals(ThemePreset.OBSIDIAN, ThemePreset.fromDb(null))
+                assertEquals(
+                    ThemePreference(ThemeMode.LIGHT, ThemeAccent.ORANGE),
+                    ThemePreference.migrateFromLegacyPreset("sunset"),
+                )
+                assertEquals(
+                    ThemePreference(ThemeMode.DARK, ThemeAccent.MONO),
+                    ThemePreference.migrateFromLegacyPreset("graphite"),
+                )
+                assertEquals(
+                    ThemePreference(ThemeMode.SYSTEM, ThemeAccent.BLUE),
+                    ThemePreference.migrateFromLegacyPreset(null),
+                )
 
-                for (preset in ThemePreset.entries) {
-                    vm.setThemePreset(preset)
-                    assertEquals(preset, vm.uiState.value.themePreset)
-                    assertEquals(preset, container.getThemePreset())
+                for (mode in ThemeMode.entries) {
+                    vm.setThemeMode(mode)
+                    assertEquals(mode, vm.uiState.value.themeMode)
+                    assertEquals(mode, container.getThemePreference().mode)
                 }
+                for (accent in ThemeAccent.entries) {
+                    vm.setThemeAccent(accent)
+                    assertEquals(accent, vm.uiState.value.themeAccent)
+                    assertEquals(accent, container.getThemePreference().accent)
+                }
+                vm.setThemeMode(ThemeMode.SYSTEM)
+                vm.setSystemDark(false)
+                assertEquals(ThemePreset.LIGHT, vm.uiState.value.themePreset)
+                vm.setSystemDark(true)
+                assertEquals(ThemePreset.OBSIDIAN, vm.uiState.value.themePreset)
 
                 // Back-navigation from Settings returns to previous student tab
                 vm.selectDestination(AppDestination.MAIL)
@@ -310,6 +334,7 @@ class PolslHubViewModelTest {
                 assertEquals(AppDestination.MAIL, vm.uiState.value.currentDestination)
 
                 vm.setThemePreset(ThemePreset.LIGHT)
+                vm.setThemeAccent(ThemeAccent.GREEN)
 
                 // Responsive schedule default unless explicitly toggled
                 vm.applyResponsiveDefaultScheduleMode(isWide = true)
@@ -334,6 +359,8 @@ class PolslHubViewModelTest {
                 )
                 assertNotNull(vm2)
                 assertEquals(ThemePreset.LIGHT, vm2.uiState.value.themePreset)
+                assertEquals(ThemeMode.LIGHT, vm2.uiState.value.themeMode)
+                assertEquals(ThemeAccent.GREEN, vm2.uiState.value.themeAccent)
                 assertTrue(vm2.uiState.value.syncIntervalDays == 3)
                 vm2.close()
             } finally {

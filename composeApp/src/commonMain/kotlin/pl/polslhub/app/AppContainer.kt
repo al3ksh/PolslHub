@@ -52,81 +52,117 @@ import pl.polslhub.usos.UsosOAuthClient
 import pl.polslhub.usos.UsosRepository
 import pl.polslhub.usos.UsosTestsSyncResult
 
+/**
+ * Resolved base surface polarity. User preferences are stored as [ThemeMode] + [ThemeAccent];
+ * this enum stays with only [LIGHT] and [OBSIDIAN] for palette/surface resolution.
+ */
 enum class ThemePreset(
     val dbValue: String,
     val displayName: String,
     val subtitle: String,
     val isLight: Boolean,
 ) {
-    // 5 Jasnych
     LIGHT(
         dbValue = "light",
         displayName = "Jasny",
-        subtitle = "Chłodny błękit i czyste szkło",
+        subtitle = "Jasne tło i czyste szkło",
         isLight = true,
     ),
-    LIGHT_PEACH(
-        dbValue = "light_peach",
-        displayName = "Brzoskwinia",
-        subtitle = "Błękit nieba i ciepły pastel",
-        isLight = true,
-    ),
-    LIGHT_MINT(
-        dbValue = "light_mint",
-        displayName = "Szałwia",
-        subtitle = "Świeża mięta i spokojna zieleń",
-        isLight = true,
-    ),
-    LIGHT_LAVENDER(
-        dbValue = "light_lavender",
-        displayName = "Lawenda",
-        subtitle = "Delikatny perłowy fiolet",
-        isLight = true,
-    ),
-    LIGHT_PAPER(
-        dbValue = "light_paper",
-        displayName = "Papier",
-        subtitle = "Ciepły krem bez męczenia oczu",
-        isLight = true,
-    ),
-
-    // 5 Ciemnych
     OBSIDIAN(
         dbValue = "obsidian",
-        displayName = "Obsydian",
-        subtitle = "Głęboka czerń OLED bez odblasków",
-        isLight = false,
-    ),
-    GRAPHITE(
-        dbValue = "graphite",
-        displayName = "Grafit",
-        subtitle = "Matowy antracyt o wysokim kontraście",
-        isLight = false,
-    ),
-    MIDNIGHT(
-        dbValue = "midnight",
-        displayName = "Granat",
-        subtitle = "Głęboki granat do nocnego czytania",
-        isLight = false,
-    ),
-    EMERALD(
-        dbValue = "emerald",
-        displayName = "Szmaragd",
-        subtitle = "Ciemna leśna zieleń nocą",
-        isLight = false,
-    ),
-    AMETHYST(
-        dbValue = "amethyst",
-        displayName = "Ametyst",
-        subtitle = "Głęboki fiolet do pracy nocą",
+        displayName = "Ciemny",
+        subtitle = "Głęboka czerń bez odblasków",
         isLight = false,
     );
 
     companion object {
-        fun fromDb(value: String?): ThemePreset = when (value) {
-            "sunset" -> LIGHT_PEACH
-            "aurora" -> MIDNIGHT
-            else -> entries.firstOrNull { it.dbValue == value } ?: OBSIDIAN
+        fun fromDb(value: String?): ThemePreset =
+            if (ThemePreference.migrateFromLegacyPreset(value).mode == ThemeMode.LIGHT) LIGHT else OBSIDIAN
+    }
+}
+
+enum class ThemeMode(val dbValue: String) {
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark");
+
+    fun label(systemLabel: String): String = when (this) {
+        SYSTEM -> systemLabel
+        LIGHT -> "Jasny"
+        DARK -> "Ciemny"
+    }
+
+    fun hint(resolvedIsLight: Boolean, systemSubject: String): String = when (this) {
+        SYSTEM -> "Zmienia się razem z $systemSubject, teraz ${if (resolvedIsLight) "jasny" else "ciemny"}"
+        LIGHT -> "Zawsze jasny"
+        DARK -> "Zawsze ciemny"
+    }
+
+    fun resolvePreset(systemIsDark: Boolean): ThemePreset = when (this) {
+        SYSTEM -> if (systemIsDark) ThemePreset.OBSIDIAN else ThemePreset.LIGHT
+        LIGHT -> ThemePreset.LIGHT
+        DARK -> ThemePreset.OBSIDIAN
+    }
+
+    companion object {
+        fun fromDb(value: String?): ThemeMode =
+            entries.firstOrNull { it.dbValue == value } ?: SYSTEM
+    }
+}
+
+enum class ThemeAccent(
+    val dbValue: String,
+    val displayName: String,
+    val lightHex: Long,
+    val darkHex: Long,
+) {
+    MONO("mono", "Mono", 0xFF0F172A, 0xFFF1F5F9),
+    BLUE("blue", "Niebieski", 0xFF2563EB, 0xFF60A5FA),
+    GREEN("green", "Zielony", 0xFF059669, 0xFF34D399),
+    VIOLET("violet", "Fioletowy", 0xFF7C3AED, 0xFFA78BFA),
+    ORANGE("orange", "Pomarańczowy", 0xFFEA580C, 0xFFFB923C),
+    AMBER("amber", "Bursztynowy", 0xFFB45309, 0xFFFBBF24);
+
+    fun hexFor(isLight: Boolean): Long = if (isLight) lightHex else darkHex
+
+    companion object {
+        fun fromDb(value: String?): ThemeAccent =
+            entries.firstOrNull { it.dbValue == value } ?: BLUE
+    }
+}
+
+data class ThemePreference(
+    val mode: ThemeMode = ThemeMode.SYSTEM,
+    val accent: ThemeAccent = ThemeAccent.BLUE,
+) {
+    companion object {
+        /** Maps a legacy `theme_preset` DB value (or null/blank) to the new mode + accent pair. */
+        fun migrateFromLegacyPreset(rawPreset: String?): ThemePreference = when (rawPreset?.trim()?.lowercase()) {
+            null, "" -> ThemePreference(ThemeMode.SYSTEM, ThemeAccent.BLUE)
+            "light" -> ThemePreference(ThemeMode.LIGHT, ThemeAccent.BLUE)
+            "light_peach", "sunset" -> ThemePreference(ThemeMode.LIGHT, ThemeAccent.ORANGE)
+            "light_mint" -> ThemePreference(ThemeMode.LIGHT, ThemeAccent.GREEN)
+            "light_lavender" -> ThemePreference(ThemeMode.LIGHT, ThemeAccent.VIOLET)
+            "light_paper" -> ThemePreference(ThemeMode.LIGHT, ThemeAccent.AMBER)
+            "obsidian", "midnight", "aurora" -> ThemePreference(ThemeMode.DARK, ThemeAccent.BLUE)
+            "graphite" -> ThemePreference(ThemeMode.DARK, ThemeAccent.MONO)
+            "emerald" -> ThemePreference(ThemeMode.DARK, ThemeAccent.GREEN)
+            "amethyst" -> ThemePreference(ThemeMode.DARK, ThemeAccent.VIOLET)
+            else -> ThemePreference(ThemeMode.SYSTEM, ThemeAccent.BLUE)
+        }
+
+        /** Reads current mode/accent when stored; otherwise falls back to legacy preset migration. */
+        fun resolve(
+            rawMode: String?,
+            rawAccent: String?,
+            rawLegacyPreset: String?,
+        ): ThemePreference = if (!rawMode.isNullOrBlank()) {
+            ThemePreference(
+                mode = ThemeMode.fromDb(rawMode),
+                accent = ThemeAccent.fromDb(rawAccent),
+            )
+        } else {
+            migrateFromLegacyPreset(rawLegacyPreset)
         }
     }
 }
@@ -718,6 +754,7 @@ class AppContainer(
     }
 
     init {
+        migrateLegacyThemeIfNeeded()
         usosRepository.ensureDefaultPlan()
         if (!isDemoMode) {
             BackgroundSyncRegistry.deviceJitterMs = loadOrCreateDeviceJitterMs()
@@ -729,14 +766,37 @@ class AppContainer(
         }
     }
 
-    fun getThemePreset(): ThemePreset {
-        val raw = runCatching {
-            database.settingQueries.selectSetting(KEY_THEME_PRESET).executeAsOneOrNull()
-        }.getOrNull()
-        return ThemePreset.fromDb(raw)
+    private fun migrateLegacyThemeIfNeeded() {
+        runCatching {
+            val existingMode = database.settingQueries.selectSetting(KEY_THEME_MODE).executeAsOneOrNull()
+            if (!existingMode.isNullOrBlank()) return
+            val legacyPreset = database.settingQueries.selectSetting(KEY_THEME_PRESET).executeAsOneOrNull()
+            if (!legacyPreset.isNullOrBlank()) {
+                val migrated = ThemePreference.migrateFromLegacyPreset(legacyPreset)
+                database.settingQueries.upsertSetting(KEY_THEME_MODE, migrated.mode.dbValue)
+                database.settingQueries.upsertSetting(KEY_THEME_ACCENT, migrated.accent.dbValue)
+            }
+        }
     }
 
+    fun getThemePreference(): ThemePreference = loadThemePreference(database)
+
+    fun setThemeMode(mode: ThemeMode) {
+        database.settingQueries.upsertSetting(KEY_THEME_MODE, mode.dbValue)
+        runCatching { onThemeChanged() }
+    }
+
+    fun setThemeAccent(accent: ThemeAccent) {
+        database.settingQueries.upsertSetting(KEY_THEME_ACCENT, accent.dbValue)
+        runCatching { onThemeChanged() }
+    }
+
+    fun getThemePreset(systemIsDark: Boolean = true): ThemePreset =
+        getThemePreference().mode.resolvePreset(systemIsDark)
+
     fun setThemePreset(preset: ThemePreset) {
+        val mode = if (preset == ThemePreset.LIGHT) ThemeMode.LIGHT else ThemeMode.DARK
+        database.settingQueries.upsertSetting(KEY_THEME_MODE, mode.dbValue)
         database.settingQueries.upsertSetting(KEY_THEME_PRESET, preset.dbValue)
         runCatching { onThemeChanged() }
     }
@@ -896,6 +956,25 @@ class AppContainer(
 
     companion object {
         const val KEY_THEME_PRESET = "theme_preset"
+        const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_THEME_ACCENT = "theme_accent"
+
+        fun loadThemePreference(database: PolslHubDatabase): ThemePreference {
+            val mode = runCatching {
+                database.settingQueries.selectSetting(KEY_THEME_MODE).executeAsOneOrNull()
+            }.getOrNull()
+            val accent = runCatching {
+                database.settingQueries.selectSetting(KEY_THEME_ACCENT).executeAsOneOrNull()
+            }.getOrNull()
+            val legacy = if (mode.isNullOrBlank()) {
+                runCatching {
+                    database.settingQueries.selectSetting(KEY_THEME_PRESET).executeAsOneOrNull()
+                }.getOrNull()
+            } else {
+                null
+            }
+            return ThemePreference.resolve(mode, accent, legacy)
+        }
         const val KEY_SCHEDULE_VIEW_MODE = "schedule_view_mode"
         const val KEY_SYNC_INTERVAL_DAYS = "sync_interval_days"
         const val KEY_NOTIFICATION_PREFS = "notification_prefs"

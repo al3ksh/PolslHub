@@ -3,9 +3,11 @@ package pl.polslhub.platform
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.atTime
 import kotlinx.datetime.toInstant
+import pl.polslhub.app.ThemeAccent
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.model.Lesson
 import pl.polslhub.ui.theme.polslColorsFor
+import pl.polslhub.ui.theme.presetBackgroundColor
 import pl.polslhub.ui.util.DateTimeFormatters
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -235,21 +237,27 @@ class WindowsTitleBarStylerTest {
     }
 
     @Test
-    fun graphiteThemeUsesPureMonochromeCharcoalPalette() {
-        val graphite = polslColorsFor(ThemePreset.GRAPHITE)
-        assertEquals(0xFFD4D4D8.toInt(), graphite.accent.toArgbCompat())
-        assertEquals(0xFF111111.toInt(), graphite.onAccent.toArgbCompat())
+    fun monoAccentInDarkAndLightHasReadableOnAccent() {
+        val darkMono = polslColorsFor(ThemePreset.OBSIDIAN, ThemeAccent.MONO)
+        assertEquals(0xFFF1F5F9.toInt(), darkMono.accent.toArgbCompat())
+        assertEquals(0xFF0A0A0C.toInt(), darkMono.onAccent.toArgbCompat())
+
+        val lightMono = polslColorsFor(ThemePreset.LIGHT, ThemeAccent.MONO)
+        assertEquals(0xFF0F172A.toInt(), lightMono.accent.toArgbCompat())
+        assertEquals(0xFFFFFFFF.toInt(), lightMono.onAccent.toArgbCompat())
     }
 
     @Test
-    fun captionColorMatchesAwtBackgroundForAllPresetsIncludingLightPeach() {
+    fun captionColorMatchesAwtBackgroundAndPresetBackgroundForAllPresets() {
         for (preset in ThemePreset.entries) {
             val bg = WindowsTitleBarStyler.awtBackgroundColorFor(preset)
             val expected = ((bg.blue and 0xFF) shl 16) or ((bg.green and 0xFF) shl 8) or (bg.red and 0xFF)
             assertEquals(expected, WindowsTitleBarStyler.captionColorRefFor(preset), "Mismatch for $preset")
+            val themeBg = presetBackgroundColor(preset)
+            assertEquals((themeBg.red * 255f + 0.5f).toInt(), bg.red, "Red mismatch for $preset")
+            assertEquals((themeBg.green * 255f + 0.5f).toInt(), bg.green, "Green mismatch for $preset")
+            assertEquals((themeBg.blue * 255f + 0.5f).toInt(), bg.blue, "Blue mismatch for $preset")
         }
-        // LIGHT_PEACH COLORREF (0x00BBGGRR) must be warm peach (#FFF7F2), not light blue (#EAF2FF).
-        assertEquals(0x00F2F7FF, WindowsTitleBarStyler.captionColorRefFor(ThemePreset.LIGHT_PEACH))
     }
 
     private fun androidx.compose.ui.graphics.Color.toArgbCompat(): Int {

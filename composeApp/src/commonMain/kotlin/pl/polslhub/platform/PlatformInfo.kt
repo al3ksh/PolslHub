@@ -16,4 +16,10 @@ expect object PlatformInfo {
 
     /** Windows desktop only: whether the notification style selector is shown. */
     val supportsNotificationStyle: Boolean
+
+    /** Label for the follow-system theme mode ("Jak telefon" on Android, "Jak system" on desktop). */
+    val systemThemeModeLabel: String
+
+    /** Instrumental form used in the theme hint ("telefonem" / "systemem"). */
+    val systemThemeSubject: String
 }

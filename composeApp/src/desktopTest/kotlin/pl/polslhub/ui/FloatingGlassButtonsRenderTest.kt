@@ -230,7 +230,7 @@ class FloatingGlassButtonsRenderTest {
 
     @Test
     fun topFloatingButtonsBlurSharpStripedContent() = withBlurEnabled {
-        for (preset in listOf(ThemePreset.LIGHT_MINT, ThemePreset.GRAPHITE)) {
+        for (preset in listOf(ThemePreset.LIGHT, ThemePreset.OBSIDIAN)) {
             val blurred = renderTopButtonsOverStripes(
                 preset = preset,
                 liveBlurEnabled = true,
@@ -271,31 +271,29 @@ class FloatingGlassButtonsRenderTest {
     @Test
     fun topFloatingButtonsOverTextRenderLiveBlurAndFallback() = withBlurEnabled {
         renderTopButtonsOverStripes(
-            preset = ThemePreset.LIGHT_MINT,
+            preset = ThemePreset.LIGHT,
             liveBlurEnabled = true,
             stripeOnly = false,
-            saveName = "top_buttons_text_blur_light_mint.png",
+            saveName = "top_buttons_text_blur_light.png",
         )
         renderTopButtonsOverStripes(
-            preset = ThemePreset.LIGHT_MINT,
+            preset = ThemePreset.LIGHT,
             liveBlurEnabled = false,
             stripeOnly = false,
-            saveName = "top_buttons_text_fallback_light_mint.png",
+            saveName = "top_buttons_text_fallback_light.png",
         )
         renderTopButtonsOverStripes(
-            preset = ThemePreset.GRAPHITE,
+            preset = ThemePreset.OBSIDIAN,
             liveBlurEnabled = true,
             stripeOnly = false,
-            saveName = "top_buttons_text_blur_graphite.png",
+            saveName = "top_buttons_text_blur_obsidian.png",
         )
     }
 
     @Test
     fun renderButtonGalleryAcrossThemes() = withBlurEnabled {
         val presets = listOf(
-            ThemePreset.GRAPHITE to "gallery_graphite.png",
             ThemePreset.LIGHT to "gallery_light.png",
-            ThemePreset.LIGHT_MINT to "gallery_light_mint.png",
             ThemePreset.OBSIDIAN to "gallery_obsidian.png",
         )
         for ((preset, fileName) in presets) {

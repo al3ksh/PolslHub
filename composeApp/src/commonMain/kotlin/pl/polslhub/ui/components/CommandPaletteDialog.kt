@@ -86,7 +86,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import pl.polslhub.app.ThemePreset
 import pl.polslhub.model.Lesson
 import pl.polslhub.model.MoodleCourse
 import pl.polslhub.platform.supportsEmbeddedOutlookWebView
@@ -213,11 +212,7 @@ fun CommandPaletteDialog(
 
     val paletteShape = RoundedCornerShape(18.dp)
     val rowShape = RoundedCornerShape(10.dp)
-    val selectedRowBg = if (colors.preset == ThemePreset.GRAPHITE) {
-        Color.White.copy(alpha = 0.09f)
-    } else {
-        colors.accent.copy(alpha = if (colors.isLight) 0.12f else 0.14f)
-    }
+    val selectedRowBg = colors.accent.copy(alpha = if (colors.isLight) 0.12f else 0.14f)
     val scrimColor = Color.Black.copy(
         alpha = if (rememberOverlayBlur()) (if (colors.isLight) 0.16f else 0.34f) else if (colors.isLight) 0.28f else 0.56f,
     )

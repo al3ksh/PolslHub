@@ -25,6 +25,8 @@ actual object PlatformInfo {
     actual val supportsOverlayBlur: Boolean = true
     actual val supportsAutostart: Boolean = DesktopOs.isWindows
     actual val supportsNotificationStyle: Boolean = DesktopOs.isWindows
+    actual val systemThemeModeLabel: String = "Jak system"
+    actual val systemThemeSubject: String = "systemem"
     actual val supportsTray: Boolean by lazy {
         if (GraphicsEnvironment.isHeadless()) return@lazy false
         // AWT SystemTray relies on legacy XEmbed, which is absent on pure Wayland compositors

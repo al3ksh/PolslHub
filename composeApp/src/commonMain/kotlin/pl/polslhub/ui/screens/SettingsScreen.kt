@@ -69,6 +69,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.polslhub.app.AppContainer
+import pl.polslhub.app.ThemeAccent
+import pl.polslhub.app.ThemeMode
 import pl.polslhub.app.ThemePreset
 import pl.polslhub.config.AppBuildConfig
 import pl.polslhub.demo.DemoModeSupport
@@ -122,7 +124,9 @@ fun SettingsScreen(
     onOpenMailSetup: () -> Unit,
     onLogoutOutlook: () -> Unit,
     onOpenOutlookWeb: () -> Unit,
-    onSelectTheme: (ThemePreset) -> Unit,
+    onSelectTheme: (ThemePreset) -> Unit = {},
+    onSelectThemeMode: (ThemeMode) -> Unit = {},
+    onSelectThemeAccent: (ThemeAccent) -> Unit = {},
     onSelectSyncIntervalDays: (Int) -> Unit,
     onSyncAllNow: () -> Unit,
     onExportIcs: () -> Unit,
@@ -350,9 +354,11 @@ fun SettingsScreen(
             item(key = "appearance") {
                 SettingsSection(title = "Wygląd") {
                     AppearanceRow(
-                        selectedPreset = state.themePreset,
+                        selectedMode = state.themeMode,
+                        selectedAccent = state.themeAccent,
                         isWide = isWide,
-                        onSelectTheme = onSelectTheme,
+                        onSelectMode = onSelectThemeMode,
+                        onSelectAccent = onSelectThemeAccent,
                         allowIconSwitch = !state.isDemoMode,
                     )
                     if (PlatformInfo.hasOverlayBlurSetting) {

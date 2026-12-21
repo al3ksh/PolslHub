@@ -7,6 +7,7 @@ import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
@@ -45,6 +46,7 @@ import pl.polslhub.platform.AndroidOAuthCallbackBus
 import pl.polslhub.platform.NotificationNavTarget
 import pl.polslhub.platform.NotificationTargetMapper
 import pl.polslhub.ui.theme.presetBackgroundColor
+import pl.polslhub.widget.NextLessonsWidget
 
 class MainActivity : ComponentActivity() {
 
@@ -55,6 +57,24 @@ class MainActivity : ComponentActivity() {
 
     private var nextNotificationLaunchId = 0L
     private var pendingNotificationLaunch by mutableStateOf<PendingNotificationLaunch?>(null)
+    private var systemIsDarkState by mutableStateOf(false)
+
+    private fun isNightMode(config: Configuration): Boolean =
+        (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val isDark = isNightMode(newConfig)
+        if (systemIsDarkState != isDark) {
+            systemIsDarkState = isDark
+            val app = application as PolslHubApp
+            val preset = app.container.getThemePreference().mode.resolvePreset(isDark)
+            applyWindowBackground(preset)
+            applySplashTheme(preset.isLight)
+            applySystemBarStyle(isLightTheme = preset.isLight)
+            if (!DemoModeSession.isDemoActive) NextLessonsWidget.requestUpdate(this)
+        }
+    }
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -64,7 +84,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val app = application as PolslHubApp
-        val initialPreset = app.container.getThemePreset()
+        val initialSystemIsDark = isNightMode(resources.configuration)
+        systemIsDarkState = initialSystemIsDark
+        val initialPref = app.container.getThemePreference()
+        val initialPreset = initialPref.mode.resolvePreset(initialSystemIsDark)
         val initialLight = initialPreset.isLight
         applyWindowBackground(initialPreset)
         applySplashTheme(initialLight)
@@ -88,7 +111,12 @@ class MainActivity : ComponentActivity() {
                     app.container
                 }
             }
-            val viewModel = remember(container) { container.createViewModel() }
+            val viewModel = remember(container) {
+                container.createViewModel().also { it.setSystemDark(systemIsDarkState) }
+            }
+            LaunchedEffect(viewModel, systemIsDarkState) {
+                viewModel.setSystemDark(systemIsDarkState)
+            }
             DisposableEffect(container, viewModel) {
                 onDispose {
                     viewModel.close()

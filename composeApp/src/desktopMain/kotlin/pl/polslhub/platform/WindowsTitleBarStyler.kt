@@ -106,16 +106,8 @@ object WindowsTitleBarStyler {
     }
 
     internal fun awtBackgroundColorFor(preset: ThemePreset): java.awt.Color = when (preset) {
-        ThemePreset.LIGHT -> java.awt.Color(0xEE, 0xF3, 0xFA)
-        ThemePreset.LIGHT_PEACH -> java.awt.Color(0xFF, 0xF7, 0xF2)
-        ThemePreset.LIGHT_MINT -> java.awt.Color(0xEC, 0xF8, 0xF4)
-        ThemePreset.LIGHT_LAVENDER -> java.awt.Color(0xF4, 0xEF, 0xFD)
-        ThemePreset.LIGHT_PAPER -> java.awt.Color(0xF7, 0xF4, 0xED)
-        ThemePreset.OBSIDIAN -> java.awt.Color(0x04, 0x05, 0x07)
-        ThemePreset.GRAPHITE -> java.awt.Color(0x10, 0x10, 0x10)
-        ThemePreset.MIDNIGHT -> java.awt.Color(0x07, 0x0D, 0x1C)
-        ThemePreset.EMERALD -> java.awt.Color(0x05, 0x12, 0x10)
-        ThemePreset.AMETHYST -> java.awt.Color(0x0B, 0x07, 0x14)
+        ThemePreset.LIGHT -> java.awt.Color(0xF6, 0xF7, 0xF9)
+        ThemePreset.OBSIDIAN -> java.awt.Color(0x0A, 0x0B, 0x0F)
     }
 
     /**
@@ -156,8 +148,6 @@ object WindowsTitleBarStyler {
     }
 
     private fun textColorRefFor(preset: ThemePreset): Int = when {
-        preset == ThemePreset.LIGHT_PAPER || preset == ThemePreset.LIGHT_PEACH -> rgbToColorRef(0x1C, 0x19, 0x17)
-        preset == ThemePreset.GRAPHITE -> rgbToColorRef(0xF4, 0xF4, 0xF5)
         preset.isLight -> rgbToColorRef(0x0F, 0x17, 0x2A)
         else -> rgbToColorRef(0xF1, 0xF5, 0xF9)
     }
